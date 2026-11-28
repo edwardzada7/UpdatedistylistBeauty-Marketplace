@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,6 @@ import {
   Plus,
   RefreshCcw,
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   MapPin,
   Sparkles,
   Image as ImageIcon,
@@ -22,6 +20,7 @@ import { toast } from "sonner";
 import { feedAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
+import Footer from "@/components/Footer";
 import ReportButton from "@/components/ReportButton";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PostComposerModal from "@/components/PostComposerModal";
@@ -59,8 +58,6 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [current, setCurrent] = useState(0);
-  const pagerRef = useRef(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState(getSavedPostIds);
@@ -119,26 +116,6 @@ export default function FeedScreen() {
   };
 
   const visiblePosts = savedOnly ? posts.filter((p) => savedIds.includes(String(p.id))) : posts;
-  const go = (delta) => {
-    setCurrent((c) => Math.max(0, Math.min(visiblePosts.length - 1, c + delta)));
-    try { window.scrollTo({ top: 0 }); } catch (_) { /* ignore */ }
-  };
-  // Load the next page when the reader gets near the end
-  useEffect(() => {
-    if (hasMore && !loadingMore && visiblePosts.length > 0 && current >= visiblePosts.length - 2) load({ append: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, visiblePosts.length]);
-  // Keyboard arrows
-  useEffect(() => {
-    const onKey = (e) => {
-      if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || "")) return;
-      if (e.key === "ArrowRight") go(1);
-      if (e.key === "ArrowLeft") go(-1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visiblePosts.length]);
 
   const handleCreated = (post) => {
     if (!post) return;
@@ -253,53 +230,56 @@ export default function FeedScreen() {
         ) : posts.length === 0 ? (
           <EmptyFeed isProvider={isProvider} onCreate={() => setComposerOpen(true)} />
         ) : (
-          <div className="relative" data-testid="feed-pager">
-            {(() => {
-              const total = visiblePosts.length;
-              const idx = Math.min(current, total - 1);
-              const post = visiblePosts[idx];
-              const slot = idx === 1 ? 0 : idx > 1 && (idx - 1) % 5 === 0 ? (idx - 1) / 5 : -1;
+          <div className="space-y-4">
+            {visiblePosts.map((post, index) => {
+              // A boosted post after the 2nd post, then after every 5th one
+              const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
               const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
               return (
-                <>
-                  <div ref={pagerRef} className="max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain space-y-3 px-1" key={post.id}>
-                    {ad && (
-                      <div data-testid="sponsored-post">
-                        <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
-                        <PostCard
-                          post={ad}
-                          viewerAuthId={authId}
-                          saved={savedIds.includes(String(ad.id))}
-                          onSaveToggle={() => handleSaveToggle(ad)}
-                          onLikeToggle={() => handleLikeToggle(ad)}
-                          onDelete={() => handleDelete(ad)}
-                          onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
-                        />
-                      </div>
-                    )}
-                    <PostCard
-                      post={post}
-                      onPrev={idx > 0 ? () => go(-1) : null}
-                      onNext={idx < total - 1 || hasMore ? () => go(1) : null}
-                      viewerAuthId={authId}
-                      saved={savedIds.includes(String(post.id))}
-                      onSaveToggle={() => handleSaveToggle(post)}
-                      onLikeToggle={() => handleLikeToggle(post)}
-                      onDelete={() => handleDelete(post)}
-                      onOpenProvider={() => {
-                        if (post.provider?.id) {
-                          navigate(`/user/providers/${post.provider.id}`);
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="mt-2 h-1 rounded-full bg-gray-200 overflow-hidden" data-testid="feed-progress" aria-hidden="true">
-                    <div className="h-full bg-purple-600 transition-all" style={{ width: `${((idx + 1) / (total + (hasMore ? 1 : 0))) * 100}%` }} />
-                  </div>
-                  <p className="text-center text-xs text-gray-400 mt-1" data-testid="feed-counter">{idx + 1} of {total}{hasMore ? "+" : ""}</p>
-                </>
+              <div key={post.id} className="space-y-4">
+              {ad && (
+                <div data-testid="sponsored-post">
+                  <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
+                  <PostCard
+                    post={ad}
+                    viewerAuthId={authId}
+                    saved={savedIds.includes(String(ad.id))}
+                    onSaveToggle={() => handleSaveToggle(ad)}
+                    onLikeToggle={() => handleLikeToggle(ad)}
+                    onDelete={() => handleDelete(ad)}
+                    onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
+                  />
+                </div>
+              )}
+              <PostCard
+                post={post}
+                viewerAuthId={authId}
+                saved={savedIds.includes(String(post.id))}
+                onSaveToggle={() => handleSaveToggle(post)}
+                onLikeToggle={() => handleLikeToggle(post)}
+                onDelete={() => handleDelete(post)}
+                onOpenProvider={() => {
+                  if (post.provider?.id) {
+                    navigate(`/user/providers/${post.provider.id}`);
+                  }
+                }}
+              />
+              </div>
               );
-            })()}
+            })}
+
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => load({ append: true })}
+                  disabled={loadingMore}
+                  data-testid="feed-load-more"
+                >
+                  {loadingMore ? "Loading..." : "Load more"}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -325,6 +305,7 @@ export default function FeedScreen() {
       />
 
       <BottomNavSpacer />
+      <Footer />
       <BottomNavigation />
     </div>
   );
@@ -365,8 +346,6 @@ export function PostCard({
   compact = false,
   saved = false,
   onSaveToggle,
-  onPrev = null,
-  onNext = null,
 }) {
   const navigate = useNavigate();
   const isOwner = viewerAuthId && post.provider_auth_id === viewerAuthId;
@@ -445,20 +424,8 @@ export function PostCard({
         </div>
       </div>
 
-      {/* Image (left half = previous post, right half = next post) */}
-      <div className="bg-gray-100 relative">
-        {(onPrev || onNext) && !post.video_url && (
-          <>
-            <button type="button" aria-label="Previous post" data-testid="feed-tap-prev" disabled={!onPrev} onClick={onPrev || undefined}
-              className="absolute left-0 top-0 bottom-0 w-1/3 z-10 flex items-center justify-start pl-2 focus:outline-none">
-              {onPrev && <span className="bg-black/35 text-white rounded-full p-1"><ChevronLeft className="h-5 w-5" /></span>}
-            </button>
-            <button type="button" aria-label="Next post" data-testid="feed-tap-next" disabled={!onNext} onClick={onNext || undefined}
-              className="absolute right-0 top-0 bottom-0 w-1/3 z-10 flex items-center justify-end pr-2 focus:outline-none">
-              {onNext && <span className="bg-black/35 text-white rounded-full p-1"><ChevronRight className="h-5 w-5" /></span>}
-            </button>
-          </>
-        )}
+      {/* Image */}
+      <div className="bg-gray-100">
         {post.video_url ? (
           <video
             src={post.video_url}
