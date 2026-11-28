@@ -683,6 +683,24 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        {/* Shop photos - business accounts only */}
+        {providerData?.provider_type === "business" && (
+          <Card className="cursor-pointer hover:shadow-md transition-all border-sky-200 bg-sky-50/50" onClick={() => navigate("/provider/workspace")} data-testid="workspace-card">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 shrink-0 bg-sky-100 rounded-full flex items-center justify-center"><Store className="h-6 w-6 text-sky-600" /></div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-gray-900">Shop Photos</h3>
+                    <p className="text-sm text-gray-500">Show your salon, shop or office to customers</p>
+                  </div>
+                </div>
+                <ChevronRight className="h-5 w-5 text-gray-400 shrink-0" />
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Shop orders */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-green-200 bg-green-50/50"

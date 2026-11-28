@@ -7961,10 +7961,69 @@ def _get_staff_weekly(staff_id: int) -> List[dict]:
         return []
 
 
+def _stylist_for_auth(auth_id: str) -> Optional[dict]:
+    u = supabase.table("users").select("id, account_type").eq("auth_id", auth_id).limit(1).execute().data
+    if not u:
+        return None
+    st = supabase.table("stylists").select("*").eq("user_id", u[0]["id"]).limit(1).execute().data
+    row = st[0] if st else None
+    if row is not None:
+        row["_account_type"] = u[0].get("account_type")
+    return row
+
+
+def _is_business_provider(auth_id: str) -> bool:
+    st = _stylist_for_auth(auth_id)
+    return bool(st) and (st.get("provider_type") == "business")
+
+
+def _require_business(auth_id: str, what: str):
+    if not _is_business_provider(auth_id):
+        raise HTTPException(status_code=403, detail=f"{what} is available to Business accounts only. Individual accounts work solo.")
+
+
+class WorkspaceImage(BaseModel):
+    url: str
+    caption: Optional[str] = None
+
+
+class WorkspaceImagesIn(BaseModel):
+    images: List[WorkspaceImage] = []
+
+
+@api_router.get("/providers/{provider_id}/workspace-images")
+async def get_workspace_images(provider_id: int):
+    auth = await get_provider_auth_id(provider_id)
+    if not auth:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    st = _stylist_for_auth(auth) or {}
+    if st.get("provider_type") != "business":
+        return {"images": []}
+    return {"images": st.get("workspace_images") or []}
+
+
+@api_router.put("/workspace-images")
+def save_workspace_images(payload: WorkspaceImagesIn, authorization: Optional[str] = Header(None)):
+    """Business providers set their shop / salon photos (max 12)."""
+    from consultation_routes import _current_auth_id
+    auth_id = _current_auth_id(authorization)
+    _require_business(auth_id, "Shop photos")
+    imgs = [{"url": i.url.strip(), "caption": (i.caption or "").strip()[:80]} for i in payload.images if i.url and i.url.strip()]
+    if len(imgs) > 12:
+        raise HTTPException(status_code=400, detail="You can show up to 12 photos")
+    st = _stylist_for_auth(auth_id)
+    try:
+        supabase.table("stylists").update({"workspace_images": imgs}).eq("id", st["id"]).execute()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail="Shop photos are not set up yet. Run phase44_workspace_images.sql in Supabase.") from exc
+    return {"images": imgs}
+
+
 @api_router.post("/staff", status_code=status.HTTP_201_CREATED)
 def create_staff(payload: StaffCreate, auth_id: str = Query(..., description="Business owner's auth_id (UUID)")):
     """Create a staff member under the requester's business account."""
     _require_staff_table()
+    _require_business(auth_id, "Adding staff")
     try:
         row = {
             "business_auth_id": auth_id,

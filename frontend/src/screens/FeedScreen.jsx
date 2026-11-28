@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCcw,
   ArrowLeft,
+  ChevronUp,
   MapPin,
   Sparkles,
   Image as ImageIcon,
@@ -20,7 +21,6 @@ import { toast } from "sonner";
 import { feedAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
-import Footer from "@/components/Footer";
 import ReportButton from "@/components/ReportButton";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import PostComposerModal from "@/components/PostComposerModal";
@@ -230,13 +230,13 @@ export default function FeedScreen() {
         ) : posts.length === 0 ? (
           <EmptyFeed isProvider={isProvider} onCreate={() => setComposerOpen(true)} />
         ) : (
-          <div className="space-y-4">
+          <div className="h-[calc(100dvh-11rem)] overflow-y-auto snap-y snap-proximity overscroll-contain -mx-4 px-4" data-testid="feed-snap">
             {visiblePosts.map((post, index) => {
               // A boosted post after the 2nd post, then after every 5th one
               const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
               const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
               return (
-              <div key={post.id} className="space-y-4">
+              <div key={post.id} className="min-h-full snap-start snap-always flex flex-col justify-center gap-4 py-2">
               {ad && (
                 <div data-testid="sponsored-post">
                   <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
@@ -264,6 +264,9 @@ export default function FeedScreen() {
                   }
                 }}
               />
+              {index === 0 && visiblePosts.length > 1 && (
+                <p className="text-center text-xs text-gray-400 flex items-center justify-center gap-1" data-testid="feed-swipe-hint"><ChevronUp className="h-4 w-4" /> Swipe up for the next post</p>
+              )}
               </div>
               );
             })}
@@ -305,7 +308,6 @@ export default function FeedScreen() {
       />
 
       <BottomNavSpacer />
-      <Footer />
       <BottomNavigation />
     </div>
   );

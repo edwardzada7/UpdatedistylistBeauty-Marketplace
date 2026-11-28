@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Star, CheckCircle2, MapPin, Calendar, Clock, Store, Home, Car, ShoppingCart, User, Loader2, ChevronLeft, ChevronRight, Wallet, AlertCircle, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
-import { providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, feedAPI } from "@/services/api";
+import { providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, feedAPI, workspaceAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -58,6 +58,7 @@ const ProviderProfileScreen = () => {
   // Phase 4 - Portfolio (provider feed posts)
   const [portfolioPosts, setPortfolioPosts] = useState([]);
   const [loadingPortfolio, setLoadingPortfolio] = useState(false);
+  const [workspaceImages, setWorkspaceImages] = useState([]);
 
   // Fetch wallet balance when entering payment step
   const fetchWalletBalance = async () => {
@@ -148,6 +149,7 @@ const ProviderProfileScreen = () => {
     if (provider?.provider_id) {
       fetchProviderReviews();
       fetchPortfolioPosts();
+      workspaceAPI.list(provider.provider_id).then((r) => setWorkspaceImages(r.data?.images || [])).catch(() => setWorkspaceImages([]));
     }
   }, [provider?.provider_id, fetchProviderReviews, fetchPortfolioPosts]);
 
@@ -997,6 +999,25 @@ const ProviderProfileScreen = () => {
               </div>
             </CardContent>
           </Card>
+
+          {/* Business shop / salon photos */}
+          {workspaceImages.length > 0 && (
+            <Card data-testid="workspace-gallery">
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><Store className="h-5 w-5" />Our space</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+                  {workspaceImages.map((im, i) => (
+                    <figure key={i} className="shrink-0 w-64 snap-start">
+                      <img src={im.url} alt={im.caption || "Shop photo"} loading="lazy" className="h-44 w-64 rounded-xl object-cover" />
+                      {im.caption && <figcaption className="text-xs text-gray-600 mt-1 break-words">{im.caption}</figcaption>}
+                    </figure>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Active Services Card */}
           <Card>
