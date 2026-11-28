@@ -694,3 +694,8 @@ export const legalPagesAPI = {
 };
 
 export default api;
+
+export const workspaceAPI = {
+  list: (providerUserId) => api.get(`/providers/${providerUserId}/workspace-images`),
+  save: (images) => api.put("/workspace-images", { images }),
+};
