@@ -5126,6 +5126,7 @@ def get_providers_with_services(
                     "home_service_in_range": home_in_range,
                     # Phase 1.9 - Provider type info
                     "provider_type": stylist.get("provider_type", "individual"),
+                    "workspace_photos": [i.get("url") for i in (stylist.get("workspace_images") or [])[:4] if isinstance(i, dict) and i.get("url")] if stylist.get("provider_type") == "business" else [],
                     "business_name": stylist.get("business_name"),
                     "rating": round(rating_sum[stylist["auth_id"]] / rating_cnt[stylist["auth_id"]], 1) if rating_cnt.get(stylist.get("auth_id")) else stylist.get("rating", 0),
                     "review_count": rating_cnt.get(stylist.get("auth_id"), 0),
@@ -5280,6 +5281,7 @@ def get_provider_full_profile(provider_id: int):
             "location": stylist.get("location"),
             # Phase 1.9 - Provider type info
             "provider_type": stylist.get("provider_type", "individual"),
+                    "workspace_photos": [i.get("url") for i in (stylist.get("workspace_images") or [])[:4] if isinstance(i, dict) and i.get("url")] if stylist.get("provider_type") == "business" else [],
             "business_name": stylist.get("business_name"),
             # Phase 1.9 - Gender (public metadata, if column exists)
             "gender": user_extra.get("gender"),

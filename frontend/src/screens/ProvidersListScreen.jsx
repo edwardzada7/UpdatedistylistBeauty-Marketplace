@@ -321,6 +321,13 @@ const ProvidersListScreen = () => {
                               </Badge>
                             )}
                           </div>
+                          {provider.provider_type === "business" && provider.workspace_photos?.length > 0 && (
+                            <div className="flex gap-1.5 mt-2" data-testid="provider-card-photos">
+                              {provider.workspace_photos.slice(0, 3).map((u, i) => (
+                                <img key={i} src={u} alt="Shop" loading="lazy" className="h-14 w-14 rounded-lg object-cover" />
+                              ))}
+                            </div>
+                          )}
                         </div>
                         <div className="text-right flex-shrink-0">
                           <p className="text-xs text-gray-500">From</p>
