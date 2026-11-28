@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import {
   Plus,
   RefreshCcw,
   ArrowLeft,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   Sparkles,
   Image as ImageIcon,
@@ -58,6 +59,8 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  const [current, setCurrent] = useState(0);
+  const pagerRef = useRef(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState(getSavedPostIds);
@@ -116,6 +119,26 @@ export default function FeedScreen() {
   };
 
   const visiblePosts = savedOnly ? posts.filter((p) => savedIds.includes(String(p.id))) : posts;
+  const go = (delta) => {
+    setCurrent((c) => Math.max(0, Math.min(visiblePosts.length - 1, c + delta)));
+    try { window.scrollTo({ top: 0 }); } catch (_) { /* ignore */ }
+  };
+  // Load the next page when the reader gets near the end
+  useEffect(() => {
+    if (hasMore && !loadingMore && visiblePosts.length > 0 && current >= visiblePosts.length - 2) load({ append: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, visiblePosts.length]);
+  // Keyboard arrows
+  useEffect(() => {
+    const onKey = (e) => {
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || "")) return;
+      if (e.key === "ArrowRight") go(1);
+      if (e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visiblePosts.length]);
 
   const handleCreated = (post) => {
     if (!post) return;
@@ -230,59 +253,63 @@ export default function FeedScreen() {
         ) : posts.length === 0 ? (
           <EmptyFeed isProvider={isProvider} onCreate={() => setComposerOpen(true)} />
         ) : (
-          <div className="h-[calc(100dvh-11rem)] overflow-y-auto snap-y snap-proximity overscroll-contain -mx-4 px-4" data-testid="feed-snap">
-            {visiblePosts.map((post, index) => {
-              // A boosted post after the 2nd post, then after every 5th one
-              const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
+          <div className="relative" data-testid="feed-pager">
+            {(() => {
+              const total = visiblePosts.length;
+              const idx = Math.min(current, total - 1);
+              const post = visiblePosts[idx];
+              const slot = idx === 1 ? 0 : idx > 1 && (idx - 1) % 5 === 0 ? (idx - 1) / 5 : -1;
               const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
               return (
-              <div key={post.id} className="min-h-full snap-start snap-always flex flex-col justify-center gap-4 py-2">
-              {ad && (
-                <div data-testid="sponsored-post">
-                  <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
-                  <PostCard
-                    post={ad}
-                    viewerAuthId={authId}
-                    saved={savedIds.includes(String(ad.id))}
-                    onSaveToggle={() => handleSaveToggle(ad)}
-                    onLikeToggle={() => handleLikeToggle(ad)}
-                    onDelete={() => handleDelete(ad)}
-                    onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
-                  />
-                </div>
-              )}
-              <PostCard
-                post={post}
-                viewerAuthId={authId}
-                saved={savedIds.includes(String(post.id))}
-                onSaveToggle={() => handleSaveToggle(post)}
-                onLikeToggle={() => handleLikeToggle(post)}
-                onDelete={() => handleDelete(post)}
-                onOpenProvider={() => {
-                  if (post.provider?.id) {
-                    navigate(`/user/providers/${post.provider.id}`);
-                  }
-                }}
-              />
-              {index === 0 && visiblePosts.length > 1 && (
-                <p className="text-center text-xs text-gray-400 flex items-center justify-center gap-1" data-testid="feed-swipe-hint"><ChevronUp className="h-4 w-4" /> Swipe up for the next post</p>
-              )}
-              </div>
+                <>
+                  <div ref={pagerRef} className="max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain space-y-3 px-1" key={post.id}>
+                    {ad && (
+                      <div data-testid="sponsored-post">
+                        <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
+                        <PostCard
+                          post={ad}
+                          viewerAuthId={authId}
+                          saved={savedIds.includes(String(ad.id))}
+                          onSaveToggle={() => handleSaveToggle(ad)}
+                          onLikeToggle={() => handleLikeToggle(ad)}
+                          onDelete={() => handleDelete(ad)}
+                          onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
+                        />
+                      </div>
+                    )}
+                    <PostCard
+                      post={post}
+                      viewerAuthId={authId}
+                      saved={savedIds.includes(String(post.id))}
+                      onSaveToggle={() => handleSaveToggle(post)}
+                      onLikeToggle={() => handleLikeToggle(post)}
+                      onDelete={() => handleDelete(post)}
+                      onOpenProvider={() => {
+                        if (post.provider?.id) {
+                          navigate(`/user/providers/${post.provider.id}`);
+                        }
+                      }}
+                    />
+                  </div>
+                  {/* Side taps: left = previous post, right = next post */}
+                  {idx > 0 && (
+                    <button type="button" onClick={() => go(-1)} aria-label="Previous post" data-testid="feed-prev"
+                      className="absolute left-0 top-0 h-[55%] w-12 flex items-center justify-start pl-1 text-white/90 active:bg-black/10">
+                      <span className="bg-black/40 rounded-full p-1"><ChevronLeft className="h-5 w-5" /></span>
+                    </button>
+                  )}
+                  {(idx < total - 1 || hasMore) && (
+                    <button type="button" onClick={() => go(1)} aria-label="Next post" data-testid="feed-next"
+                      className="absolute right-0 top-0 h-[55%] w-12 flex items-center justify-end pr-1 text-white/90 active:bg-black/10">
+                      <span className="bg-black/40 rounded-full p-1"><ChevronRight className="h-5 w-5" /></span>
+                    </button>
+                  )}
+                  <p className="text-center text-xs text-gray-400 mt-2" data-testid="feed-counter">
+                    {idx + 1} / {total}{hasMore ? "+" : ""} · tap the right side for next, left for previous
+                  </p>
+                </>
               );
-            })}
-
-            {hasMore && (
-              <div className="flex justify-center pt-2">
-                <Button
-                  variant="outline"
-                  onClick={() => load({ append: true })}
-                  disabled={loadingMore}
-                  data-testid="feed-load-more"
-                >
-                  {loadingMore ? "Loading..." : "Load more"}
-                </Button>
-              </div>
-            )}
+            })()}
           </div>
         )}
       </div>
