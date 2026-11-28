@@ -33,6 +33,7 @@ const ProvidersListScreen = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterVerified, setFilterVerified] = useState(FILTER_OPTIONS.ALL);
+  const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business
   const [sortBy, setSortBy] = useState(SORT_OPTIONS.RECOMMENDED);
   const { userData } = useAuth();
   const [coords, setCoords] = useState(null); // viewer position for "Near you"
@@ -138,8 +139,11 @@ const ProvidersListScreen = () => {
       });
     }
 
+    if (typeFilter !== "all") {
+      filtered = filtered.filter((p) => ((p.provider_type === "business" || p.account_type === "business") ? "business" : "individual") === typeFilter);
+    }
     setFilteredProviders(filtered);
-  }, [providers, searchQuery, filterVerified, sortBy]);
+  }, [providers, searchQuery, filterVerified, sortBy, typeFilter]);
 
   useEffect(() => {
     fetchProviders();
@@ -147,7 +151,7 @@ const ProvidersListScreen = () => {
 
   useEffect(() => {
     applyFilters();
-  }, [providers, searchQuery, filterVerified, sortBy, applyFilters]);
+  }, [providers, searchQuery, filterVerified, sortBy, typeFilter, applyFilters]);
 
   // Get service name for filter display
   const getServiceName = () => {
@@ -185,6 +189,15 @@ const ProvidersListScreen = () => {
                 </p>
               )}
             </div>
+          </div>
+
+          <div className="flex gap-2" data-testid="provider-type-tabs">
+            {[["all", "All"], ["individual", "Individual"], ["business", "Business"]].map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setTypeFilter(k)}
+                className={`rounded-full border px-4 py-1.5 text-sm font-medium ${typeFilter === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
+                {label}
+              </button>
+            ))}
           </div>
 
           {/* Search */}
