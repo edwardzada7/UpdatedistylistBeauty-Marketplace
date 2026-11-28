@@ -612,7 +612,7 @@ const StylistDashboard = () => {
         </Card>
 
         {/* Manage Staff Section - Phase 4 (Multi-Staff) */}
-        {providerData?.provider_type === "business" && (
+        {(providerData?.provider_type === "business" || userData?.account_type === "business") && (
           <Card
             className="cursor-pointer hover:shadow-md transition-all border-amber-200 bg-amber-50/50"
             onClick={() => navigate("/provider/staff")}
@@ -684,7 +684,7 @@ const StylistDashboard = () => {
         </Card>
 
         {/* Shop photos - business accounts only */}
-        {providerData?.provider_type === "business" && (
+        {(providerData?.provider_type === "business" || userData?.account_type === "business") && (
           <Card className="cursor-pointer hover:shadow-md transition-all border-sky-200 bg-sky-50/50" onClick={() => navigate("/provider/workspace")} data-testid="workspace-card">
             <CardContent className="p-4">
               <div className="flex items-center justify-between gap-3">

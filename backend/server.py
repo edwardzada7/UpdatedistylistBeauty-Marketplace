@@ -7972,9 +7972,14 @@ def _stylist_for_auth(auth_id: str) -> Optional[dict]:
     return row
 
 
+def _stylist_is_business(st: dict) -> bool:
+    # Business if either the provider profile or the signup account type says so
+    return st.get("provider_type") == "business" or st.get("_account_type") == "business"
+
+
 def _is_business_provider(auth_id: str) -> bool:
     st = _stylist_for_auth(auth_id)
-    return bool(st) and (st.get("provider_type") == "business")
+    return bool(st) and _stylist_is_business(st)
 
 
 def _require_business(auth_id: str, what: str):
@@ -7997,7 +8002,7 @@ async def get_workspace_images(provider_id: int):
     if not auth:
         raise HTTPException(status_code=404, detail="Provider not found")
     st = _stylist_for_auth(auth) or {}
-    if st.get("provider_type") != "business":
+    if not st or not _stylist_is_business(st):
         return {"images": []}
     return {"images": st.get("workspace_images") or []}
 
