@@ -25,7 +25,10 @@ import LocationChip from "@/components/LocationChip";
 const HomeScreen = () => {
   const navigate = useNavigate();
   const { displayName, isProvider, userData } = useAuth();
-  const [topProviders, setTopProviders] = useState([]);
+  const [rankedProviders, setRankedProviders] = useState([]);
+  const [providerTab, setProviderTab] = useState("all"); // all | individual | business
+  const isBiz = (p) => p.provider_type === "business" || p.account_type === "business";
+  const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "business" ? isBiz(p) : !isBiz(p)))).slice(0, providerTab === "all" ? 3 : 6);
   const [stats, setStats] = useState({ totalProviders: 0, verified: 0, premium: 0 });
   const [loading, setLoading] = useState(true);
   const [feedPreview, setFeedPreview] = useState([]);
@@ -59,7 +62,7 @@ const HomeScreen = () => {
       const verified = allProviders.filter((p) => p.is_verified);
       const rank = (p) => (p.is_pro ? 2 : 0) + (p.is_premium ? 1 : 0);
       const ranked = [...verified].sort((x, y) => rank(y) - rank(x) || (y.rating || 0) - (x.rating || 0));
-      setTopProviders(ranked.slice(0, 3));
+      setRankedProviders(ranked);
 
       setStats({
         totalProviders: allProviders.length,
@@ -271,6 +274,15 @@ const HomeScreen = () => {
             </Button>
           </div>
 
+          <div className="flex gap-2 mb-4" data-testid="home-provider-tabs">
+            {[["all", "All"], ["individual", "Individual"], ["business", "Business"]].map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setProviderTab(k)}
+                className={`rounded-full border px-4 py-1.5 text-sm font-medium ${providerTab === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+
           {loading ? (
             <LoadingSpinner message="Loading top providers..." />
           ) : topProviders.length === 0 ? (
@@ -294,7 +306,16 @@ const HomeScreen = () => {
                   className="cursor-pointer hover:shadow-lg transition-all min-w-0 overflow-hidden"
                   onClick={() => navigate(`/providers/${provider.user_id}`)}
                 >
+                  {isBiz(provider) && provider.workspace_photos?.length > 0 && (
+                    <div className="relative h-32 bg-gray-100" data-testid="home-card-cover">
+                      <img src={provider.workspace_photos[0]} alt="Shop" loading="lazy" className="h-full w-full object-cover" />
+                      {provider.workspace_photos.length > 1 && (
+                        <span className="absolute bottom-2 right-2 bg-black/60 text-white text-xs rounded-full px-2 py-0.5">+{provider.workspace_photos.length - 1} photos</span>
+                      )}
+                    </div>
+                  )}
                   <CardContent className="p-4 sm:p-6">
+                    {isBiz(provider) && <span className="inline-block mb-2 text-[10px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-blue-50 text-blue-700">Business</span>}
                     <div className="flex items-center gap-3 mb-3">
                       <PersonAvatar
                         id={provider.user_id}

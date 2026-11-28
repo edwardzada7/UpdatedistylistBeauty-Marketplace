@@ -279,6 +279,8 @@ export default function FeedScreen() {
                     )}
                     <PostCard
                       post={post}
+                      onPrev={idx > 0 ? () => go(-1) : null}
+                      onNext={idx < total - 1 || hasMore ? () => go(1) : null}
                       viewerAuthId={authId}
                       saved={savedIds.includes(String(post.id))}
                       onSaveToggle={() => handleSaveToggle(post)}
@@ -291,22 +293,10 @@ export default function FeedScreen() {
                       }}
                     />
                   </div>
-                  {/* Side taps: left = previous post, right = next post */}
-                  {idx > 0 && (
-                    <button type="button" onClick={() => go(-1)} aria-label="Previous post" data-testid="feed-prev"
-                      className="absolute left-0 top-0 h-[55%] w-12 flex items-center justify-start pl-1 text-white/90 active:bg-black/10">
-                      <span className="bg-black/40 rounded-full p-1"><ChevronLeft className="h-5 w-5" /></span>
-                    </button>
-                  )}
-                  {(idx < total - 1 || hasMore) && (
-                    <button type="button" onClick={() => go(1)} aria-label="Next post" data-testid="feed-next"
-                      className="absolute right-0 top-0 h-[55%] w-12 flex items-center justify-end pr-1 text-white/90 active:bg-black/10">
-                      <span className="bg-black/40 rounded-full p-1"><ChevronRight className="h-5 w-5" /></span>
-                    </button>
-                  )}
-                  <p className="text-center text-xs text-gray-400 mt-2" data-testid="feed-counter">
-                    {idx + 1} / {total}{hasMore ? "+" : ""} · tap the right side for next, left for previous
-                  </p>
+                  <div className="mt-2 h-1 rounded-full bg-gray-200 overflow-hidden" data-testid="feed-progress" aria-hidden="true">
+                    <div className="h-full bg-purple-600 transition-all" style={{ width: `${((idx + 1) / (total + (hasMore ? 1 : 0))) * 100}%` }} />
+                  </div>
+                  <p className="text-center text-xs text-gray-400 mt-1" data-testid="feed-counter">{idx + 1} of {total}{hasMore ? "+" : ""}</p>
                 </>
               );
             })()}
@@ -375,6 +365,8 @@ export function PostCard({
   compact = false,
   saved = false,
   onSaveToggle,
+  onPrev = null,
+  onNext = null,
 }) {
   const navigate = useNavigate();
   const isOwner = viewerAuthId && post.provider_auth_id === viewerAuthId;
@@ -453,8 +445,20 @@ export function PostCard({
         </div>
       </div>
 
-      {/* Image */}
-      <div className="bg-gray-100">
+      {/* Image (left half = previous post, right half = next post) */}
+      <div className="bg-gray-100 relative">
+        {(onPrev || onNext) && !post.video_url && (
+          <>
+            <button type="button" aria-label="Previous post" data-testid="feed-tap-prev" disabled={!onPrev} onClick={onPrev || undefined}
+              className="absolute left-0 top-0 bottom-0 w-1/3 z-10 flex items-center justify-start pl-2 focus:outline-none">
+              {onPrev && <span className="bg-black/35 text-white rounded-full p-1"><ChevronLeft className="h-5 w-5" /></span>}
+            </button>
+            <button type="button" aria-label="Next post" data-testid="feed-tap-next" disabled={!onNext} onClick={onNext || undefined}
+              className="absolute right-0 top-0 bottom-0 w-1/3 z-10 flex items-center justify-end pr-2 focus:outline-none">
+              {onNext && <span className="bg-black/35 text-white rounded-full p-1"><ChevronRight className="h-5 w-5" /></span>}
+            </button>
+          </>
+        )}
         {post.video_url ? (
           <video
             src={post.video_url}

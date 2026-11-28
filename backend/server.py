@@ -908,6 +908,7 @@ def get_all_stylists(
                 # Phase 1.9 - Provider Type
                 "provider_type": item.get("provider_type", "individual"),
                 "business_name": item.get("business_name"),
+                "workspace_photos": [i.get("url") for i in (item.get("workspace_images") or [])[:4] if isinstance(i, dict) and i.get("url")] if (item.get("provider_type") == "business" or user_join.get("account_type") == "business") else [],
                 "user_name": user_join.get("name"),
                 "user_email": user_join.get("email"),
                 # Phase 6 - account type + KYC for badges
@@ -976,6 +977,7 @@ async def get_stylist(user_id: int):
             # Phase 1.9 - Provider Type
             "provider_type": item.get("provider_type", "individual"),
             "business_name": item.get("business_name"),
+            "workspace_photos": [i.get("url") for i in (item.get("workspace_images") or [])[:4] if isinstance(i, dict) and i.get("url")] if (item.get("provider_type") == "business" or user_join.get("account_type") == "business") else [],
             "user_name": user_join.get("name"),
             "user_email": user_join.get("email"),
             # Phase 6 - badge inputs
