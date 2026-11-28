@@ -11,6 +11,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import ReportButton from "@/components/ReportButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { eventsAPI, formatEventDate } from "@/services/eventsApi";
+import { AddToCalendar, EventCountdown, EventMap } from "@/components/EventExtras";
 import { formatMoney } from "@/utils/money";
 import { saveGuestOrder } from "@/utils/guestTickets";
 
@@ -162,6 +163,10 @@ export default function EventDetailScreen() {
                 <span className="break-words">{[event.venue, event.address].filter(Boolean).join(", ")}</span></p>
             )}
           </div>
+
+          <EventCountdown startsAt={event.starts_at} endsAt={event.ends_at} />
+          <AddToCalendar event={event} />
+          <EventMap venue={event.venue} address={event.address} />
 
           {event.description && <p className="text-gray-700 whitespace-pre-wrap break-words">{event.description}</p>}
 

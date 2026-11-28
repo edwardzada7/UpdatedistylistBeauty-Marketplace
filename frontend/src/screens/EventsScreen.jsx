@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { EventCountdown } from "@/components/EventExtras";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, CalendarDays, MapPin, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ function EventCard({ e, navigate }) {
         </div>
         <h2 className="text-lg font-bold leading-tight break-words">{e.title}</h2>
         <p className="text-sm text-purple-700 font-medium">{formatEventDate(e.starts_at)}</p>
+        {(e.is_promoted || e.is_featured) && <EventCountdown startsAt={e.starts_at} endsAt={e.ends_at} compact />}
         {e.venue && <p className="text-sm text-gray-600 flex items-start gap-1"><MapPin className="h-4 w-4 mt-0.5 shrink-0" /><span className="break-words">{e.venue}</span></p>}
         <p className="font-bold">{e.is_free ? "Free" : `From ${formatMoney(e.min_price)}`}{e.ticket_types.length > 0 && e.ticket_types.every((t) => t.sold_out) && <span className="ml-2 text-red-600 text-sm">Sold out</span>}</p>
       </div>
