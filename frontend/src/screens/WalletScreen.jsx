@@ -331,9 +331,6 @@ export default function WalletScreen() {
         toast.success("Withdrawal request submitted successfully!");
         // Reset form
         setWithdrawAmount("");
-        setBankName("");
-        setAccountName("");
-        setAccountNumber("");
         setWithdrawNote("");
         setShowWithdrawModal(false);
         // Refresh data
@@ -899,9 +896,6 @@ export default function WalletScreen() {
                   onClick={() => {
                     setShowWithdrawModal(false);
                     setWithdrawAmount("");
-                    setBankName("");
-                    setAccountName("");
-                    setAccountNumber("");
                     setWithdrawNote("");
                   }}
                   disabled={processingWithdraw}
