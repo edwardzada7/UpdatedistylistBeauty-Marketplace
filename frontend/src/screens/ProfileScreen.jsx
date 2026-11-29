@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import CountryPicker from "@/components/CountryPicker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { ArrowLeft, User, Mail, Phone, Save, Loader2, LogOut, Shield, Star, MapPin, FileText, Building2, CalendarClock, CalendarDays, Ticket, ShieldCheck, ShoppingBag, AlertTriangle, Trash2 } from "lucide-react";
@@ -565,6 +566,8 @@ const ProfileScreen = () => {
               <ThemePicker />
             </CardContent>
           </Card>
+
+          <CountryPicker value={userData?.country_code} />
 
           <Card>
             <CardHeader><CardTitle className="text-lg">Events &amp; Tickets</CardTitle></CardHeader>

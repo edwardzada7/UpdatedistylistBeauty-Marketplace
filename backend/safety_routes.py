@@ -54,6 +54,14 @@ def _maps(lat, lng) -> str:
 
 
 def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, create_notification, send_email):
+    def em_for(auth_id: str) -> str:
+        """Local emergency number for the user's country (env EMERGENCY_NUMBER still overrides)."""
+        try:
+            from countries_routes import emergency_number_for
+            return emergency_number_for(supabase, auth_id)
+        except Exception:
+            return EMERGENCY_NUMBER
+
     def first(q):
         r = q.limit(1).execute().data
         return r[0] if r else None
@@ -105,12 +113,12 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
             alert = supabase.table("safety_alerts").insert(row).execute().data[0]
         except Exception as exc:  # noqa: BLE001
             logger.error("SOS insert failed: %s", exc)
-            raise HTTPException(status_code=503, detail=f"Could not record the alert. Please call {EMERGENCY_NUMBER} now.") from exc
+            raise HTTPException(status_code=503, detail=f"Could not record the alert. Please call {em_for(auth_id)} now.") from exc
         u = user_of(auth_id)
         contact = first(supabase.table("emergency_contacts").select("*").eq("auth_id", auth_id)) or {}
         lines = describe(alert, b, u)
         send_alert_emails(f"SOS ALERT: {u.get('name') or 'iStylist user'}", lines, contact.get("email") or None)
-        return {"ok": True, "alert_id": alert["id"], "emergency_number": EMERGENCY_NUMBER,
+        return {"ok": True, "alert_id": alert["id"], "emergency_number": em_for(auth_id),
                 "contact_notified": bool(contact.get("email")), "has_contact": bool(contact.get("phone") or contact.get("email")),
                 "contact_phone": contact.get("phone")}
 
@@ -136,13 +144,13 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
         b = booking_for(booking_id, auth_id)
         rows = supabase.table("booking_checkins").select("kind,role,created_at").eq("booking_id", b["id"]).order("created_at", desc=True).limit(20).execute().data or []
         contact = first(supabase.table("emergency_contacts").select("name,phone,email").eq("auth_id", auth_id)) or {}
-        return {"checkins": rows, "has_contact": bool(contact.get("phone") or contact.get("email")), "emergency_number": EMERGENCY_NUMBER,
+        return {"checkins": rows, "has_contact": bool(contact.get("phone") or contact.get("email")), "emergency_number": em_for(auth_id),
                 "home_service": (b.get("service_mode") or "in_store") != "in_store"}
 
     @api_router.get("/safety/emergency-contact")
     def get_contact(authorization: Optional[str] = Header(None)):
         auth_id = current_auth_id(authorization)
-        return {"contact": first(supabase.table("emergency_contacts").select("name,phone,email").eq("auth_id", auth_id)), "emergency_number": EMERGENCY_NUMBER}
+        return {"contact": first(supabase.table("emergency_contacts").select("name,phone,email").eq("auth_id", auth_id)), "emergency_number": em_for(auth_id)}
 
     @api_router.put("/safety/emergency-contact")
     def put_contact(payload: ContactIn, authorization: Optional[str] = Header(None)):

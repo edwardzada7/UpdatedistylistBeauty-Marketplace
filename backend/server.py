@@ -5028,7 +5028,8 @@ def get_providers_with_services(
     lat: Optional[float] = None,
     lng: Optional[float] = None,
     area_id: Optional[int] = None,
-    sort: Optional[str] = None
+    sort: Optional[str] = None,
+    country: Optional[str] = None
 ):
     """Get providers who have at least one active service. With lat/lng each provider gets distance_km;
     sort=nearest orders by it; area_id limits to one area."""
@@ -5036,7 +5037,7 @@ def get_providers_with_services(
         # Get all stylists with their user data (location columns need the phase34 migration)
         try:
             stylists_response = supabase.table("stylists").select(
-                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city)"
+                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code)"
             ).execute()
         except Exception:
             stylists_response = supabase.table("stylists").select(
@@ -5094,6 +5095,8 @@ def get_providers_with_services(
                 # Location: distance from the viewer, home-service reach
                 u = stylist.get("users") or {}
                 area = area_by_id.get(u.get("area_id"))
+                if country and (u.get("country_code") or "NG").upper() != country.upper():
+                    continue
                 if area_id and u.get("area_id") != area_id:
                     continue
                 p_lat = u.get("latitude") if u.get("latitude") is not None else (stylist.get("latitude") if stylist.get("latitude") is not None else (area or {}).get("latitude"))
@@ -11277,6 +11280,14 @@ try:
         logging.info("[startup] events routes registered")
     except Exception as _ev:
         logging.warning("[startup] events routes NOT registered: %s", _ev)
+
+    try:
+        from countries_routes import register_countries_routes
+        from consultation_routes import _admin_key as _co_admin, _current_auth_id as _co_auth
+        register_countries_routes(api_router, supabase, _co_admin, _co_auth)
+        logging.info("[startup] countries routes registered")
+    except Exception as _co:
+        logging.warning("[startup] countries routes NOT registered: %s", _co)
 
     try:
         from provider_growth_routes import register_provider_growth_routes

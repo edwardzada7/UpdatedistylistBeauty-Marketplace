@@ -12,6 +12,7 @@ import { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
 import LevelBadge from "@/components/LevelBadge";
+import { viewerCountryFilter } from "@/utils/countries";
 import { useAuth } from "@/contexts/AuthContext";
 import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/constants";
 import BottomNavigation from "@/components/BottomNavigation";
@@ -48,7 +49,8 @@ const HomeScreen = () => {
       let allProviders;
       try {
         // Same data as the Providers page: price, rating, area, services
-        const response = await providersAPI.getWithServices({});
+        const ctry = await viewerCountryFilter(userData?.country_code);
+        const response = await providersAPI.getWithServices(ctry ? { country: ctry } : {});
         allProviders = (response.data || []).map((p) => ({ ...p, user_id: p.provider_id, user_name: p.name }));
       } catch (err) {
         const response = await stylistsAPI.getAll({ verifiedOnly: true, sortBy: "premium" });
@@ -76,7 +78,7 @@ const HomeScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userData?.country_code]);
 
   // Phase 4 - lightweight feed preview (top 4 newest posts). Fails silently
   // if the social-feed migration hasn't been applied.
