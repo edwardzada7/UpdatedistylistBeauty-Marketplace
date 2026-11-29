@@ -11278,7 +11278,6 @@ try:
         logging.warning("[startup] events routes NOT registered: %s", _ev)
 
     try:
-    try:
         from safety_routes import register_safety_routes
         from consultation_routes import _admin_key as _sf_admin_key, _current_auth_id as _sf_auth
         import email_service as _sf_email
