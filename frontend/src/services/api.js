@@ -699,3 +699,16 @@ export const workspaceAPI = {
   list: (providerUserId) => api.get(`/providers/${providerUserId}/workspace-images`),
   save: (images) => api.put("/workspace-images", { images }),
 };
+
+export const safetyAPI = {
+  sos: (body) => api.post("/safety/sos", body),
+  checkin: (body) => api.post("/safety/checkin", body),
+  booking: (id) => api.get(`/safety/booking/${id}`),
+  getContact: () => api.get("/safety/emergency-contact"),
+  saveContact: (body) => api.put("/safety/emergency-contact", body),
+};
+
+export const adminSafetyAPI = {
+  list: (adminKey, status = "open") => api.get("/admin/safety-alerts", { params: { status }, headers: { "X-ADMIN-KEY": adminKey } }),
+  resolve: (adminKey, id, note) => api.post(`/admin/safety-alerts/${id}/resolve`, { note }, { headers: { "X-ADMIN-KEY": adminKey } }),
+};

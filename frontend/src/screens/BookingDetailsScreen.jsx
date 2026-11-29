@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import SafetyPanel, { inSafetyWindow } from "@/components/SafetyPanel";
 import {
   ArrowLeft,
   Calendar,
@@ -443,6 +444,7 @@ const BookingDetailsScreen = () => {
       </div>
 
       <div className="p-4 space-y-4 max-w-2xl mx-auto">
+        {inSafetyWindow(booking) && <SafetyPanel booking={booking} isProvider={isProvider} />}
         {/* Status Card */}
         <Card>
           <CardContent className="p-4">
