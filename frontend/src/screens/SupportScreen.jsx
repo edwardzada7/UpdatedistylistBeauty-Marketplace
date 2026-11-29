@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { supportAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import Footer from "@/components/Footer";
+import SupportAssistant from "@/components/SupportAssistant";
 
 const CATEGORIES = [
   { value: "account",          label: "Account" },
@@ -119,6 +120,8 @@ export default function SupportScreen() {
             </CardContent>
           </Card>
         ) : (
+          <>
+          <SupportAssistant onTicket={() => document.getElementById("s-subject")?.scrollIntoView({ behavior: "smooth", block: "center" })} />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">How can we help?</CardTitle>
@@ -202,6 +205,7 @@ export default function SupportScreen() {
               </form>
             </CardContent>
           </Card>
+          </>
         )}
       </main>
 

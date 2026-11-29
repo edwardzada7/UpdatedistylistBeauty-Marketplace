@@ -8,9 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
 import { locationApi, getBrowserPosition } from "@/services/locationApi";
-import { ArrowLeft, Search, Star, CheckCircle2, MapPin, Sparkles } from "lucide-react";
+import { ArrowLeft, Search, Star, CheckCircle2, MapPin, Sparkles, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
-import { providersAPI, stylistsAPI } from "@/services/api";
+import { providersAPI, stylistsAPI, aiAPI } from "@/services/api";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
 import { avatarOf, locationOf } from "@/utils/profile";
 import { CURRENCY, FILTER_OPTIONS, SORT_OPTIONS, SERVICE_CATALOG } from "@/utils/constants";
@@ -24,7 +24,7 @@ import ProBadge from "@/components/ProBadge";
 
 const ProvidersListScreen = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const serviceFilter = searchParams.get("service");
   const categoryFilter = searchParams.get("category");
   
@@ -32,6 +32,10 @@ const ProvidersListScreen = () => {
   const [filteredProviders, setFilteredProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [aiText, setAiText] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSummary, setAiSummary] = useState("");
+  const [aiMaxPrice, setAiMaxPrice] = useState(null);
   const [filterVerified, setFilterVerified] = useState(FILTER_OPTIONS.ALL);
   const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business
   const [sortBy, setSortBy] = useState(SORT_OPTIONS.RECOMMENDED);
@@ -104,8 +108,47 @@ const ProvidersListScreen = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceFilter, categoryFilter, coords, areaFilter]);
 
+  const runAiSearch = async (e) => {
+    e?.preventDefault();
+    const q = aiText.trim();
+    if (q.length < 2 || aiBusy) return;
+    setAiBusy(true);
+    try {
+      const { data } = await aiAPI.search(q);
+      const next = new URLSearchParams();
+      if (data.category_id) next.set("category", data.category_id);
+      if (data.service_id) next.set("service", data.service_id);
+      setSearchParams(next);
+      setSearchQuery(data.location || "");
+      setAiMaxPrice(data.max_price || null);
+      if (data.provider_type) setTypeFilter(data.provider_type);
+      else setTypeFilter("all");
+      if (data.sort === "price-low") setSortBy(SORT_OPTIONS.PRICE_LOW);
+      else if (data.sort === "price-high") setSortBy(SORT_OPTIONS.PRICE_HIGH);
+      else if (data.sort === "premium") setSortBy(SORT_OPTIONS.RECOMMENDED);
+      setAiSummary(data.summary || "Showing matching providers");
+    } catch (err) {
+      const d = err?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "AI search is unavailable right now. Use the normal search below.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const clearAiSearch = () => {
+    setSearchParams(new URLSearchParams());
+    setSearchQuery("");
+    setAiMaxPrice(null);
+    setTypeFilter("all");
+    setAiSummary("");
+    setAiText("");
+  };
+
   const applyFilters = useCallback(() => {
     let filtered = [...providers];
+    if (aiMaxPrice) {
+      filtered = filtered.filter((p) => !p.starting_price || p.starting_price <= aiMaxPrice);
+    }
 
     // Search filter
     if (searchQuery) {
@@ -143,7 +186,7 @@ const ProvidersListScreen = () => {
       filtered = filtered.filter((p) => ((p.provider_type === "business" || p.account_type === "business") ? "business" : "individual") === typeFilter);
     }
     setFilteredProviders(filtered);
-  }, [providers, searchQuery, filterVerified, sortBy, typeFilter]);
+  }, [providers, searchQuery, filterVerified, sortBy, typeFilter, aiMaxPrice]);
 
   useEffect(() => {
     fetchProviders();
@@ -151,7 +194,7 @@ const ProvidersListScreen = () => {
 
   useEffect(() => {
     applyFilters();
-  }, [providers, searchQuery, filterVerified, sortBy, typeFilter, applyFilters]);
+  }, [providers, searchQuery, filterVerified, sortBy, typeFilter, aiMaxPrice, applyFilters]);
 
   // Get service name for filter display
   const getServiceName = () => {
@@ -211,6 +254,30 @@ const ProvidersListScreen = () => {
               data-testid="search-input"
             />
           </div>
+
+          {/* AI search */}
+          <form onSubmit={runAiSearch} className="mt-2 flex gap-2" data-testid="ai-search-form">
+            <div className="relative flex-1">
+              <Sparkles className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-purple-500" />
+              <Input
+                value={aiText}
+                onChange={(e) => setAiText(e.target.value)}
+                placeholder='Describe what you need, e.g. "barber in Lekki under 5000"'
+                className="pl-10"
+                maxLength={200}
+                data-testid="ai-search-input"
+              />
+            </div>
+            <button type="submit" disabled={aiBusy || aiText.trim().length < 2} className="rounded-md bg-purple-600 px-4 text-sm font-medium text-white disabled:opacity-60" data-testid="ai-search-btn">
+              {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ask AI"}
+            </button>
+          </form>
+          {aiSummary && (
+            <div className="mt-2 flex items-center justify-between rounded-md bg-purple-50 px-3 py-2 text-xs text-purple-800" data-testid="ai-search-summary">
+              <span>{aiSummary}{aiMaxPrice ? ` · up to ${CURRENCY}${aiMaxPrice.toLocaleString()}` : ""}</span>
+              <button type="button" onClick={clearAiSearch} aria-label="Clear AI search"><X className="h-4 w-4" /></button>
+            </div>
+          )}
         </div>
       </header>
 

@@ -712,3 +712,9 @@ export const adminSafetyAPI = {
   list: (adminKey, status = "open") => api.get("/admin/safety-alerts", { params: { status }, headers: { "X-ADMIN-KEY": adminKey } }),
   resolve: (adminKey, id, note) => api.post(`/admin/safety-alerts/${id}/resolve`, { note }, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
+
+export const aiAPI = {
+  describeService: (body) => api.post("/ai/describe-service", body),
+  search: (query) => api.post("/ai/search", { query }),
+  support: (messages) => api.post("/ai/support", { messages }),
+};
