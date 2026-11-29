@@ -732,3 +732,10 @@ export const countriesAPI = {
   adminList: (adminKey) => api.get("/admin/countries", { headers: { "X-ADMIN-KEY": adminKey } }),
   adminUpdate: (adminKey, code, body) => api.put(`/admin/countries/${code}`, body, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
+
+export const payoutAPI = {
+  banks: () => api.get("/payout/banks"),
+  resolve: (bank_code, account_number) => api.post("/payout/resolve", { bank_code, account_number }),
+  getAccount: () => api.get("/payout/account"),
+  saveAccount: (bank_code, account_number) => api.put("/payout/account", { bank_code, account_number }),
+};

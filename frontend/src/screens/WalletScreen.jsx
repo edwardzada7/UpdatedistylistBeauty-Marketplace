@@ -10,7 +10,8 @@ import {
   Lock, TrendingUp, CreditCard, Banknote, Building2, AlertCircle
 } from "lucide-react";
 import { toast } from "sonner";
-import { walletsAPI, paymentsAPI, withdrawalsAPI, providersAPI } from "@/services/api";
+import { walletsAPI, paymentsAPI, withdrawalsAPI, providersAPI, payoutAPI } from "@/services/api";
+import PayoutAccountDialog from "@/components/PayoutAccountDialog";
 import { settingsAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY, QUICK_TOPUP_AMOUNTS } from "@/utils/constants";
@@ -89,6 +90,18 @@ export default function WalletScreen() {
   const [accountNumber, setAccountNumber] = useState("");
   const [withdrawNote, setWithdrawNote] = useState("");
   const [processingWithdraw, setProcessingWithdraw] = useState(false);
+  const [payoutAccount, setPayoutAccount] = useState(null);
+  const [showPayoutDialog, setShowPayoutDialog] = useState(false);
+  useEffect(() => {
+    payoutAPI.getAccount().then((r) => setPayoutAccount(r.data.account || null)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (payoutAccount) {
+      setBankName(payoutAccount.bank_name || "");
+      setAccountName(payoutAccount.account_name || "");
+      setAccountNumber(payoutAccount.account_number || "");
+    }
+  }, [payoutAccount]);
 
   // Phase 7 - admin-configured withdrawal fee settings (live preview)
   const [feeSettings, setFeeSettings] = useState({
@@ -841,47 +854,20 @@ export default function WalletScreen() {
                 );
               })()}
 
-              {/* Bank Name */}
-              <div className="space-y-2">
-                <Label htmlFor="bank-name">Bank Name</Label>
-                <Input
-                  id="bank-name"
-                  type="text"
-                  placeholder="e.g., GTBank, First Bank"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  data-testid="bank-name-input"
-                />
-              </div>
-
-              {/* Account Name */}
-              <div className="space-y-2">
-                <Label htmlFor="account-name">Account Holder Name</Label>
-                <Input
-                  id="account-name"
-                  type="text"
-                  placeholder="Name on the bank account"
-                  value={accountName}
-                  onChange={(e) => setAccountName(e.target.value)}
-                  data-testid="account-name-input"
-                />
-              </div>
-
-              {/* Account Number */}
-              <div className="space-y-2">
-                <Label htmlFor="account-number">Account Number</Label>
-                <Input
-                  id="account-number"
-                  type="text"
-                  placeholder="10-digit account number"
-                  value={accountNumber}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "").slice(0, 10);
-                    setAccountNumber(val);
-                  }}
-                  maxLength={10}
-                  data-testid="account-number-input"
-                />
+              {/* Payout account (saved + verified) */}
+              <div className="space-y-2" data-testid="withdraw-payout-account">
+                <Label>Paying to</Label>
+                {payoutAccount ? (
+                  <div className="flex items-center justify-between rounded-lg border bg-gray-50 p-3">
+                    <div className="text-sm">
+                      <p className="font-medium">{payoutAccount.account_name}</p>
+                      <p className="text-gray-500">{payoutAccount.bank_name} · ****{String(payoutAccount.account_number || "").slice(-4)}</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setShowPayoutDialog(true)}>Change</Button>
+                  </div>
+                ) : (
+                  <Button type="button" variant="outline" className="w-full" onClick={() => setShowPayoutDialog(true)} data-testid="add-payout-account-btn">Add payout account</Button>
+                )}
               </div>
 
               {/* Note (optional) */}
@@ -945,6 +931,8 @@ export default function WalletScreen() {
           </Card>
         </div>
       )}
+
+      <PayoutAccountDialog open={showPayoutDialog} onOpenChange={setShowPayoutDialog} current={payoutAccount} onSaved={setPayoutAccount} />
 
       <BottomNavigation />
     </div>
