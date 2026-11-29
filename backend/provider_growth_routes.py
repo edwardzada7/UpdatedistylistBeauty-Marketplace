@@ -281,9 +281,10 @@ def register_provider_growth_routes(api_router, supabase, current_auth_id, creat
         return await refresh(p, with_earnings=True)
 
     @api_router.get("/providers/{provider_id}/growth")
-    async def public_growth(provider_id: int):
-        """Public: level badge + earned achievements (no private numbers)."""
-        u = supabase.table("users").select("*").eq("id", provider_id).limit(1).execute().data
+    async def public_growth(provider_id: str):
+        """Public: level badge + earned achievements (no private numbers). Accepts users.id or auth id."""
+        col = "id" if provider_id.isdigit() else "auth_id"
+        u = supabase.table("users").select("*").eq(col, provider_id).limit(1).execute().data
         if not u:
             raise HTTPException(404, "Provider not found")
         st = supabase.table("stylists").select("*").eq("user_id", u[0]["id"]).limit(1).execute().data
