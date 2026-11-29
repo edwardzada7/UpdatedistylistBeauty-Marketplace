@@ -718,3 +718,8 @@ export const aiAPI = {
   search: (query) => api.post("/ai/search", { query }),
   support: (messages) => api.post("/ai/support", { messages }),
 };
+
+export const growthAPI = {
+  me: () => api.get("/provider/growth/me"),
+  publicFor: (userId) => api.get(`/providers/${userId}/growth`),
+};

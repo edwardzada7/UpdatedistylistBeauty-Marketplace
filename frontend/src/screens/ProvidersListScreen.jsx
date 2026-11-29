@@ -21,6 +21,9 @@ import Footer from "@/components/Footer";
 import SponsoredStrip from "@/components/SponsoredStrip";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
+import LevelBadge from "@/components/LevelBadge";
+
+const LEVEL_RANK = { bronze: 1, silver: 2, gold: 3, platinum: 4 };
 
 const ProvidersListScreen = () => {
   const navigate = useNavigate();
@@ -177,6 +180,8 @@ const ProvidersListScreen = () => {
     } else if (sortBy === SORT_OPTIONS.RECOMMENDED) {
       filtered.sort((a, b) => {
         if (b.is_premium !== a.is_premium) return b.is_premium - a.is_premium;
+        const lr = (LEVEL_RANK[b.growth_level] || 0) - (LEVEL_RANK[a.growth_level] || 0);
+        if (lr !== 0) return lr;
         if (b.is_verified !== a.is_verified) return b.is_verified - a.is_verified;
         return (b.rating || 0) - (a.rating || 0);
       });
@@ -383,6 +388,7 @@ const ProvidersListScreen = () => {
                           </h3>
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
                             {/* Phase 1.9 - Show business badge */}
+                            <LevelBadge level={provider.growth_level} />
                             {provider.provider_type === "business" && (
                               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
                                 Business

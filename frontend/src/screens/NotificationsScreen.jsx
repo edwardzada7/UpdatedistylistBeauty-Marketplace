@@ -81,6 +81,11 @@ const NotificationsScreen = () => {
     const meta = metadata || {};
     const bookingId = meta.booking_id;
 
+    if (type === "growth_level_up" || type === "growth_level_risk") {
+      navigate("/provider/growth");
+      return;
+    }
+
     if (type === "safety_check" || type === "provider_arrived") {
       navigate(meta.booking_id ? `/bookings/${meta.booking_id}` : "/provider/bookings");
       return;
