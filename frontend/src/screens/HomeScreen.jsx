@@ -25,6 +25,7 @@ import LocationChip from "@/components/LocationChip";
 
 const HomeScreen = () => {
   const navigate = useNavigate();
+  const [aiQuery, setAiQuery] = useState("");
   const { displayName, isProvider, userData } = useAuth();
   const [rankedProviders, setRankedProviders] = useState([]);
   const [providerTab, setProviderTab] = useState("all"); // all | individual | business
@@ -140,7 +141,25 @@ const HomeScreen = () => {
           <p className="text-gray-600 mb-3">
             {APP_TAGLINE}
           </p>
-          <div className="mb-6"><LocationChip areaId={userData?.area_id} /></div>
+          <div className="mb-4"><LocationChip areaId={userData?.area_id} /></div>
+          <form
+            onSubmit={(e) => { e.preventDefault(); const q = aiQuery.trim(); if (q.length >= 2) navigate(`/providers?ai=${encodeURIComponent(q)}`); }}
+            className="mx-auto mb-6 flex max-w-xl gap-2"
+            data-testid="home-ai-search"
+          >
+            <div className="relative flex-1">
+              <Sparkles className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-purple-500" />
+              <input
+                value={aiQuery}
+                onChange={(e) => setAiQuery(e.target.value)}
+                maxLength={200}
+                placeholder='Ask AI: "barber in Lekki under 5000"'
+                className="h-11 w-full rounded-full border border-purple-200 bg-white pl-10 pr-4 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-300"
+                data-testid="home-ai-input"
+              />
+            </div>
+            <button type="submit" disabled={aiQuery.trim().length < 2} className="h-11 rounded-full bg-purple-600 px-5 text-sm font-medium text-white disabled:opacity-60" data-testid="home-ai-btn">Ask AI</button>
+          </form>
         </div>
 
         {/* Quick Actions */}

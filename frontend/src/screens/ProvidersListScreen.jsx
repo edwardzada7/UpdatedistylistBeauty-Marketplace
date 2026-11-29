@@ -1,5 +1,5 @@
 import GuestPromptBar from "@/components/GuestPromptBar";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -111,9 +111,9 @@ const ProvidersListScreen = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceFilter, categoryFilter, coords, areaFilter]);
 
-  const runAiSearch = async (e) => {
-    e?.preventDefault();
-    const q = aiText.trim();
+  const runAiSearch = async (e, override) => {
+    e?.preventDefault?.();
+    const q = (typeof override === "string" ? override : aiText).trim();
     if (q.length < 2 || aiBusy) return;
     setAiBusy(true);
     try {
@@ -137,6 +137,17 @@ const ProvidersListScreen = () => {
       setAiBusy(false);
     }
   };
+
+  const aiFromHome = searchParams.get("ai");
+  const aiFromHomeDone = useRef(false);
+  useEffect(() => {
+    if (aiFromHome && !aiFromHomeDone.current) {
+      aiFromHomeDone.current = true;
+      setAiText(aiFromHome);
+      runAiSearch(null, aiFromHome);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiFromHome]);
 
   const clearAiSearch = () => {
     setSearchParams(new URLSearchParams());
