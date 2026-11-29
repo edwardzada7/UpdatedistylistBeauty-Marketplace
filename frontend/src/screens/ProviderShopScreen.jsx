@@ -21,6 +21,7 @@ const TABS = [
   ["market", "Marketplace"],
   ["inventory", "Inventory"],
   ["orders", "Orders"],
+  ["payouts", "Payouts"],
 ];
 const err = (e, fallback) => e?.response?.data?.detail || e?.friendlyMessage || e?.message || fallback;
 
@@ -44,7 +45,7 @@ export default function ProviderShopScreen() {
   const [inventory, setInventory] = useState([]);
   const [orders, setOrders] = useState([]);
   const [payouts, setPayouts] = useState(null);
-  useEffect(() => { sellerPayoutsAPI.mine().then(setPayouts).catch(() => setPayouts(null)); }, []);
+  useEffect(() => { sellerPayoutsAPI.mine().then(setPayouts).catch(() => setPayouts(null)); }, [tab]);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null); // listing or own product being edited
   const [creating, setCreating] = useState(false);
@@ -196,16 +197,17 @@ export default function ProviderShopScreen() {
               })}
             </div>
           )
+        ) : tab === "payouts" ? (
+          <PayoutsPanel data={payouts} onWallet={() => navigate("/wallet")} />
         ) : orders.length === 0 ? (
           <p className="text-center text-gray-500 py-16">No orders for your products yet.</p>
         ) : (
           <div className="space-y-3">
             {payouts && (
-              <div className="bg-white rounded-xl border p-3 grid grid-cols-2 gap-3 text-sm" data-testid="seller-payout-summary">
-                <div><p className="text-xs text-gray-500">Waiting for release</p><p className="font-bold text-amber-600">{currencySymbol()}{Number(payouts.summary.held).toLocaleString()}</p></div>
-                <div><p className="text-xs text-gray-500">Paid to your wallet</p><p className="font-bold text-green-700">{currencySymbol()}{Number(payouts.summary.released).toLocaleString()}</p></div>
-                <p className="col-span-2 text-xs text-gray-500">After a customer receives an order, your money is held for {payouts.hold_hours} hours so returns can be handled, then released to your wallet (minus the shop commission).</p>
-              </div>
+              <button type="button" onClick={() => setTab("payouts")} className="w-full text-left bg-white rounded-xl border p-3 text-sm flex justify-between" data-testid="seller-payout-summary">
+                <span>Waiting for release: <b className="text-amber-600">{currencySymbol()}{Number(payouts.summary.held).toLocaleString()}</b></span>
+                <span className="text-purple-700">View payouts</span>
+              </button>
             )}
             {orders.map((o) => (
               <div key={o.id} role="button" tabIndex={0} onClick={() => setOrderView(o)} onKeyDown={(e) => e.key === "Enter" && setOrderView(o)} className="bg-white rounded-xl border p-3 cursor-pointer hover:border-purple-300" data-testid={`order-${o.id}`}>
@@ -433,5 +435,54 @@ function ListDialog({ item, onClose, onSaved }) {
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={busy}>{busy ? "Listing..." : "List for sale"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+
+const PAYOUT_STATUS = {
+  held: { label: "Held", cls: "bg-amber-100 text-amber-800" },
+  released: { label: "Paid to wallet", cls: "bg-green-100 text-green-800" },
+  void: { label: "Cancelled", cls: "bg-gray-100 text-gray-700" },
+};
+
+function PayoutsPanel({ data, onWallet }) {
+  if (!data) return <p className="text-center text-gray-500 py-16">Payout details are not available right now.</p>;
+  const rows = data.payouts || [];
+  const live = rows.filter((r) => r.status !== "void");
+  const sum = (key) => live.reduce((t, r) => t + Number(r[key] || 0), 0);
+  const money = (n) => `${currencySymbol()}${Number(n || 0).toLocaleString()}`;
+  return (
+    <div className="space-y-4" data-testid="seller-payouts-panel">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="bg-white rounded-xl border p-3"><p className="text-xs text-gray-500">Waiting for release</p><p className="text-lg font-bold text-amber-600">{money(data.summary?.held)}</p></div>
+        <div className="bg-white rounded-xl border p-3"><p className="text-xs text-gray-500">Paid to your wallet</p><p className="text-lg font-bold text-green-700">{money(data.summary?.released)}</p></div>
+        <div className="bg-white rounded-xl border p-3"><p className="text-xs text-gray-500">Total sales</p><p className="font-semibold">{money(sum("gross"))}</p></div>
+        <div className="bg-white rounded-xl border p-3"><p className="text-xs text-gray-500">Shop commission</p><p className="font-semibold">{money(sum("commission"))}</p></div>
+      </div>
+      <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 text-sm text-gray-700">
+        After a customer receives an order, your money is held for {data.hold_hours} hours so returns can be handled. Then it is released to your wallet, minus the shop commission. You withdraw from your wallet to your saved bank account.
+        <div className="mt-2"><Button size="sm" onClick={onWallet}>Open wallet</Button></div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-center text-gray-500 py-10">No payouts yet. They appear here once a customer receives an order.</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((r) => {
+            const st = PAYOUT_STATUS[r.status] || PAYOUT_STATUS.held;
+            return (
+              <div key={r.id} className="bg-white rounded-xl border p-3" data-testid={`payout-${r.id}`}>
+                <div className="flex justify-between items-center gap-2"><p className="font-semibold">Order #{r.order_id}</p><Badge className={st.cls}>{st.label}</Badge></div>
+                <div className="mt-1 grid grid-cols-3 text-xs text-gray-600">
+                  <span>Sale {money(r.gross)}</span><span>Fee {money(r.commission)} ({Number(r.commission_pct || 0)}%)</span><span className="font-semibold text-gray-900">You get {money(r.net)}</span>
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  {r.status === "released" && r.released_at ? `Paid ${new Date(r.released_at).toLocaleString()}` : r.status === "held" && r.due_at ? `Releases ${new Date(r.due_at).toLocaleString()}` : ""}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
