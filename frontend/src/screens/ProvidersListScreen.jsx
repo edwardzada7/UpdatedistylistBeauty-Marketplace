@@ -387,6 +387,7 @@ const ProvidersListScreen = () => {
                       src={avatarOf(provider)}
                       name={provider.display_name || provider.name}
                       size={64}
+                      presence
                     />
 
                     {/* Info */}

@@ -8274,6 +8274,18 @@ async def list_provider_staff_public(provider_id: int, active_only: bool = Query
         staff_list = res.data or []
         for s in staff_list:
             s["service_ids"] = _get_staff_service_ids(s["id"])
+        # Does the staff member work any day at all? (used to grey out staff with no hours set)
+        working = set()
+        try:
+            ids = [s["id"] for s in staff_list]
+            if ids and check_table_exists("staff_availability"):
+                av = supabase.table("staff_availability").select("staff_id").in_("staff_id", ids).eq("is_available", True).execute().data or []
+                working = {a["staff_id"] for a in av}
+        except Exception as _e:  # noqa: BLE001
+            logging.warning("staff availability lookup skipped: %s", _e)
+            working = {s["id"] for s in staff_list}
+        for s in staff_list:
+            s["has_schedule"] = s["id"] in working
         return {"staff": staff_list, "total": len(staff_list)}
     except Exception as e:
         logging.error(f"list_provider_staff_public failed: {e}")
@@ -11348,6 +11360,14 @@ try:
         logging.info("[startup] safety routes registered")
     except Exception as _sf:
         logging.warning("[startup] safety routes NOT registered: %s", _sf)
+
+    try:
+        from presence_routes import register_presence_routes
+        from consultation_routes import _current_auth_id as _pr_auth
+        register_presence_routes(api_router, supabase, _pr_auth)
+        logging.info("[startup] presence routes registered")
+    except Exception as _pr:
+        logging.warning("[startup] presence routes NOT registered: %s", _pr)
 
     try:
         from shop_payouts_routes import register_shop_payout_routes

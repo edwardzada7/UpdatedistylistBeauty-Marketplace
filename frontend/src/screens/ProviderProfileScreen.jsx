@@ -139,13 +139,27 @@ const ProviderProfileScreen = () => {
     if (!userId) return;
     (async () => {
       try {
-        const res = await staffAPI.listForProvider(userId, true);
+        const res = await staffAPI.listForProvider(userId, false);
         setStaffList(res.data?.staff || []);
       } catch {
         setStaffList([]);
       }
     })();
   }, [userId]);
+
+  // Staff who can't take this booking are shown greyed out and can't be picked
+  const staffUnavailableReason = (s) => {
+    if (s.is_active === false) return "Not available right now";
+    if (s.has_schedule === false) return "No working hours set";
+    const chosen = Object.keys(selectedServices || {}).filter((k) => selectedServices[k]).map(Number);
+    if (chosen.length && Array.isArray(s.service_ids) && !chosen.every((id) => s.service_ids.includes(id))) return "Doesn't offer the selected service";
+    return null;
+  };
+  useEffect(() => {
+    const s = staffList.find((x) => x.id === selectedStaffId);
+    if (s && staffUnavailableReason(s)) setSelectedStaffId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedServices, staffList]);
 
   // Fetch reviews when provider data is available
   useEffect(() => {
@@ -459,15 +473,20 @@ const ProviderProfileScreen = () => {
             </div>
 
             {/* Individual staff cards */}
-            {staffList.map((s) => (
+            {staffList.map((s) => {
+              const why = staffUnavailableReason(s);
+              return (
               <div
                 key={s.id}
-                className={`p-4 rounded-lg border-2 transition-all cursor-pointer ${
-                  selectedStaffId === s.id
-                    ? 'border-purple-500 bg-purple-50'
-                    : 'border-gray-200 hover:border-purple-300'
+                aria-disabled={!!why}
+                className={`p-4 rounded-lg border-2 transition-all ${
+                  why
+                    ? 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed grayscale'
+                    : selectedStaffId === s.id
+                      ? 'border-purple-500 bg-purple-50 cursor-pointer'
+                      : 'border-gray-200 hover:border-purple-300 cursor-pointer'
                 }`}
-                onClick={() => setSelectedStaffId(s.id)}
+                onClick={() => { if (!why) setSelectedStaffId(s.id); }}
                 data-testid={`staff-option-${s.id}`}
               >
                 <div className="flex items-center gap-3">
@@ -481,10 +500,12 @@ const ProviderProfileScreen = () => {
                   <div className="flex-1 min-w-0">
                     <h4 className="font-semibold text-gray-900 truncate">{s.name}</h4>
                     {s.role && <p className="text-xs text-gray-500 truncate">{s.role}</p>}
+                    {why && <p className="text-xs text-red-600 mt-0.5">{why}</p>}
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -859,6 +880,7 @@ const ProviderProfileScreen = () => {
                   name={provider.display_name || provider.name}
                   size={96}
                   className="shrink-0"
+                  presence
                 />
                 <div className="flex-1 min-w-0">
                   <h2 className="text-xl sm:text-2xl font-bold mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
