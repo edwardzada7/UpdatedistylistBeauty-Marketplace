@@ -11282,6 +11282,14 @@ try:
         logging.warning("[startup] events routes NOT registered: %s", _ev)
 
     try:
+        from payout_routes import register_payout_routes
+        from consultation_routes import _current_auth_id as _po_auth
+        register_payout_routes(api_router, supabase, _po_auth, create_notification)
+        logging.info("[startup] payout routes registered")
+    except Exception as _po:
+        logging.warning("[startup] payout routes NOT registered: %s", _po)
+
+    try:
         from countries_routes import register_countries_routes
         from consultation_routes import _admin_key as _co_admin, _current_auth_id as _co_auth
         register_countries_routes(api_router, supabase, _co_admin, _co_auth)
