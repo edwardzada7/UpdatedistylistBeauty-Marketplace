@@ -11278,6 +11278,14 @@ try:
         logging.warning("[startup] events routes NOT registered: %s", _ev)
 
     try:
+        from ai_routes import register_ai_routes
+        from consultation_routes import _current_auth_id as _ai_auth
+        register_ai_routes(api_router, supabase, _ai_auth)
+        logging.info("[startup] ai routes registered")
+    except Exception as _ai:
+        logging.warning("[startup] ai routes NOT registered: %s", _ai)
+
+    try:
         from safety_routes import register_safety_routes
         from consultation_routes import _admin_key as _sf_admin_key, _current_auth_id as _sf_auth
         import email_service as _sf_email

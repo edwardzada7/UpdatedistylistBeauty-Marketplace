@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { ArrowLeft, ChevronDown, ChevronRight, Save, Store, Home, Car } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Save, Store, Home, Car, Sparkles, Loader2 } from "lucide-react";
+import { aiAPI } from "@/services/api";
 
 export default function ProviderServicesScreen() {
   const navigate = useNavigate();
@@ -137,6 +138,26 @@ export default function ProviderServicesScreen() {
   };
   
   // Update description for a sub-service
+  const [writingId, setWritingId] = useState(null);
+  const writeWithAI = async (subService, categoryName, current, duration) => {
+    setWritingId(subService.id);
+    try {
+      const r = await aiAPI.describeService({
+        service_name: subService.name,
+        category: categoryName,
+        duration_minutes: Number(duration) || undefined,
+        existing: current || undefined,
+      });
+      updateDescription(subService.id, r.data.description);
+      toast.success("Description written. Edit it if you like.");
+    } catch (e) {
+      const d = e?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "Could not write a description right now");
+    } finally {
+      setWritingId(null);
+    }
+  };
+
   const updateDescription = (subServiceId, description) => {
     setProviderServices(prev => ({
       ...prev,
@@ -386,9 +407,21 @@ export default function ProviderServicesScreen() {
                                   
                                   {/* Service Description (optional) */}
                                   <div>
-                                    <label className="text-xs text-gray-500 mb-1 block">
-                                      Service Description (optional)
-                                    </label>
+                                    <div className="flex items-center justify-between mb-1">
+                                      <label className="text-xs text-gray-500">
+                                        Service Description (optional)
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => writeWithAI(subService, category.name, serviceData.description, serviceData.duration_minutes)}
+                                        disabled={writingId === subService.id}
+                                        className="inline-flex items-center gap-1 text-xs text-purple-700 hover:underline disabled:opacity-60"
+                                        data-testid={`ai-write-${subService.id}`}
+                                      >
+                                        {writingId === subService.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                                        {serviceData.description ? "Improve with AI" : "Write with AI"}
+                                      </button>
+                                    </div>
                                     <Textarea
                                       value={serviceData.description || ""}
                                       onChange={(e) => updateDescription(subService.id, e.target.value)}
