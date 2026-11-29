@@ -3,7 +3,7 @@ import ThemePicker from "@/components/ThemePicker";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { providerServicesAPI, providersAPI, bookingsAPI, promoAPI } from "@/services/api";
+import { providerServicesAPI, providersAPI, bookingsAPI, promoAPI, growthAPI } from "@/services/api";
 import { providerShopApi } from "@/services/providerShopApi";
 import CertifiedBadge, { useOwnCertified } from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
@@ -85,6 +85,8 @@ const StylistDashboard = () => {
   const providerId = userData?.id;
   const authId = userData?.auth_id;
   const [orderCounts, setOrderCounts] = useState({ total: 0, todo: 0 });
+  const [growth, setGrowth] = useState(null);
+  useEffect(() => { growthAPI.me().then((r) => setGrowth(r.data)).catch(() => {}); }, []);
   useEffect(() => {
     if (!userData?.auth_id || !isProvider) return;
     let off = false;
@@ -719,6 +721,30 @@ const StylistDashboard = () => {
                 </div>
               </div>
               {orderCounts.todo > 0 && <span className="shrink-0 bg-red-500 text-white text-xs font-bold rounded-full min-w-6 h-6 px-2 flex items-center justify-center">{orderCounts.todo}</span>}
+              <ChevronRight className="h-5 w-5 text-gray-400 shrink-0" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Growth / level */}
+        <Card
+          className="cursor-pointer hover:shadow-md transition-all border-purple-200 bg-purple-50/50"
+          onClick={() => navigate("/provider/growth")}
+          data-testid="provider-growth-card"
+        >
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold text-gray-900">{growth?.level_info ? `${growth.level_info.emoji} ${growth.level_info.name} provider` : "Your growth"}</h3>
+                <p className="text-sm text-gray-500">
+                  {growth
+                    ? growth.next_info ? `${growth.growth.progress_pct}% of the way to ${growth.next_info.name} · profile ${growth.profile.percent}% complete` : "You're at the top level"
+                    : "See your level, badges and profile progress"}
+                </p>
+                {growth?.next_info && (
+                  <div className="mt-2 h-2 w-full rounded-full bg-purple-100 overflow-hidden"><div className="h-full rounded-full bg-purple-500" style={{ width: `${Math.max(3, growth.growth.progress_pct)}%` }} /></div>
+                )}
+              </div>
               <ChevronRight className="h-5 w-5 text-gray-400 shrink-0" />
             </div>
           </CardContent>

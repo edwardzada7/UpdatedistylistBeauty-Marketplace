@@ -5132,6 +5132,7 @@ def get_providers_with_services(
                     "business_name": stylist.get("business_name"),
                     "rating": round(rating_sum[stylist["auth_id"]] / rating_cnt[stylist["auth_id"]], 1) if rating_cnt.get(stylist.get("auth_id")) else stylist.get("rating", 0),
                     "review_count": rating_cnt.get(stylist.get("auth_id"), 0),
+                    "growth_level": stylist.get("growth_level") or "none",
                     "provider_auth_id": stylist.get("auth_id"),
                     "profile_image_url": stylist.get("profile_image_url"),
                     "is_verified": stylist.get("is_verified", False),
@@ -11278,6 +11279,14 @@ try:
         logging.warning("[startup] events routes NOT registered: %s", _ev)
 
     try:
+        from provider_growth_routes import register_provider_growth_routes
+        from consultation_routes import _current_auth_id as _pg_auth
+        app.state.run_growth_refresh = register_provider_growth_routes(api_router, supabase, _pg_auth, create_notification)
+        logging.info("[startup] provider growth routes registered")
+    except Exception as _pg:
+        logging.warning("[startup] provider growth routes NOT registered: %s", _pg)
+
+    try:
         from ai_routes import register_ai_routes
         from consultation_routes import _current_auth_id as _ai_auth
         register_ai_routes(api_router, supabase, _ai_auth)
@@ -11529,6 +11538,12 @@ async def _start_reminder_scheduler():
             scheduler.add_job(
                 _safety_job, "interval", minutes=1, id="safety_check_job",
                 coalesce=True, max_instances=1, misfire_grace_time=120, replace_existing=True,
+            )
+        _growth_job = getattr(app.state, "run_growth_refresh", None)
+        if _growth_job:
+            scheduler.add_job(
+                _growth_job, "interval", hours=6, id="growth_refresh_job",
+                coalesce=True, max_instances=1, misfire_grace_time=600, replace_existing=True,
             )
         scheduler.start()
         _reminder_scheduler = scheduler

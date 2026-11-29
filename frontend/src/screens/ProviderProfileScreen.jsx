@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Star, CheckCircle2, MapPin, Calendar, Clock, Store, Home, Car, ShoppingCart, User, Loader2, ChevronLeft, ChevronRight, Wallet, AlertCircle, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
-import { providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, feedAPI, workspaceAPI } from "@/services/api";
+import { providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, feedAPI, workspaceAPI, growthAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -21,6 +21,7 @@ import HomeVisitCard from "@/components/HomeVisitCard";
 import { avatarOf, locationOf } from "@/utils/profile";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
+import LevelBadge from "@/components/LevelBadge";
 
 const ProviderProfileScreen = () => {
   const navigate = useNavigate();
@@ -59,6 +60,8 @@ const ProviderProfileScreen = () => {
   const [portfolioPosts, setPortfolioPosts] = useState([]);
   const [loadingPortfolio, setLoadingPortfolio] = useState(false);
   const [workspaceImages, setWorkspaceImages] = useState([]);
+  const [growthPub, setGrowthPub] = useState(null);
+  useEffect(() => { if (userId) growthAPI.publicFor(userId).then((r) => setGrowthPub(r.data)).catch(() => {}); }, [userId]);
 
   // Fetch wallet balance when entering payment step
   const fetchWalletBalance = async () => {
@@ -863,6 +866,7 @@ const ProviderProfileScreen = () => {
                     <PersonVerified id={provider.user_id} authId={provider.auth_id} verified={provider.is_verified || provider.kyc_status === "verified"} size={22} />
                     <ProBadge pro={provider.is_pro} size="md" />
                     <CertifiedBadge certified={provider.is_certified} size="md" />
+                    <LevelBadge level={growthPub?.level} size="md" />
                   </h2>
                   {locationOf(provider) && (
                     <p className="text-sm text-gray-600 mb-2 flex items-start gap-1 break-words" data-testid="provider-location">
@@ -999,6 +1003,19 @@ const ProviderProfileScreen = () => {
               </div>
             </CardContent>
           </Card>
+
+          {growthPub?.achievements?.length > 0 && (
+            <Card data-testid="provider-achievements">
+              <CardHeader>
+                <CardTitle className="text-lg">Achievements</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                {growthPub.achievements.map((a) => (
+                  <span key={a.key} className="rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-medium text-purple-800">{a.emoji} {a.title}</span>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Business shop / salon photos */}
           {workspaceImages.length > 0 && (

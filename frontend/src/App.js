@@ -25,6 +25,7 @@ import CustomerBookingsScreen from "@/screens/CustomerBookingsScreen";
 // Provider (Stylist) Screens
 import StylistDashboard from "@/screens/StylistDashboard";
 import ProviderServicesScreen from "@/screens/ProviderServicesScreen";
+const ProviderGrowthScreen = lazy(() => import("@/screens/ProviderGrowthScreen"));
 import ProviderAvailabilityScreen from "@/screens/ProviderAvailabilityScreen";
 import ProviderBookingsScreen from "@/screens/ProviderBookingsScreen";
 import ProviderStaffScreen from "@/screens/ProviderStaffScreen";
@@ -274,6 +275,7 @@ function AppRoutes() {
         path="/provider/shop/purchase-complete"
         element={<ProtectedRoute><Suspense fallback={<LoadingSpinner fullScreen />}><ProviderPurchaseCompleteScreen /></Suspense></ProtectedRoute>}
       />
+      <Route path="/provider/growth" element={<ProtectedRoute><Suspense fallback={<LoadingSpinner fullScreen />}><ProviderGrowthScreen /></Suspense></ProtectedRoute>} />
       <Route
         path="/provider/services"
         element={

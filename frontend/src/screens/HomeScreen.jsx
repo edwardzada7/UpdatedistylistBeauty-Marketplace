@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
+import LevelBadge from "@/components/LevelBadge";
 import { useAuth } from "@/contexts/AuthContext";
 import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/constants";
 import BottomNavigation from "@/components/BottomNavigation";
@@ -329,6 +330,7 @@ const HomeScreen = () => {
                           <PersonVerified id={provider.user_id} verified={provider.is_verified} size={18} />
                           <ProBadge pro={provider.is_pro} />
                           <CertifiedBadge certified={provider.is_certified} />
+                          <LevelBadge level={provider.growth_level} />
                         </h4>
                         <div className="flex items-center gap-1">
                           {provider.is_premium && (
