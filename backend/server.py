@@ -1,4 +1,5 @@
 from fastapi import FastAPI, APIRouter, HTTPException, status, Query, Request, Header
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import os
@@ -543,9 +544,20 @@ def get_all_users():
             detail=f"Failed to fetch users: {str(e)}"
         )
 
-@api_router.get("/users/{user_id}", response_model=UserResponse)
-def get_user(user_id: int):
-    """Get a specific user by ID"""
+_PUBLIC_USER_FIELDS = ("id", "auth_id", "name", "role", "account_type", "profile_image_url", "is_verified", "country_code", "city", "created_at")
+
+
+def _user_view(row: dict, request: Request):
+    """Full record for the owner or an admin; only public fields for anyone else."""
+    st = getattr(request, "state", None)
+    if getattr(st, "is_admin", False) or (getattr(st, "auth_uid", None) and getattr(st, "auth_uid", None) == row.get("auth_id")):
+        return row
+    return JSONResponse(status_code=200, content={k: row.get(k) for k in _PUBLIC_USER_FIELDS})
+
+
+@api_router.get("/users/{user_id}")
+def get_user(user_id: int, request: Request):
+    """Get a specific user by ID (private details only for the owner or an admin)"""
     try:
         response = supabase.table("users").select("*").eq("id", user_id).execute()
         if not response.data:
@@ -553,7 +565,7 @@ def get_user(user_id: int):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User not found"
             )
-        return response.data[0]
+        return _user_view(response.data[0], request)
     except HTTPException:
         raise
     except Exception as e:
@@ -562,8 +574,8 @@ def get_user(user_id: int):
             detail=f"Failed to fetch user: {str(e)}"
         )
 
-@api_router.get("/users/by-auth/{auth_id}", response_model=UserResponse)
-def get_user_by_auth_id(auth_id: str):
+@api_router.get("/users/by-auth/{auth_id}")
+def get_user_by_auth_id(auth_id: str, request: Request):
     """Get a user by auth_id"""
     logging.info("[route-entered] GET /api/users/by-auth/{auth_id} auth_id=%s", auth_id)
     try:
@@ -581,7 +593,7 @@ def get_user_by_auth_id(auth_id: str):
                 status_code=status.HTTP_410_GONE,
                 detail="Account has been deleted."
             )
-        return user_row
+        return _user_view(user_row, request)
     except HTTPException:
         raise
     except Exception as e:
@@ -1929,16 +1941,15 @@ async def paystack_webhook(request: Request, x_paystack_signature: str = Header(
         
         body = await request.body()
         
-        if x_paystack_signature:
-            expected_signature = hmac.new(
-                secret_key.encode(),
-                body,
-                hashlib.sha512
-            ).hexdigest()
-            
-            if x_paystack_signature != expected_signature:
-                logging.warning("Invalid Paystack webhook signature")
-                raise HTTPException(status_code=400, detail="Invalid signature")
+        # The signature is mandatory: unsigned or wrongly signed calls are rejected.
+        expected_signature = hmac.new(
+            secret_key.encode(),
+            body,
+            hashlib.sha512
+        ).hexdigest()
+        if not x_paystack_signature or not hmac.compare_digest(x_paystack_signature, expected_signature):
+            logging.warning("Invalid or missing Paystack webhook signature")
+            raise HTTPException(status_code=400, detail="Invalid signature")
         
         # Parse event
         try:
@@ -3497,8 +3508,20 @@ async def request_withdrawal(
                 }
             )
         
+        # 3b. Pay only to the saved, bank-verified payout account when one exists
+        # (so a typed or tampered destination can never be used).
+        _dest_bank = request_data.bank_name.strip()
+        _dest_name = request_data.account_name.strip()
+        _dest_number = request_data.account_number
+        try:
+            _pa = supabase.table("payout_accounts").select("bank_name,account_name,account_number").eq("auth_id", auth_id).limit(1).execute().data or []
+            if _pa:
+                _dest_bank, _dest_name, _dest_number = _pa[0]["bank_name"], _pa[0]["account_name"], _pa[0]["account_number"]
+        except Exception as _pe:
+            logging.warning("[withdrawal] payout_accounts lookup skipped: %s", _pe)
+
         # 4. Validate account number (10 digits for Nigerian banks)
-        if not request_data.account_number.isdigit() or len(request_data.account_number) != 10:
+        if not _dest_number.isdigit() or len(_dest_number) != 10:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Account number must be exactly 10 digits"
@@ -3513,9 +3536,9 @@ async def request_withdrawal(
             "fee_amount": fee_amount,          # Phase 7 platform fee
             "net_amount": net_amount,          # Phase 7 amount provider receives
             "currency": "NGN",
-            "bank_name": request_data.bank_name.strip(),
-            "account_name": request_data.account_name.strip(),
-            "account_number": request_data.account_number,
+            "bank_name": _dest_bank,
+            "account_name": _dest_name,
+            "account_number": _dest_number,
             "status": "pending",
             "note": request_data.note
         }
@@ -3556,8 +3579,8 @@ async def request_withdrawal(
                     "created_at": datetime.utcnow().isoformat(),
                     "metadata": {
                         "withdrawal_request_id": withdrawal_record["id"],
-                        "bank_name": request_data.bank_name,
-                        "account_number_last4": request_data.account_number[-4:]
+                        "bank_name": _dest_bank,
+                        "account_number_last4": _dest_number[-4:]
                     }
                 }).execute()
             except Exception as tx_error:
@@ -6641,6 +6664,10 @@ async def update_booking(
         booking = current.data[0]
         current_status = booking.get("status", "pending")
         
+        # Who is acting is required (auth_id is verified against the login by the auth guard)
+        if not role or not auth_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="role and auth_id are required")
+
         # Validate transition based on role
         if role and auth_id:
             is_provider = (role == "provider" and booking.get("provider_id") == auth_id)
@@ -11416,6 +11443,13 @@ class ContactGuardMiddleware:
 
 
 app.add_middleware(ContactGuardMiddleware)
+
+try:
+    from auth_guard import make_guard as _make_auth_guard
+    app.add_middleware(_make_auth_guard(supabase))
+    logging.info("[startup] auth guard active (mode=%s)", os.environ.get("AUTH_GUARD_MODE", "enforce"))
+except Exception as _ag:  # never start without telling the owner
+    logging.error("[startup] AUTH GUARD NOT ACTIVE: %s", _ag)
 
 app.add_middleware(
     CORSMiddleware,
