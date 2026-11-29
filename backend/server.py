@@ -11287,6 +11287,14 @@ try:
         logging.warning("[startup] safety routes NOT registered: %s", _sf)
 
     try:
+        from shop_payouts_routes import register_shop_payout_routes
+        from consultation_routes import _admin_key as _sp_admin_key, _current_auth_id as _sp_auth
+        register_shop_payout_routes(api_router, supabase, _sp_admin_key, _credit_wallet, create_notification, _load_withdrawal_fee_settings, _sp_auth)
+        logging.info("[startup] shop payout routes registered")
+    except Exception as _sp:
+        logging.warning("[startup] shop payout routes NOT registered: %s", _sp)
+
+    try:
         from themes_routes import register_themes_routes
         from consultation_routes import _admin_key as _themes_admin_key
         register_themes_routes(api_router, supabase, _themes_admin_key)
