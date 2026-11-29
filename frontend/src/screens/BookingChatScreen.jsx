@@ -1,3 +1,4 @@
+import PresenceDot from "@/components/PresenceDot";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -245,7 +246,7 @@ const BookingChatScreen = () => {
             </Button>
             <div>
               <h1 className="text-lg font-semibold">Chat</h1>
-              <p className="text-xs text-gray-500">Booking #{bookingId}</p>
+              <p className="text-xs text-gray-500">Booking #{bookingId} <PresenceDot withLabel authId={participants?.provider_auth_id === authId ? participants?.customer_auth_id : participants?.provider_auth_id} /></p>
             </div>
           </div>
           <Button

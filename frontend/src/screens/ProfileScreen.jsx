@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { ArrowLeft, User, Mail, Phone, Save, Loader2, LogOut, Shield, Star, MapPin, FileText, Building2, CalendarClock, CalendarDays, Ticket, ShieldCheck, ShoppingBag, AlertTriangle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { usersAPI, stylistsAPI, kycAPI } from "@/services/api";
+import PresenceToggle from "@/components/PresenceToggle";
 import { loginWithEmail } from "@/services/authService";
 import { useAuth } from "@/contexts/AuthContext";
 import { TOAST_MESSAGES, APP_NAME, CURRENCY } from "@/utils/constants";
@@ -566,6 +567,8 @@ const ProfileScreen = () => {
               <ThemePicker />
             </CardContent>
           </Card>
+
+          <PresenceToggle />
 
           <CountryPicker value={userData?.country_code} />
 

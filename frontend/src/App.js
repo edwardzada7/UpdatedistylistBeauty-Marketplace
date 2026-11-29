@@ -4,6 +4,7 @@ import "@/App.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import BookingPrompts from "@/components/BookingPrompts";
+import PresenceHeartbeat from "@/components/PresenceHeartbeat";
 import { SeasonThemeProvider } from "@/contexts/SeasonThemeContext";
 import SeasonEffects from "@/components/SeasonEffects";
 import { CartProvider } from "@/contexts/CartContext";
@@ -467,6 +468,7 @@ function App() {
             <Toaster position="top-center" />
             <AppRoutes />
             <BookingPrompts />
+            <PresenceHeartbeat />
             <SeasonEffects />
           </CartProvider>
           </SeasonThemeProvider>

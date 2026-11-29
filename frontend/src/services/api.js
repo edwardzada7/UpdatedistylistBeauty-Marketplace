@@ -739,3 +739,10 @@ export const payoutAPI = {
   getAccount: () => api.get("/payout/account"),
   saveAccount: (bank_code, account_number) => api.put("/payout/account", { bank_code, account_number }),
 };
+
+export const presenceAPI = {
+  heartbeat: (state) => api.post("/presence/heartbeat", { state }),
+  getSettings: () => api.get("/presence/settings"),
+  setSettings: (show_status) => api.put("/presence/settings", { show_status }),
+  lookup: (ids) => api.get(`/presence?ids=${ids.map(encodeURIComponent).join(",")}`),
+};
