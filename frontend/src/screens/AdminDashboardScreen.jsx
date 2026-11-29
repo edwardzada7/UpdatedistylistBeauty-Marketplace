@@ -468,6 +468,13 @@ export default function AdminDashboardScreen() {
             Shop Moderation →
           </button>
           <button
+            onClick={() => navigate("/admin/countries")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-700 text-white hover:bg-sky-800 text-sm font-medium"
+            data-testid="admin-countries-link"
+          >
+            Countries →
+          </button>
+          <button
             onClick={() => navigate("/admin/safety")}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-700 text-white hover:bg-red-800 text-sm font-medium"
             data-testid="admin-safety-link"

@@ -67,6 +67,7 @@ const AdminReportsScreen = lazy(() => import("@/screens/AdminReportsScreen"));
 const AdminFeedModerationScreen = lazy(() => import("@/screens/AdminFeedModerationScreen"));
 const AdminShopModerationScreen = lazy(() => import("@/screens/AdminShopModerationScreen"));
 const AdminSafetyScreen = lazy(() => import("@/screens/AdminSafetyScreen"));
+const AdminCountriesScreen = lazy(() => import("@/screens/AdminCountriesScreen"));
 const SafetyScreen = lazy(() => import("@/screens/SafetyScreen"));
 const AdminShopPayoutsScreen = lazy(() => import("@/screens/AdminShopPayoutsScreen"));
 const AdminOfficialScreen = lazy(() => import("@/screens/AdminOfficialScreen"));
@@ -428,6 +429,7 @@ function AppRoutes() {
       {/* Phase 8 Lean - Admin reports moderation */}
       <Route path="/admin/reports" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminReportsScreen /></Suspense>} />
       <Route path="/admin/feed-moderation" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminFeedModerationScreen /></Suspense>} />
+      <Route path="/admin/countries" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminCountriesScreen /></Suspense>} />
       <Route path="/admin/safety" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminSafetyScreen /></Suspense>} />
       <Route path="/safety" element={<ProtectedRoute><Suspense fallback={<LoadingSpinner fullScreen />}><SafetyScreen /></Suspense></ProtectedRoute>} />
       <Route path="/admin/shop-payouts" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminShopPayoutsScreen /></Suspense>} />

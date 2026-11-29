@@ -22,6 +22,7 @@ import SponsoredStrip from "@/components/SponsoredStrip";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
 import LevelBadge from "@/components/LevelBadge";
+import { viewerCountryFilter } from "@/utils/countries";
 
 const LEVEL_RANK = { bronze: 1, silver: 2, gold: 3, platinum: 4 };
 
@@ -73,6 +74,8 @@ const ProvidersListScreen = () => {
       if (categoryFilter) filters.categoryId = categoryFilter;
       if (coords) { filters.lat = coords.lat; filters.lng = coords.lng; }
       if (areaFilter !== "all") filters.areaId = areaFilter;
+      const ctry = await viewerCountryFilter(userData?.country_code);
+      if (ctry) filters.country = ctry;
       
       try {
         const response = await providersAPI.getWithServices(filters);

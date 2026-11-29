@@ -144,6 +144,7 @@ export const providersAPI = {
     if (filters.lng != null) queryParams.append("lng", filters.lng);
     if (filters.areaId) queryParams.append("area_id", filters.areaId);
     if (filters.sort) queryParams.append("sort", filters.sort);
+    if (filters.country) queryParams.append("country", filters.country);
     
     return api.get(`/providers/with-services${queryParams.toString() ? `?${queryParams}` : ""}`);
   },
@@ -722,4 +723,12 @@ export const aiAPI = {
 export const growthAPI = {
   me: () => api.get("/provider/growth/me"),
   publicFor: (userId) => api.get(`/providers/${userId}/growth`),
+};
+
+export const countriesAPI = {
+  list: () => api.get("/countries"),
+  mine: () => api.get("/users/me/country"),
+  setMine: (country_code) => api.put("/users/me/country", { country_code }),
+  adminList: (adminKey) => api.get("/admin/countries", { headers: { "X-ADMIN-KEY": adminKey } }),
+  adminUpdate: (adminKey, code, body) => api.put(`/admin/countries/${code}`, body, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
