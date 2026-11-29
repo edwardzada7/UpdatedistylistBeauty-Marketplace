@@ -11278,6 +11278,16 @@ try:
         logging.warning("[startup] events routes NOT registered: %s", _ev)
 
     try:
+    try:
+        from safety_routes import register_safety_routes
+        from consultation_routes import _admin_key as _sf_admin_key, _current_auth_id as _sf_auth
+        import email_service as _sf_email
+        app.state.run_safety_checks = register_safety_routes(api_router, supabase, _sf_admin_key, _sf_auth, create_notification, _sf_email.send_email)
+        logging.info("[startup] safety routes registered")
+    except Exception as _sf:
+        logging.warning("[startup] safety routes NOT registered: %s", _sf)
+
+    try:
         from themes_routes import register_themes_routes
         from consultation_routes import _admin_key as _themes_admin_key
         register_themes_routes(api_router, supabase, _themes_admin_key)
@@ -11499,6 +11509,12 @@ async def _start_reminder_scheduler():
             misfire_grace_time=120,
             replace_existing=True,
         )
+        _safety_job = getattr(app.state, "run_safety_checks", None)
+        if _safety_job:
+            scheduler.add_job(
+                _safety_job, "interval", minutes=1, id="safety_check_job",
+                coalesce=True, max_instances=1, misfire_grace_time=120, replace_existing=True,
+            )
         scheduler.start()
         _reminder_scheduler = scheduler
         logger.info("[scheduler] started - booking reminders + no-show finalization (every 5 min)")

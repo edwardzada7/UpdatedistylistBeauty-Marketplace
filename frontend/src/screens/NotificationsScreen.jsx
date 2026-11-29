@@ -81,6 +81,11 @@ const NotificationsScreen = () => {
     const meta = metadata || {};
     const bookingId = meta.booking_id;
 
+    if (type === "safety_check" || type === "provider_arrived") {
+      navigate(meta.booking_id ? `/bookings/${meta.booking_id}` : "/provider/bookings");
+      return;
+    }
+
     // 0) Shop orders → seller sees orders tab, buyer sees their orders
     if (type === "shop_order") {
       navigate(meta.route ? "/provider/shop?tab=orders" : "/shop/orders");
