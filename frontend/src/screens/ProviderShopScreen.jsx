@@ -14,6 +14,7 @@ import { formatNaira } from "@/screens/ShopScreen";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 import { currencySymbol } from "@/utils/money";
+import { sellerPayoutsAPI } from "@/services/shopPayoutsApi";
 
 const TABS = [
   ["shop", "My Shop"],
@@ -42,6 +43,8 @@ export default function ProviderShopScreen() {
   const [market, setMarket] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [payouts, setPayouts] = useState(null);
+  useEffect(() => { sellerPayoutsAPI.mine().then(setPayouts).catch(() => setPayouts(null)); }, []);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null); // listing or own product being edited
   const [creating, setCreating] = useState(false);
@@ -197,6 +200,13 @@ export default function ProviderShopScreen() {
           <p className="text-center text-gray-500 py-16">No orders for your products yet.</p>
         ) : (
           <div className="space-y-3">
+            {payouts && (
+              <div className="bg-white rounded-xl border p-3 grid grid-cols-2 gap-3 text-sm" data-testid="seller-payout-summary">
+                <div><p className="text-xs text-gray-500">Waiting for release</p><p className="font-bold text-amber-600">{currencySymbol()}{Number(payouts.summary.held).toLocaleString()}</p></div>
+                <div><p className="text-xs text-gray-500">Paid to your wallet</p><p className="font-bold text-green-700">{currencySymbol()}{Number(payouts.summary.released).toLocaleString()}</p></div>
+                <p className="col-span-2 text-xs text-gray-500">After a customer receives an order, your money is held for {payouts.hold_hours} hours so returns can be handled, then released to your wallet (minus the shop commission).</p>
+              </div>
+            )}
             {orders.map((o) => (
               <div key={o.id} role="button" tabIndex={0} onClick={() => setOrderView(o)} onKeyDown={(e) => e.key === "Enter" && setOrderView(o)} className="bg-white rounded-xl border p-3 cursor-pointer hover:border-purple-300" data-testid={`order-${o.id}`}>
                 <div className="flex justify-between items-center gap-2"><p className="font-semibold">Order #{o.id}</p><Badge className="bg-gray-100 text-gray-800">{o.status || o.order_status || "pending"}</Badge></div>
