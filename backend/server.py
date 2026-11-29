@@ -5299,6 +5299,7 @@ def get_provider_full_profile(provider_id: int):
         
         return {
             "provider_id": provider_id,
+            "auth_id": stylist.get("auth_id"),
             "name": stylist["users"]["name"] if stylist.get("users") else "Provider",
             # Phase 1.9 - Show business_name if business type
             "display_name": stylist.get("business_name") if stylist.get("provider_type") == "business" and stylist.get("business_name") else (stylist["users"]["name"] if stylist.get("users") else "Provider"),
@@ -5972,6 +5973,7 @@ async def geocode_address(payload: GeocodeInput):
     if wait > 0:
         await asyncio.sleep(wait)
     _GEOCODE_LAST["t"] = time.time()
+    rows = None
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             r = await client.get(
@@ -5979,9 +5981,33 @@ async def geocode_address(payload: GeocodeInput):
                 params={"q": q, "format": "jsonv2", "limit": 1, "countrycodes": countries, "addressdetails": 0},
                 headers={"User-Agent": "iStylist/1.0 (support@istylist.online)"},
             )
-        rows = r.json() if r.status_code == 200 else []
+        if r.status_code == 200:
+            rows = r.json()
+        else:
+            logging.warning(f"geocode: nominatim returned {r.status_code}")
     except Exception as e:
-        logging.warning(f"geocode failed: {e}")
+        logging.warning(f"geocode: nominatim failed: {e}")
+    if not rows:
+        # Backup lookup (Photon / OpenStreetMap data) when the first service is busy, blocks us, or finds nothing
+        try:
+            allowed = {c.strip().upper() for c in countries.split(",") if c.strip()}
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                pr = await client.get("https://photon.komoot.io/api/", params={"q": q, "limit": 5}, headers={"User-Agent": "iStylist/1.0 (support@istylist.online)"})
+            if pr.status_code == 200:
+                rows = rows or []
+                for f in pr.json().get("features", []):
+                    props = f.get("properties", {})
+                    if allowed and str(props.get("countrycode", "")).upper() not in allowed:
+                        continue
+                    lon, lat = f["geometry"]["coordinates"][:2]
+                    label = ", ".join(str(props[k]) for k in ("name", "street", "district", "city", "state") if props.get(k))
+                    rows = [{"lat": lat, "lon": lon, "display_name": label or q}]
+                    break
+            else:
+                logging.warning(f"geocode: photon returned {pr.status_code}")
+        except Exception as e:
+            logging.warning(f"geocode: photon failed: {e}")
+    if rows is None:
         raise HTTPException(status_code=502, detail="Address lookup is unavailable right now. Use 'Use my current location' instead.")
     if not rows:
         out = {"found": False, "message": "We couldn't find that address. Add the area or city (for example: 'Orchid Road, Lekki, Lagos'), or use your current location."}

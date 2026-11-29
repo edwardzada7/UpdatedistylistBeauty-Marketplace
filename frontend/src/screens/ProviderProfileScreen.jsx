@@ -98,18 +98,15 @@ const ProviderProfileScreen = () => {
     
     setLoadingReviews(true);
     try {
-      // We need provider's auth_id. Try to get it from users table by provider_id
-      const usersResponse = await fetch(`${process.env.REACT_APP_BACKEND_URL || ''}/api/users/${provider.provider_id}`);
-      if (usersResponse.ok) {
-        const userData = await usersResponse.json();
-        if (userData?.auth_id) {
-          const response = await reviewsAPI.getProviderReviews(userData.auth_id, 5, 0);
-          setReviews(response.data?.reviews || []);
-          setReviewsStats({
-            avg_rating: response.data?.avg_rating || 0,
-            total_reviews: response.data?.total_reviews || 0
-          });
-        }
+      // The full-profile response carries the provider's auth id (the old /users/{id} lookup is login-only now)
+      const providerAuthId = provider.auth_id;
+      if (providerAuthId) {
+        const response = await reviewsAPI.getProviderReviews(providerAuthId, 5, 0);
+        setReviews(response.data?.reviews || []);
+        setReviewsStats({
+          avg_rating: response.data?.avg_rating || 0,
+          total_reviews: response.data?.total_reviews || 0
+        });
       }
     } catch (error) {
       console.error("Failed to fetch reviews:", error);
@@ -174,7 +171,8 @@ const ProviderProfileScreen = () => {
   const isHome = homeAllowed && visit.mode === "home";
   const travelFee = isHome && visit.quote?.available ? Number(visit.quote.travel_fee || 0) : 0;
   const payableTotal = totalPrice + travelFee;
-  const homeBlocked = isHome && !(visit.quote?.available && visit.address.trim());
+  const homeAddress = (visit.address || visit.resolved || "").trim();
+  const homeBlocked = isHome && !(visit.quote?.available && homeAddress);
 
   // Fetch available slots when date changes (Phase 4: staff-scoped if a staff is picked)
   const fetchAvailableSlots = async (date) => {
@@ -257,7 +255,7 @@ const ProviderProfileScreen = () => {
       return;
     }
     if (homeBlocked) {
-      toast.error(visit.address.trim() ? "Check that the provider can reach your location" : "Add your address for the home visit");
+      toast.error(homeAddress ? "Check that the provider can reach your location" : "Add your address for the home visit");
       return;
     }
     
@@ -277,7 +275,7 @@ const ProviderProfileScreen = () => {
         status: "pending_payment",
         // Phase 4 - Multi-staff: include if user picked a specific staff member
         ...(selectedStaffId ? { staff_id: selectedStaffId } : {}),
-        ...(isHome ? { service_mode: "home", customer_address: visit.address.trim(), customer_latitude: visit.latitude, customer_longitude: visit.longitude } : {}),
+        ...(isHome ? { service_mode: "home", customer_address: homeAddress, customer_latitude: visit.latitude, customer_longitude: visit.longitude } : {}),
       };
       
       const bookingResponse = await bookingsAPI.create(bookingData);
@@ -662,7 +660,7 @@ const ProviderProfileScreen = () => {
             <Button
               size="lg"
               onClick={handleConfirmBooking}
-              disabled={!selectedSlot || submittingBooking || homeBlocked}
+              disabled={!selectedSlot || submittingBooking}
               className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 disabled:opacity-50"
               data-testid="confirm-booking-btn"
             >
