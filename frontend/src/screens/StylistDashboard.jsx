@@ -1,3 +1,4 @@
+import ProviderQueue from "@/components/ProviderQueue";
 import React, { useState, useEffect, useCallback } from "react";
 import ThemePicker from "@/components/ThemePicker";
 import SeasonBanner from "@/components/SeasonBanner";
@@ -343,6 +344,8 @@ const StylistDashboard = () => {
       {/* Main Content */}
       <div className="p-4 space-y-4">
         {/* Wallet & Earnings Section - Enhanced */}
+        <ProviderQueue />
+
         <EventsStrip />
 
         <Card className="border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50">

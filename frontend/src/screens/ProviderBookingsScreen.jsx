@@ -1,3 +1,5 @@
+import ProviderQueue from "@/components/ProviderQueue";
+import { sessionState, SESSION_BADGE } from "@/utils/sessionStatus";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -153,8 +155,8 @@ const ProviderBookingsScreen = () => {
               )}
               
               <div className="flex items-center gap-3">
-                <Badge variant="outline" className={statusConfig.className}>
-                  {statusConfig.label}
+                <Badge variant="outline" className={(SESSION_BADGE[sessionState(booking)] || statusConfig).className}>
+                  {(SESSION_BADGE[sessionState(booking)] || statusConfig).label}
                 </Badge>
                 <span className="font-bold text-purple-600">
                   {CURRENCY}{(booking.total_amount || 0).toLocaleString()}
@@ -259,6 +261,7 @@ const ProviderBookingsScreen = () => {
       </div>
 
       <div className="p-4">
+        <div className="mb-4"><ProviderQueue /></div>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid w-full grid-cols-5 mb-4 h-auto p-1 gap-1">
             <TabsTrigger value="pending" className="flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] leading-tight whitespace-normal">

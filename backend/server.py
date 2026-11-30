@@ -11467,6 +11467,14 @@ try:
         logging.warning("[startup] safety routes NOT registered: %s", _sf)
 
     try:
+        from session_routes import register_session_routes
+        from consultation_routes import _current_auth_id as _ss_auth
+        register_session_routes(api_router, supabase, _ss_auth, create_notification)
+        logging.info("[startup] session routes registered")
+    except Exception as _ss:
+        logging.warning("[startup] session routes NOT registered: %s", _ss)
+
+    try:
         from presence_routes import register_presence_routes
         from consultation_routes import _current_auth_id as _pr_auth
         register_presence_routes(api_router, supabase, _pr_auth)

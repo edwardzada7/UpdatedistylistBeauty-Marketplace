@@ -746,3 +746,10 @@ export const presenceAPI = {
   setSettings: (show_status) => api.put("/presence/settings", { show_status }),
   lookup: (ids) => api.get(`/presence?ids=${ids.map(encodeURIComponent).join(",")}`),
 };
+
+export const sessionAPI = {
+  checkIn: (bookingId) => api.post(`/bookings/${bookingId}/check-in`),
+  start: (bookingId) => api.post(`/bookings/${bookingId}/start-session`),
+  queue: (bookingId) => api.get(`/bookings/${bookingId}/queue`),
+  providerQueue: (date) => api.get("/provider/queue", { params: date ? { date } : {} }),
+};
