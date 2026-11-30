@@ -39,7 +39,7 @@ export function getStylistDirectory() {
 }
 
 const fromRow = (row) =>
-  row ? { name: row.business_name || null, avatar: row.profile_image_url || null, verified: row.is_verified === true || row.verified === true, rating: row.rating, reviewCount: row.review_count } : null;
+  row ? { name: row.business_name || null, avatar: row.profile_image_url || null, auth_id: row.auth_id || null, verified: row.is_verified === true || row.verified === true, rating: row.rating, reviewCount: row.review_count } : null;
 
 /** Person summary (photo, verified, name) by stylist user id or auth id; falls back to the user record. */
 export async function getPerson(key) {
@@ -65,6 +65,7 @@ export async function getPerson(key) {
     name: row?.name || user?.name || null,
     avatar: row?.avatar || avatarOf(user),
     verified: row?.verified || isVerifiedProfile(user),
+    auth_id: row?.auth_id || user?.auth_id || null,
   };
 }
 

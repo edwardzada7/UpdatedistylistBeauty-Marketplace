@@ -58,12 +58,12 @@ export default function PresenceDot({ authId, inline = false, withLabel = false,
       title={LABELS[status]}
       aria-label={LABELS[status]}
       data-testid={`presence-${status}`}
-      className={`inline-block rounded-full border-2 border-white ${COLORS[status]}`}
+      className={`inline-block rounded-full border-2 border-white shadow ring-1 ring-black/10 ${COLORS[status]}`}
       style={{ width: size, height: size }}
     />
   );
   if (inline || withLabel) {
     return <span className="inline-flex items-center gap-1 align-middle">{dot}{withLabel && <span className="text-xs text-gray-500">{LABELS[status]}</span>}</span>;
   }
-  return <span className="absolute bottom-0 right-0">{dot}</span>;
+  return <span className="absolute -bottom-0.5 -right-0.5 z-10">{dot}</span>;
 }
