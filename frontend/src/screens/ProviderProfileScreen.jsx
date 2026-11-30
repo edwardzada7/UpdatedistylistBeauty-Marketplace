@@ -212,6 +212,57 @@ const ProviderProfileScreen = () => {
     }
   };
 
+  // Open times of each staff member on the chosen date, so staff who are booked at the chosen time can be greyed out
+  const [staffDaySlots, setStaffDaySlots] = useState({});
+  useEffect(() => {
+    if (bookingStep !== 'datetime' || !selectedDate || totalDuration <= 0 || staffList.length === 0) return undefined;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        staffList.filter((s) => !staffUnavailableReason(s)).map(async (s) => {
+          try {
+            const r = await staffAPI.getStaffSlots(s.id, selectedDate, totalDuration);
+            return [s.id, r.data?.slots || []];
+          } catch {
+            return [s.id, null]; // unknown: don't grey out
+          }
+        })
+      );
+      if (!cancelled) setStaffDaySlots(Object.fromEntries(entries));
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingStep, selectedDate, totalDuration, staffList]);
+
+  const staffTimeReason = (s) => {
+    const base = staffUnavailableReason(s);
+    if (base) return base;
+    const slots = staffDaySlots[s.id];
+    if (!Array.isArray(slots)) return null;
+    if (selectedSlot && !slots.includes(selectedSlot)) return `Booked at ${selectedSlot}`;
+    if (!selectedSlot && slots.length === 0) return "Fully booked on this date";
+    return null;
+  };
+
+  // Changing staff on the time step keeps the chosen time when that person is free at it
+  const chooseStaffAtTime = async (staffId) => {
+    setSelectedStaffId(staffId);
+    if (!selectedDate || totalDuration <= 0) return;
+    setLoadingSlots(true);
+    try {
+      const response = staffId
+        ? await staffAPI.getStaffSlots(staffId, selectedDate, totalDuration)
+        : await providersAPI.getAvailableSlots(userId, selectedDate, totalDuration);
+      const slots = response.data?.slots || [];
+      setAvailableSlots(slots);
+      if (selectedSlot && !slots.includes(selectedSlot)) setSelectedSlot('');
+    } catch {
+      toast.error("Failed to load available times");
+    } finally {
+      setLoadingSlots(false);
+    }
+  };
+
   // Handle date selection
   const handleDateChange = (date) => {
     setSelectedDate(date);
@@ -600,6 +651,48 @@ const ProviderProfileScreen = () => {
                 />
               </CardContent>
             </Card>
+
+            {/* Staff at this time: staff already booked at the chosen time are greyed out */}
+            {selectedDate && staffList.length > 0 && (
+              <Card data-testid="datetime-staff-card">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-lg">Staff</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant={selectedStaffId === null ? "default" : "outline"}
+                      className={selectedStaffId === null ? "bg-purple-600 hover:bg-purple-700" : ""}
+                      onClick={() => chooseStaffAtTime(null)}
+                    >
+                      Any available
+                    </Button>
+                    {staffList.map((s) => {
+                      const why = staffTimeReason(s);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          disabled={!!why}
+                          onClick={() => chooseStaffAtTime(s.id)}
+                          data-testid={`datetime-staff-${s.id}`}
+                          className={`rounded-md border px-3 py-1.5 text-left text-sm ${
+                            why
+                              ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 opacity-60 grayscale"
+                              : selectedStaffId === s.id
+                                ? "border-purple-600 bg-purple-600 text-white"
+                                : "border-gray-300 hover:border-purple-300 hover:bg-purple-50"
+                          }`}
+                        >
+                          <span className="font-medium">{s.name}</span>
+                          {why && <span className="block text-[11px] text-red-600">{why}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Time Slots */}
             {selectedDate && (
