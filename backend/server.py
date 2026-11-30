@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import os
+import time
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr, validator
@@ -1586,6 +1587,74 @@ async def _credit_escrow(user_auth_id: str, amount: float, booking_id: int, refe
         logging.error(f"Failed to credit escrow: {str(e)}")
 
 
+
+_earnings_repair_at: dict = {}
+
+
+def _repair_missing_earnings_rows(auth_id: str, force: bool = False) -> int:
+    """Self-heal the history: a completed booking whose escrow was released to this provider (a successful
+    `escrow_release_<id>` payment exists) must have an earnings row in wallet_transactions. Older releases could
+    credit the balance but fail to record the row, which left Earnings at 0 and the history without them.
+    Idempotent and never touches balances. Runs at most once per 10 minutes per provider."""
+    try:
+        if not auth_id or not check_table_exists("wallet_transactions") or not check_table_exists("payments"):
+            return 0
+        now_ts = time.time()
+        if not force and now_ts - _earnings_repair_at.get(auth_id, 0) < 600:
+            return 0
+        _earnings_repair_at[auth_id] = now_ts
+        if len(_earnings_repair_at) > 5000:
+            _earnings_repair_at.clear()
+        bookings = supabase.table("bookings").select("id,platform_fee_amount").eq("provider_id", auth_id).eq("status", "completed").limit(1000).execute().data or []
+        if not bookings:
+            return 0
+        fee_by_id = {b["id"]: float(b.get("platform_fee_amount") or 0) for b in bookings}
+        refs = [f"escrow_release_{i}" for i in fee_by_id]
+        pays = supabase.table("payments").select("reference,amount,processed_at,created_at").in_("reference", refs).eq("status", "success").execute().data or []
+        if not pays:
+            return 0
+        have = set()
+        for col in ("auth_id", "user_auth_id"):
+            try:
+                rows = supabase.table("wallet_transactions").select("booking_id").eq(col, auth_id).eq("direction", "credit").in_("booking_id", list(fee_by_id)).execute().data or []
+                have |= {r.get("booking_id") for r in rows}
+            except Exception:
+                pass
+        added = 0
+        for p in pays:
+            try:
+                bid = int(str(p["reference"]).replace("escrow_release_", ""))
+            except ValueError:
+                continue
+            if bid in have or bid not in fee_by_id:
+                continue
+            net = round(float(p.get("amount") or 0) - fee_by_id[bid], 2)
+            if net <= 0:
+                continue
+            try:
+                supabase.table("wallet_transactions").insert({
+                    "user_auth_id": auth_id,
+                    "auth_id": auth_id,
+                    "type": "credit",
+                    "direction": "credit",
+                    "amount": net,
+                    "reference": f"escrow_release_{bid}_p",
+                    "booking_id": bid,
+                    "description": f"Earnings from booking #{bid}",
+                    "status": "completed",
+                    "created_at": p.get("processed_at") or p.get("created_at") or datetime.utcnow().isoformat(),
+                }).execute()
+                added += 1
+            except Exception as ins_err:
+                logging.warning(f"earnings repair: could not add row for booking {bid}: {ins_err}")
+        if added:
+            logging.info(f"earnings repair: added {added} missing earnings rows for {auth_id}")
+        return added
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"earnings repair skipped: {e}")
+        return 0
+
+
 async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, customer_auth_id: str):
     """Release escrow funds to provider when booking is completed"""
     try:
@@ -1691,33 +1760,38 @@ async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, cu
         
         # Record transactions with proper field values
         if check_table_exists("wallet_transactions"):
-            # Customer debit from escrow
-            supabase.table("wallet_transactions").insert({
-                "user_auth_id": customer_auth_id,
-                "auth_id": customer_auth_id,
-                "type": "debit",  # DB constraint: 'credit' or 'debit'
-                "direction": "debit",  # lowercase
-                "amount": amount,
-                "reference": release_ref,
-                "booking_id": booking_id,
-                "description": f"Escrow released for booking #{booking_id}",
-                "status": "completed",
-                "created_at": datetime.utcnow().isoformat()
-            }).execute()
-            
-            # Provider credit (earnings)
-            supabase.table("wallet_transactions").insert({
-                "user_auth_id": provider_auth_id,
-                "auth_id": provider_auth_id,
-                "type": "credit",  # DB constraint: 'credit' or 'debit'
-                "direction": "credit",  # lowercase
-                "amount": provider_amount,
-                "reference": release_ref,
-                "booking_id": booking_id,
-                "description": f"Earnings from booking #{booking_id}" + (f" (after {commission_pct:g}% platform fee)" if platform_fee > 0 else ""),
-                "status": "completed",
-                "created_at": datetime.utcnow().isoformat()
-            }).execute()
+            # Each side gets its own row AND its own reference (a shared reference can collide with a unique rule
+            # in the database and silently drop the provider's earnings row). A failure on one side never blocks the other.
+            try:
+                supabase.table("wallet_transactions").insert({
+                    "user_auth_id": customer_auth_id,
+                    "auth_id": customer_auth_id,
+                    "type": "debit",  # DB constraint: 'credit' or 'debit'
+                    "direction": "debit",  # lowercase
+                    "amount": amount,
+                    "reference": f"{release_ref}_c",
+                    "booking_id": booking_id,
+                    "description": f"Escrow released for booking #{booking_id}",
+                    "status": "completed",
+                    "created_at": datetime.utcnow().isoformat()
+                }).execute()
+            except Exception as tx_err:
+                logging.error(f"escrow release: customer transaction row failed for booking {booking_id}: {tx_err}")
+            try:
+                supabase.table("wallet_transactions").insert({
+                    "user_auth_id": provider_auth_id,
+                    "auth_id": provider_auth_id,
+                    "type": "credit",  # DB constraint: 'credit' or 'debit'
+                    "direction": "credit",  # lowercase
+                    "amount": provider_amount,
+                    "reference": f"{release_ref}_p",
+                    "booking_id": booking_id,
+                    "description": f"Earnings from booking #{booking_id}" + (f" (after {commission_pct:g}% platform fee)" if platform_fee > 0 else ""),
+                    "status": "completed",
+                    "created_at": datetime.utcnow().isoformat()
+                }).execute()
+            except Exception as tx_err:
+                logging.error(f"escrow release: provider earnings row failed for booking {booking_id}: {tx_err}")
         
         logging.info(f"Escrow released: {amount} from customer {customer_auth_id} to provider {provider_auth_id} for booking #{booking_id}")
     except Exception as e:
@@ -2719,6 +2793,8 @@ def get_wallet_transactions(
             logging.info("wallet_transactions table does not exist")
             return []
 
+        _repair_missing_earnings_rows(auth_id)
+
         # Query by auth_id - the wallet owner field.
         # We fetch a bit more than `limit` in case the auth_id column is sparse
         # and we need to fall back to user_auth_id.
@@ -2778,7 +2854,7 @@ def get_my_wallet_computed(auth_id: str = Query(..., description="User's auth_id
             if wallet_response.data:
                 w = wallet_response.data[0]
                 stored["available_balance"] = float(
-                    w.get("available_balance") if w.get("available_balance") is not None else (w.get("balance") or 0)
+                    w.get("balance") if w.get("balance") is not None else (w.get("available_balance") or 0)
                 )
                 stored["escrow_balance"] = float(w.get("escrow_balance") or 0)
         except Exception as e:
@@ -3449,7 +3525,7 @@ async def request_withdrawal(
         
         wallet = wallet_response.data[0]
         # Use available_balance if exists, fallback to balance
-        available_balance = float(wallet.get("available_balance") or wallet.get("balance") or 0)
+        available_balance = float((wallet.get("balance") if wallet.get("balance") is not None else wallet.get("available_balance")) or 0)
         
         # 3. Validate amount
         if request_data.amount <= 0:
@@ -3949,9 +4025,11 @@ def get_provider_dashboard_metrics(
                 # by all wallet update paths; 'available_balance' is an optional
                 # mirror column some schemas have. Same pattern as
                 # /api/wallet/me/computed (see line ~2313).
-                avail_raw = w.get("available_balance")
+                # `balance` is what every payment, escrow and withdrawal path writes; `available_balance` can be
+                # a stale mirror. Read it the same way as /wallet/me so the dashboard and wallet always agree.
+                avail_raw = w.get("balance")
                 if avail_raw is None:
-                    avail_raw = w.get("balance")
+                    avail_raw = w.get("available_balance")
                 result["available_balance"] = float(avail_raw or 0)
                 result["escrow_balance"] = float(w.get("escrow_balance") or 0)
                 # total_balance = available + escrow
@@ -3974,6 +4052,7 @@ def get_provider_dashboard_metrics(
                 logging.warning(f"Failed to fetch pending withdrawals for {auth_id}: {e}")
         
         # 3. Get transactions and calculate earnings
+        _repair_missing_earnings_rows(auth_id)
         if check_table_exists("wallet_transactions"):
             try:
                 # Fetch ALL transactions for this provider (we filter in Python).

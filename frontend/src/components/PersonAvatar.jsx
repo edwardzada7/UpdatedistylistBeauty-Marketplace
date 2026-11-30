@@ -2,10 +2,10 @@ import ProfileAvatar from "@/components/ProfileAvatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { usePerson } from "@/services/peopleApi";
 import { avatarOf } from "@/utils/profile";
-import PresenceDot from "@/components/PresenceDot";
+import PresenceDot, { SelfPresenceDot } from "@/components/PresenceDot";
 
 /** Avatar that fills in the photo itself from the people directory when the record has none. */
-export default function PersonAvatar({ id, authId, src, name, size = 40, className = "", presence = true }) {
+export default function PersonAvatar({ id, authId, src, name, size = 40, className = "", presence = true, self = false }) {
   const person = usePerson(authId, id);
   const avatar = <ProfileAvatar src={src || person?.avatar || avatarOf(person)} name={name || person?.name} size={size} className={className} />;
   if (!presence) return avatar;
@@ -14,7 +14,7 @@ export default function PersonAvatar({ id, authId, src, name, size = 40, classNa
   return (
     <span className="relative inline-block shrink-0 leading-none">
       {avatar}
-      <PresenceDot authId={presenceId} size={Math.max(12, Math.round(size / 4))} />
+      {self ? <SelfPresenceDot size={Math.max(14, Math.round(size / 4))} /> : <PresenceDot authId={presenceId} size={Math.max(12, Math.round(size / 4))} />}
     </span>
   );
 }

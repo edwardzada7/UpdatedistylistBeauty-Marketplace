@@ -265,7 +265,7 @@ const StylistDashboard = () => {
         {/* Profile Section */}
         <div className="px-6 pb-6">
           <div className="flex items-center gap-4">
-            <PersonAvatar id={userData?.id} authId={userData?.auth_id} src={avatarOf(providerData) || avatarOf(userData)} name={displayName} size={80} className="ring-2 ring-white/40" />
+            <PersonAvatar id={userData?.id} authId={userData?.auth_id} src={avatarOf(providerData) || avatarOf(userData)} name={displayName} size={80} className="ring-2 ring-white/40" self />
             <div className="flex-1">
               <h2 className="text-2xl font-bold">{displayName} <ProBadge pro={isPro} size="md" /> <CertifiedBadge certified={certified} size="md" /></h2>
               <div className="mt-1"><LocationChip areaId={userData?.area_id} tone="light" /></div>
