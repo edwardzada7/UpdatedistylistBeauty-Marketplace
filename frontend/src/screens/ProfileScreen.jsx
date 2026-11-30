@@ -14,6 +14,7 @@ import { ArrowLeft, User, Mail, Phone, Save, Loader2, LogOut, Shield, Star, MapP
 import { toast } from "sonner";
 import { usersAPI, stylistsAPI, kycAPI } from "@/services/api";
 import PresenceToggle from "@/components/PresenceToggle";
+import PublicProfileCard from "@/components/PublicProfileCard";
 import { loginWithEmail } from "@/services/authService";
 import { useAuth } from "@/contexts/AuthContext";
 import { TOAST_MESSAGES, APP_NAME, CURRENCY } from "@/utils/constants";
@@ -568,6 +569,8 @@ const ProfileScreen = () => {
               <ThemePicker />
             </CardContent>
           </Card>
+
+          {isProvider && <PublicProfileCard />}
 
           <PresenceToggle />
 

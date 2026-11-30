@@ -1,3 +1,4 @@
+import { DashboardLayoutProvider, Block, CustomizeBar } from "@/components/DashboardLayout";
 import ProviderQueue from "@/components/ProviderQueue";
 import React, { useState, useEffect, useCallback } from "react";
 import ThemePicker from "@/components/ThemePicker";
@@ -342,12 +343,15 @@ const StylistDashboard = () => {
       </div>
 
       {/* Main Content */}
-      <div className="p-4 space-y-4">
+      <DashboardLayoutProvider>
+      <div className="p-4 flex flex-col gap-4">
+        <CustomizeBar />
         {/* Wallet & Earnings Section - Enhanced */}
-        <ProviderQueue />
+        <Block id="queue"><ProviderQueue /></Block>
 
-        <EventsStrip />
+        <Block id="events"><EventsStrip /></Block>
 
+        <Block id="wallet">
         <Card className="border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
@@ -467,6 +471,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="transactions">
         {/* Recent Transactions */}
         {!metricsLoading && !metricsError && walletMetrics.recent_transactions?.length > 0 && (
           <Card>
@@ -540,6 +547,9 @@ const StylistDashboard = () => {
           </Card>
         )}
 
+        </Block>
+
+        <Block id="services">
         {/* My Services Section */}
         <Card 
           className="cursor-pointer hover:shadow-md transition-all border-purple-200 bg-purple-50/50"
@@ -594,6 +604,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="availability">
         {/* Availability Section - Phase 2.1 */}
         <Card 
           className="cursor-pointer hover:shadow-md transition-all border-indigo-200 bg-indigo-50/50"
@@ -616,6 +629,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="staff">
         {/* Manage Staff Section - Phase 4 (Multi-Staff) */}
         {(providerData?.provider_type === "business" || userData?.account_type === "business") && (
           <Card
@@ -642,6 +658,9 @@ const StylistDashboard = () => {
           </Card>
         )}
 
+        </Block>
+
+        <Block id="feed">
         {/* Discovery Feed / Portfolio - Phase 4 (Social Feed) */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-pink-200 bg-pink-50/50"
@@ -666,6 +685,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="promote">
         {/* Promote and Pro plan */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-amber-200 bg-amber-50/50"
@@ -688,6 +710,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="shopphotos">
         {/* Shop photos - business accounts only */}
         {(providerData?.provider_type === "business" || userData?.account_type === "business") && (
           <Card className="cursor-pointer hover:shadow-md transition-all border-sky-200 bg-sky-50/50" onClick={() => navigate("/provider/workspace")} data-testid="workspace-card">
@@ -706,6 +731,9 @@ const StylistDashboard = () => {
           </Card>
         )}
 
+        </Block>
+
+        <Block id="orders">
         {/* Shop orders */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-green-200 bg-green-50/50"
@@ -729,6 +757,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="growth">
         {/* Growth / level */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-purple-200 bg-purple-50/50"
@@ -753,6 +784,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="shop">
         {/* Provider shop */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-indigo-200 bg-indigo-50/50"
@@ -775,6 +809,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="myevents">
         {/* Provider events */}
         <Card
           className="cursor-pointer hover:shadow-md transition-all border-purple-200 bg-purple-50/50"
@@ -797,6 +834,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="bookings">
         {/* Bookings Section */}
         <Card>
           <CardHeader className="pb-2">
@@ -905,6 +945,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <Block id="stats">
         {/* Quick Stats (Future Ready) */}
         <Card>
           <CardHeader className="pb-2">
@@ -945,6 +988,9 @@ const StylistDashboard = () => {
           </CardContent>
         </Card>
 
+        </Block>
+
+        <div style={{ order: 9999 }}>
         {/* Settings & Logout */}
         <Card>
           <CardContent className="p-4 space-y-3">
@@ -985,7 +1031,9 @@ const StylistDashboard = () => {
             </div>
           </CardContent>
         </Card>
+        </div>
       </div>
+      </DashboardLayoutProvider>
 
       <BottomNavSpacer />
       <BottomNavigation />
