@@ -364,6 +364,7 @@ const ProfileScreen = () => {
                       src={photo || avatarOf(providerData) || avatarOf(userData)}
                       name={displayName}
                       size={80}
+                      self
                     />
                     <AvatarUploader userData={userData} isProvider={isProvider} onDone={async (url) => { setPhoto(url); await refreshUser(); }} />
                   </div>

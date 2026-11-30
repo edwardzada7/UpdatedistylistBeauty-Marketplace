@@ -67,3 +67,41 @@ export default function PresenceDot({ authId, inline = false, withLabel = false,
   }
   return <span className="absolute -bottom-0.5 -right-0.5 z-10">{dot}</span>;
 }
+
+// ---- Your own dot: shows what other people see ("Online" when your status is on, "Hidden" when you switched it off) ----
+let selfShow = null; // null = not loaded yet
+const selfListeners = new Set();
+export function setSelfShowStatus(v) {
+  selfShow = v;
+  selfListeners.forEach((fn) => fn());
+}
+
+export function SelfPresenceDot({ size = 14, withLabel = false, inline = false }) {
+  const { userData } = useAuth();
+  const [, force] = useState(0);
+  useEffect(() => {
+    if (!userData?.auth_id) return undefined;
+    const fn = () => force((n) => n + 1);
+    selfListeners.add(fn);
+    if (selfShow === null) {
+      presenceAPI.getSettings().then((r) => setSelfShowStatus(r.data?.show_status !== false)).catch(() => {});
+    }
+    return () => { selfListeners.delete(fn); };
+  }, [userData?.auth_id]);
+  if (!userData?.auth_id || selfShow === null) return null;
+  const on = selfShow;
+  const label = on ? "Online" : "Status hidden";
+  const dot = (
+    <span
+      title={on ? "Others see you as online" : "Your status is hidden from others"}
+      aria-label={label}
+      data-testid={on ? "presence-self-online" : "presence-self-hidden"}
+      className={`inline-block rounded-full border-2 border-white shadow ring-1 ring-black/10 ${on ? "bg-green-500" : "bg-gray-400"}`}
+      style={{ width: size, height: size }}
+    />
+  );
+  if (inline || withLabel) {
+    return <span className="inline-flex items-center gap-1 align-middle">{dot}{withLabel && <span className="text-xs opacity-90">{label}</span>}</span>;
+  }
+  return <span className="absolute -bottom-0.5 -right-0.5 z-10">{dot}</span>;
+}

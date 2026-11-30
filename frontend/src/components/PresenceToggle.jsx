@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { presenceAPI } from "@/services/api";
+import { setSelfShowStatus } from "@/components/PresenceDot";
 
 /** Settings card: show my online status to other people (on by default). */
 export default function PresenceToggle() {
@@ -10,7 +11,7 @@ export default function PresenceToggle() {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    presenceAPI.getSettings().then((r) => setOn(r.data?.show_status !== false)).catch(() => {}).finally(() => setLoaded(true));
+    presenceAPI.getSettings().then((r) => { setOn(r.data?.show_status !== false); setSelfShowStatus(r.data?.show_status !== false); }).catch(() => {}).finally(() => setLoaded(true));
   }, []);
   const change = async (next) => {
     setSaving(true);
@@ -18,6 +19,7 @@ export default function PresenceToggle() {
     setOn(next);
     try {
       await presenceAPI.setSettings(next);
+      setSelfShowStatus(next);
       toast.success(next ? "Your online status is visible" : "Your online status is hidden");
     } catch (e) {
       setOn(prev);
