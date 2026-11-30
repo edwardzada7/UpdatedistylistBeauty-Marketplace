@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { CheckCircle2, MapPinned, Phone, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { safetyAPI } from "@/services/api";
+import EmergencyContactDialog from "@/components/EmergencyContactDialog";
 
 const getPosition = () =>
   new Promise((resolve) => {
@@ -27,11 +27,11 @@ export function inSafetyWindow(booking) {
 
 /** SOS button + check-in for an active booking (provider and customer). */
 export default function SafetyPanel({ booking, isProvider }) {
-  const navigate = useNavigate();
   const [state, setState] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sent, setSent] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
 
   const load = useCallback(() => {
     safetyAPI.booking(booking.id).then((r) => setState(r.data)).catch(() => setState(null));
@@ -83,9 +83,11 @@ export default function SafetyPanel({ booking, isProvider }) {
         </div>
         {isProvider && state?.home_service && <p className="text-xs text-gray-600">Home-service session: tap "I'm safe" after you arrive. If we don't hear from you, our safety team will call you.</p>}
         {state && !state.has_contact && (
-          <button type="button" className="text-xs text-purple-700 underline" onClick={() => navigate("/safety")}>Add an emergency contact so they are alerted if you press SOS</button>
+          <button type="button" className="text-xs text-purple-700 underline" onClick={() => setContactOpen(true)} data-testid="add-emergency-contact">Add an emergency contact so they are alerted if you press SOS</button>
         )}
       </CardContent>
+
+      <EmergencyContactDialog open={contactOpen} onOpenChange={setContactOpen} onSaved={load} />
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>

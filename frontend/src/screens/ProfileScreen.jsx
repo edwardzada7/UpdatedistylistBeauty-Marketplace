@@ -577,7 +577,7 @@ const ProfileScreen = () => {
             <CardHeader><CardTitle className="text-lg">Events &amp; Tickets</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/tickets")} data-testid="profile-my-tickets"><Ticket className="h-4 w-4 mr-2" /> My Tickets</Button>
-              <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/safety")} data-testid="profile-safety"><ShieldCheck className="h-4 w-4 mr-2" /> Safety &amp; emergency contact</Button>
+              <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/safety/contact")} data-testid="profile-safety"><ShieldCheck className="h-4 w-4 mr-2" /> Safety &amp; emergency contact</Button>
               <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/shop/orders")} data-testid="profile-my-orders"><ShoppingBag className="h-4 w-4 mr-2" /> My Orders</Button>
               <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/events")} data-testid="profile-events"><CalendarDays className="h-4 w-4 mr-2" /> Browse Events</Button>
             </CardContent>

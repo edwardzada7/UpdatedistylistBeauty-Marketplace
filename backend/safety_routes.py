@@ -89,12 +89,19 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
 
     def describe(alert: dict, b: Optional[dict], u: dict) -> list:
         lines = [f"<b>{'SOS' if alert['kind'] == 'sos' else 'Missed safety check'}</b> from {u.get('name') or 'a user'} ({alert.get('role') or 'user'})",
-                 f"Phone: {u.get('phone') or 'not on file'}"]
+                 f"Phone: {u.get('phone') or 'not on file'}",
+                 f"Email: {u.get('email') or 'not on file'}"]
         if alert.get("message"):
             lines.append(f"Message: {alert['message']}")
         if alert.get("latitude") is not None:
-            lines.append(f"Location: {_maps(alert['latitude'], alert['longitude'])}")
+            lines.append(f"Location{' (last known, from an earlier check-in)' if alert.get('_last_known') else ''}: {_maps(alert['latitude'], alert['longitude'])}")
+        else:
+            lines.append("Location: not available (location sharing was off)")
         if b:
+            other = b.get("customer_auth_id") if alert.get("role") == "provider" else b.get("provider_id")
+            if other:
+                o = user_of(other)
+                lines.append(f"Other person in the booking: {o.get('name') or 'unknown'}, {o.get('phone') or 'no phone on file'}")
             lines.append(f"Booking #{b['id']} on {b.get('booking_date')} at {str(b.get('booking_time'))[:5]}"
                          + (f", address: {b.get('customer_address')}" if b.get("customer_address") else ""))
         lines.append(f"Time: {_now().isoformat()}")
@@ -107,8 +114,18 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
         role = None
         if b:
             role = "provider" if b.get("provider_id") == auth_id else "customer"
+        lat, lng, last_known = payload.latitude, payload.longitude, False
+        if lat is None or lng is None:
+            # No GPS right now: use the last place this person checked in from
+            try:
+                prev = first(supabase.table("booking_checkins").select("latitude,longitude").eq("user_auth_id", auth_id)
+                             .not_.is_("latitude", "null").order("created_at", desc=True).limit(1))
+                if prev and prev.get("latitude") is not None:
+                    lat, lng, last_known = prev["latitude"], prev["longitude"], True
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("last-known location lookup failed: %s", exc)
         row = {"kind": "sos", "booking_id": payload.booking_id, "user_auth_id": auth_id, "role": role,
-               "latitude": payload.latitude, "longitude": payload.longitude, "message": (payload.message or "").strip() or None}
+               "latitude": lat, "longitude": lng, "message": (payload.message or "").strip() or None}
         try:
             alert = supabase.table("safety_alerts").insert(row).execute().data[0]
         except Exception as exc:  # noqa: BLE001
@@ -116,7 +133,7 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
             raise HTTPException(status_code=503, detail=f"Could not record the alert. Please call {em_for(auth_id)} now.") from exc
         u = user_of(auth_id)
         contact = first(supabase.table("emergency_contacts").select("*").eq("auth_id", auth_id)) or {}
-        lines = describe(alert, b, u)
+        lines = describe({**alert, "_last_known": last_known}, b, u)
         send_alert_emails(f"SOS ALERT: {u.get('name') or 'iStylist user'}", lines, contact.get("email") or None)
         return {"ok": True, "alert_id": alert["id"], "emergency_number": em_for(auth_id),
                 "contact_notified": bool(contact.get("email")), "has_contact": bool(contact.get("phone") or contact.get("email")),
