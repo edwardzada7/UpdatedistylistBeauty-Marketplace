@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import SafetyPanel, { inSafetyWindow } from "@/components/SafetyPanel";
+import SessionProgress from "@/components/SessionProgress";
+import { sessionState, SESSION_BADGE } from "@/utils/sessionStatus";
 import {
   ArrowLeft,
   Calendar,
@@ -97,9 +99,9 @@ const BookingDetailsScreen = () => {
     }
   }, [booking, authId]);
 
-  const fetchBooking = useCallback(async () => {
+  const fetchBooking = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (silent !== true) setLoading(true);
       const response = await bookingsAPI.getById(id, role);
       setBooking(response.data);
     } catch (error) {
@@ -453,8 +455,8 @@ const BookingDetailsScreen = () => {
                 <StatusIcon className={`h-8 w-8 ${booking.status === "completed" ? "text-green-600" : booking.status === "confirmed" ? "text-blue-600" : booking.status === "pending" ? "text-yellow-600" : "text-red-600"}`} />
                 <div>
                   <p className="text-sm text-gray-500">Status</p>
-                  <Badge variant="outline" className={`${statusConfig.className} text-base`}>
-                    {statusConfig.label}
+                  <Badge variant="outline" className={`${(SESSION_BADGE[sessionState(booking)] || statusConfig).className} text-base`}>
+                    {(SESSION_BADGE[sessionState(booking)] || statusConfig).label}
                   </Badge>
                 </div>
               </div>
@@ -465,6 +467,10 @@ const BookingDetailsScreen = () => {
             </div>
           </CardContent>
         </Card>
+
+        {(booking.status === "confirmed" || booking.status === "completed") && (
+          <SessionProgress booking={booking} isProvider={isProvider} onChanged={() => fetchBooking(true)} />
+        )}
 
         {/* Person Info Card */}
         <Card>
