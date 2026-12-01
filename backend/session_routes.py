@@ -28,6 +28,21 @@ def _today() -> str:
     return datetime.now(WAT).date().isoformat()
 
 
+def _too_early(b: dict) -> Optional[str]:
+    """If the appointment has not started yet (Nigeria time), the start time to show; otherwise None."""
+    d, t = b.get("booking_date"), str(b.get("booking_time") or "")[:5]
+    if not d or not t:
+        return None
+    try:
+        start = datetime.fromisoformat(f"{d}T{t}:00").replace(tzinfo=WAT)
+    except Exception:  # noqa: BLE001
+        return None
+    if datetime.now(WAT) >= start:
+        return None
+    h, m = start.hour, start.minute
+    return f"{h % 12 or 12}:{m:02d} {'PM' if h >= 12 else 'AM'}"
+
+
 def _parse(v) -> Optional[datetime]:
     if not v:
         return None
@@ -118,6 +133,9 @@ def register_session_routes(api_router, supabase, current_auth_id, create_notifi
         b = booking_for(booking_id, auth_id)
         if b.get("status") != "confirmed":
             raise HTTPException(status_code=409, detail="Only a confirmed booking can be checked in")
+        early = _too_early(b)
+        if early and not b.get("checked_in_at"):
+            raise HTTPException(status_code=409, detail=f"Check-in opens at {early}")
         role = "provider" if b.get("provider_id") == auth_id else "customer"
         if not b.get("checked_in_at"):
             supabase.table("bookings").update({"checked_in_at": _now().isoformat(), "checked_in_by": role}).eq("id", booking_id).execute()
@@ -145,6 +163,9 @@ def register_session_routes(api_router, supabase, current_auth_id, create_notifi
             raise HTTPException(status_code=409, detail="Only a confirmed booking can be started")
         if b.get("session_started_at"):
             return {"ok": True, "state": "in_session"}
+        early = _too_early(b)
+        if early:
+            raise HTTPException(status_code=409, detail=f"You can start this session at {early}")
         now = _now().isoformat()
         upd = {"session_started_at": now}
         if not b.get("checked_in_at"):
