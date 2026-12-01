@@ -137,7 +137,24 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
         data = body.dict(exclude_unset=True)
         if not data:
             return {"ok": True}
-        supabase.table("users").update(data).eq("auth_id", uid).execute()
+        # Save the whole set; if one column is unhappy, keep saving the rest so a person is never stuck.
+        skipped = []
+        try:
+            supabase.table("users").update(data).eq("auth_id", uid).execute()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[location] bulk users update failed: %s", e)
+            saved = 0
+            last = str(e)
+            for k, v in data.items():
+                try:
+                    supabase.table("users").update({k: v}).eq("auth_id", uid).execute()
+                    saved += 1
+                except Exception as e2:  # noqa: BLE001
+                    skipped.append(k)
+                    last = str(e2)
+                    logger.warning("[location] users.%s failed: %s", k, e2)
+            if not saved:
+                raise HTTPException(status_code=500, detail=f"Could not save location: {last[:200]}")
         if is_provider(uid):
             st = {k: v for k, v in data.items() if k in ("latitude", "longitude", "location_address")}
             if st:
@@ -145,7 +162,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
                     supabase.table("stylists").update(st).eq("auth_id", uid).execute()
                 except Exception as e:  # noqa: BLE001
                     logger.warning("[location] stylists update failed: %s", e)
-        return {"ok": True}
+        return {"ok": True, "skipped": skipped}
 
     @api_router.get("/me/travel-range")
     def get_travel(authorization: Optional[str] = Header(None)):
