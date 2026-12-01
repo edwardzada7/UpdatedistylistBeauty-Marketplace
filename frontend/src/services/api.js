@@ -753,3 +753,11 @@ export const sessionAPI = {
   queue: (bookingId) => api.get(`/bookings/${bookingId}/queue`),
   providerQueue: (date) => api.get("/provider/queue", { params: date ? { date } : {} }),
 };
+
+export const profileExtrasAPI = {
+  forProvider: (authId) => api.get(`/providers/${encodeURIComponent(authId)}/extras`),
+  getPrefs: () => api.get("/provider/prefs"),
+  setPrefs: (body) => api.put("/provider/prefs", body),
+  addPhoto: (url, caption) => api.post("/provider/work-photos", { url, caption }),
+  deletePhoto: (id) => api.delete(`/provider/work-photos/${id}`),
+};

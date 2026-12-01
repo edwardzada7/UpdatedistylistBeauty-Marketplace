@@ -11467,6 +11467,14 @@ try:
         logging.warning("[startup] safety routes NOT registered: %s", _sf)
 
     try:
+        from profile_extras_routes import register_profile_extras_routes
+        from consultation_routes import _current_auth_id as _pe_auth, _admin_key as _pe_admin
+        register_profile_extras_routes(api_router, supabase, _pe_admin, _pe_auth)
+        logging.info("[startup] profile extras routes registered")
+    except Exception as _pe:
+        logging.warning("[startup] profile extras routes NOT registered: %s", _pe)
+
+    try:
         from session_routes import register_session_routes
         from consultation_routes import _current_auth_id as _ss_auth
         register_session_routes(api_router, supabase, _ss_auth, create_notification)
