@@ -34,9 +34,10 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     // A bare "Network Error" (no reply at all) is usually a dropped connection or a server restart.
-    // Retry reads once so the person doesn't see a scary message for a blip.
+    // Brief server hiccups (500/502/503/504) on reads are retried once too. Retry reads once so the person doesn't see a scary message for a blip.
     const cfg = error.config;
-    if (!error.response && cfg && (cfg.method || "get").toLowerCase() === "get" && !cfg.__retried) {
+    const st = error.response?.status;
+    if ((!error.response || [500, 502, 503, 504].includes(st)) && cfg && (cfg.method || "get").toLowerCase() === "get" && !cfg.__retried) {
       cfg.__retried = true;
       await new Promise((resolve) => setTimeout(resolve, 1200));
       return api.request(cfg);
