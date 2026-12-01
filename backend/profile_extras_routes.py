@@ -26,6 +26,25 @@ class PhotoIn(BaseModel):
     caption: Optional[str] = Field(None, max_length=140)
 
 
+class AccountTypeIn(BaseModel):
+    account_type: str = Field(..., pattern="^(individual|business)$")
+
+
+class LocationIn(BaseModel):
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    location_address: Optional[str] = Field(None, max_length=300)
+    area_id: Optional[int] = None
+    country_code: Optional[str] = Field(None, max_length=8)
+    region: Optional[str] = Field(None, max_length=80)
+    city: Optional[str] = Field(None, max_length=80)
+
+
+class TravelIn(BaseModel):
+    travel_radius_km: Optional[float] = Field(None, ge=0, le=500)
+    travel_fee_per_km: Optional[float] = Field(None, ge=0, le=100000)
+
+
 class PrefsIn(BaseModel):
     show_location: Optional[bool] = None
     dashboard_layout: Optional[dict] = None
@@ -90,6 +109,57 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
         except Exception as e:  # noqa: BLE001
             logger.warning("[extras] location lookup failed: %s", e)
         return {"hours": hours, "open_now": open_now, "work_photos": photos, "location": location, "max_photos": MAX_PHOTOS}
+
+    @api_router.get("/me/account-type")
+    def get_account_type(authorization: Optional[str] = Header(None)):
+        """Individual or business. A provider counts as business if either record says so."""
+        uid = current_auth_id(authorization)
+        u = first(supabase.table("users").select("account_type").eq("auth_id", uid)) or {}
+        st = first(supabase.table("stylists").select("provider_type").eq("auth_id", uid)) or {}
+        biz = u.get("account_type") == "business" or st.get("provider_type") == "business"
+        return {"account_type": "business" if biz else "individual"}
+
+    @api_router.put("/me/account-type")
+    def set_account_type(body: AccountTypeIn, authorization: Optional[str] = Header(None)):
+        """Keeps users.account_type and stylists.provider_type in step."""
+        uid = current_auth_id(authorization)
+        supabase.table("users").update({"account_type": body.account_type}).eq("auth_id", uid).execute()
+        try:
+            supabase.table("stylists").update({"provider_type": body.account_type}).eq("auth_id", uid).execute()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[account-type] stylists update failed: %s", e)
+        return {"account_type": body.account_type}
+
+    @api_router.put("/me/location")
+    def set_location(body: LocationIn, authorization: Optional[str] = Header(None)):
+        """Saves the person's own location/area (customers and providers) without needing direct table access."""
+        uid = current_auth_id(authorization)
+        data = body.dict(exclude_unset=True)
+        if not data:
+            return {"ok": True}
+        supabase.table("users").update(data).eq("auth_id", uid).execute()
+        if is_provider(uid):
+            st = {k: v for k, v in data.items() if k in ("latitude", "longitude", "location_address")}
+            if st:
+                try:
+                    supabase.table("stylists").update(st).eq("auth_id", uid).execute()
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("[location] stylists update failed: %s", e)
+        return {"ok": True}
+
+    @api_router.get("/me/travel-range")
+    def get_travel(authorization: Optional[str] = Header(None)):
+        uid = current_auth_id(authorization)
+        st = first(supabase.table("stylists").select("travel_radius_km,travel_fee_per_km").eq("auth_id", uid)) or {}
+        return {"travel_radius_km": st.get("travel_radius_km"), "travel_fee_per_km": st.get("travel_fee_per_km")}
+
+    @api_router.put("/me/travel-range")
+    def set_travel(body: TravelIn, authorization: Optional[str] = Header(None)):
+        uid = current_auth_id(authorization)
+        if not is_provider(uid):
+            raise HTTPException(status_code=403, detail="Only providers can set a home service range")
+        supabase.table("stylists").update(body.dict(exclude_unset=True)).eq("auth_id", uid).execute()
+        return {"ok": True}
 
     @api_router.get("/provider/prefs")
     def get_prefs(authorization: Optional[str] = Header(None)):
