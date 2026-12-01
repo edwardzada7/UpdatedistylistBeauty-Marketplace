@@ -30,10 +30,10 @@ _LIME = {"50": "#f7fee7", "100": "#ecfccb", "200": "#d9f99d", "300": "#bef264", 
 # start/end: "MM-DD" repeats every year; "YYYY-MM-DD" is a single window (moving feasts: admin updates yearly).
 PRESETS: Dict[str, Dict[str, Any]] = {
     "christmas": {
-        "name": "Christmas & festive season", "emoji": "🎄", "effect": "snow", "priority": 10,
+        "name": "Christmas & festive season", "emoji": "🎅", "effect": "snow", "priority": 10,
         "start": "12-01", "end": "01-02",
         "primary": _RED, "secondary": _GREEN,
-        "banner_title": "Season's greetings from iStylist 🎄",
+        "banner_title": "Season's greetings from iStylist 🎅",
         "banner_text": "Look your best this festive season. Book your Christmas glam today.",
     },
     "valentine": {

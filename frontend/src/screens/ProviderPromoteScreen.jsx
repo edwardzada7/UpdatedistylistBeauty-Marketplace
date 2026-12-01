@@ -9,6 +9,12 @@ import { formatNaira } from "@/screens/ShopScreen";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 
+const WHERE = {
+  profile: "Customers see it as a Sponsored provider on Home and at the top of Search.",
+  service: "Customers see it in the Sponsored row on Home.",
+  product: "Customers see it as a Sponsored product at the top of the Shop.",
+  post: "Customers see it in the Sponsored posts on the Feed.",
+};
 const TYPE_LABEL = { profile: "Profile", service: "Service", product: "Product", post: "Post" };
 const err = (e, f) => e?.response?.data?.detail || e?.message || f;
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -25,6 +31,7 @@ export default function ProviderPromoteScreen() {
   const [useCredit, setUseCredit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [seen, setSeen] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,12 +45,23 @@ export default function ProviderPromoteScreen() {
     else setLoadError(m.reason?.response ? err(m.reason, "Could not load your plan") : "We couldn't reach the server. Check your connection and try again.");
     if (t.status === "fulfilled") setTargets(t.value.data);
     else if (!m.reason) setLoadError(t.reason?.response ? err(t.reason, "Could not load your items") : "We couldn't reach the server. Check your connection and try again.");
+    // How the live boosts look to customers (they rotate, so a boost may not be in today's mix).
+    promoAPI.sponsored({ types: "profile,service,product,post", limit: 20 })
+      .then((r) => setSeen(Object.fromEntries((r.data?.items || []).map((i) => [i.promotion_id, i]))))
+      .catch(() => setSeen({}));
     setLoading(false);
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const boostName = (p) => {
+    if (!targets) return `#${p.target_id}`;
+    if (p.target_type === "profile") return targets.profile?.name || "My profile";
+    const list = targets[`${p.target_type}s`] || [];
+    return list.find((x) => String(x.id) === String(p.target_id))?.name || `#${p.target_id}`;
+  };
 
   const options = useMemo(() => {
     if (!targets) return [];
@@ -158,9 +176,25 @@ export default function ProviderPromoteScreen() {
           ) : (
             <div className="space-y-2">
               {me.promotions.map((p) => (
-                <div key={p.id} className="bg-white rounded-lg border p-3 flex items-center justify-between">
-                  <div><p className="text-sm font-medium">{TYPE_LABEL[p.target_type]} #{p.target_id}</p><p className="text-xs text-gray-500">{fmtDate(p.starts_at)} to {fmtDate(p.ends_at)}{p.source === "pro_credit" ? " · free Pro boost" : ""}</p></div>
-                  <Badge className={p.live ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}>{p.status === "cancelled" ? "Stopped" : p.live ? "Live" : new Date(p.ends_at) < new Date() ? "Ended" : "Scheduled"}</Badge>
+                <div key={p.id} className="bg-white rounded-lg border p-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">{TYPE_LABEL[p.target_type]}: {boostName(p)}</p>
+                      <p className="text-xs text-gray-500">{fmtDate(p.starts_at)} to {fmtDate(p.ends_at)}{p.source === "pro_credit" ? " · free Pro boost" : ""}</p>
+                    </div>
+                    <Badge className={p.live ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}>{p.status === "cancelled" ? "Stopped" : p.live ? "Live" : new Date(p.ends_at) < new Date() ? "Ended" : "Scheduled"}</Badge>
+                  </div>
+                  {p.live && (
+                    <div className="mt-2 text-xs text-gray-600" data-testid="boost-where">
+                      <p>{WHERE[p.target_type]} It is not shown on your own dashboard, and boosts take turns, so it will not be in every refresh. Customers in your city see it first.</p>
+                      {seen[p.id] ? (
+                        <div className="mt-2 flex items-center gap-2 bg-gray-50 rounded-lg p-2">
+                          {seen[p.id].image ? <img src={seen[p.id].image} alt="" className="h-10 w-10 rounded object-cover" /> : null}
+                          <div><p className="font-medium text-gray-800">{seen[p.id].title || seen[p.id].provider_name}</p><p className="text-[10px] uppercase tracking-wide text-gray-500">Sponsored · showing now</p></div>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
