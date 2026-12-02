@@ -48,6 +48,7 @@ class TravelIn(BaseModel):
 class ReturnPolicyIn(BaseModel):
     policy: Optional[str] = None
     window_days: Optional[int] = None
+    shipping_note: Optional[str] = None
 
 
 DEFAULT_RETURN_POLICY = (
@@ -55,6 +56,7 @@ DEFAULT_RETURN_POLICY = (
     "Items must be unused and in their original packaging. Message the seller in the app to start a return. "
     "For health and hygiene reasons, opened beauty products can only be returned if they are faulty."
 )
+DEFAULT_SHIPPING_NOTE = "Delivery is arranged directly with the seller after you order. Message the seller in the app to confirm delivery area, fee and timing."
 DEFAULT_RETURN_DAYS = 7
 MAX_POLICY_CHARS = 1500
 
@@ -195,9 +197,13 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
     def policy_for(auth_id: str) -> dict:
         row = {}
         try:
-            row = first(supabase.table("provider_prefs").select("return_policy,return_window_days").eq("auth_id", auth_id)) or {}
-        except Exception:  # noqa: BLE001 - column not added yet: show the default
-            row = {}
+            row = first(supabase.table("provider_prefs").select("return_policy,return_window_days,shipping_note").eq("auth_id", auth_id)) or {}
+        except Exception:  # noqa: BLE001 - column not added yet: try without the newest column
+            try:
+                row = first(supabase.table("provider_prefs").select("return_policy,return_window_days").eq("auth_id", auth_id)) or {}
+            except Exception:  # noqa: BLE001
+                row = {}
+        ship = (row.get("shipping_note") or "").strip()
         text = (row.get("return_policy") or "").strip()
         days = row.get("return_window_days")
         custom = bool(text) or days is not None
@@ -205,7 +211,8 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
             days = DEFAULT_RETURN_DAYS
         if not text:
             text = DEFAULT_RETURN_POLICY if days > 0 else "This seller does not accept returns, except for items that arrive damaged or wrong."
-        return {"policy": text, "window_days": days, "is_default": not custom}
+        return {"policy": text, "window_days": days, "is_default": not custom,
+                "shipping_note": ship or DEFAULT_SHIPPING_NOTE, "shipping_is_default": not ship}
 
     @api_router.get("/providers/{auth_id}/return-policy")
     def public_return_policy(auth_id: str):
@@ -228,6 +235,11 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
             if len(text) > MAX_POLICY_CHARS:
                 raise HTTPException(status_code=400, detail=f"Keep your return policy under {MAX_POLICY_CHARS} characters")
             row["return_policy"] = text or None
+        if "shipping_note" in data:
+            note = (data["shipping_note"] or "").strip()
+            if len(note) > MAX_POLICY_CHARS:
+                raise HTTPException(status_code=400, detail=f"Keep your shipping note under {MAX_POLICY_CHARS} characters")
+            row["shipping_note"] = note or None
         if "window_days" in data:
             d = data["window_days"]
             if d is not None and not (0 <= d <= 30):
