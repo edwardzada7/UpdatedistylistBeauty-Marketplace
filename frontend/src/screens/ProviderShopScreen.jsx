@@ -14,6 +14,7 @@ import { formatNaira } from "@/screens/ShopScreen";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 import { currencySymbol } from "@/utils/money";
+import { ReturnPolicyEditor } from "@/components/ReturnPolicy";
 import { sellerPayoutsAPI } from "@/services/shopPayoutsApi";
 
 const TABS = [
@@ -126,7 +127,9 @@ export default function ProviderShopScreen() {
         {loading ? (
           <LoadingSpinner message="Loading your shop..." />
         ) : tab === "shop" ? (
-          shop.items.length === 0 ? (
+          <>
+          <ReturnPolicyEditor />
+          {shop.items.length === 0 ? (
             <div className="text-center py-16 text-gray-500">
               <p className="font-medium text-gray-700">Your shop is empty</p>
               <p className="text-sm mt-1">Create a product, or add items from the Marketplace to resell.</p>
@@ -150,7 +153,8 @@ export default function ProviderShopScreen() {
                 </div>
               ))}
             </div>
-          )
+          )}
+          </>
         ) : tab === "market" ? (
           <>
             <div className="relative mb-3"><Search className="h-4 w-4 absolute left-3 top-3 text-gray-400" /><Input className="pl-9" placeholder="Search marketplace" value={query} onChange={(e) => setQuery(e.target.value)} /></div>

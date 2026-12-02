@@ -769,4 +769,7 @@ export const profileExtrasAPI = {
   setPrefs: (body) => api.put("/provider/prefs", body),
   addPhoto: (url, caption) => api.post("/provider/work-photos", { url, caption }),
   deletePhoto: (id) => api.delete(`/provider/work-photos/${id}`),
+  returnPolicy: (authId) => api.get(`/providers/${encodeURIComponent(authId)}/return-policy`),
+  myReturnPolicy: () => api.get("/me/return-policy"),
+  setReturnPolicy: (body) => api.put("/me/return-policy", body),
 };
