@@ -45,6 +45,20 @@ class TravelIn(BaseModel):
     travel_fee_per_km: Optional[float] = Field(None, ge=0, le=100000)
 
 
+class ReturnPolicyIn(BaseModel):
+    policy: Optional[str] = None
+    window_days: Optional[int] = None
+
+
+DEFAULT_RETURN_POLICY = (
+    "Returns are accepted within 7 days of delivery if the item arrived damaged, faulty or is not what you ordered. "
+    "Items must be unused and in their original packaging. Message the seller in the app to start a return. "
+    "For health and hygiene reasons, opened beauty products can only be returned if they are faulty."
+)
+DEFAULT_RETURN_DAYS = 7
+MAX_POLICY_CHARS = 1500
+
+
 class PrefsIn(BaseModel):
     show_location: Optional[bool] = None
     dashboard_layout: Optional[dict] = None
@@ -177,6 +191,54 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
             raise HTTPException(status_code=403, detail="Only providers can set a home service range")
         supabase.table("stylists").update(body.dict(exclude_unset=True)).eq("auth_id", uid).execute()
         return {"ok": True}
+
+    def policy_for(auth_id: str) -> dict:
+        row = {}
+        try:
+            row = first(supabase.table("provider_prefs").select("return_policy,return_window_days").eq("auth_id", auth_id)) or {}
+        except Exception:  # noqa: BLE001 - column not added yet: show the default
+            row = {}
+        text = (row.get("return_policy") or "").strip()
+        days = row.get("return_window_days")
+        custom = bool(text) or days is not None
+        if days is None:
+            days = DEFAULT_RETURN_DAYS
+        if not text:
+            text = DEFAULT_RETURN_POLICY if days > 0 else "This seller does not accept returns, except for items that arrive damaged or wrong."
+        return {"policy": text, "window_days": days, "is_default": not custom}
+
+    @api_router.get("/providers/{auth_id}/return-policy")
+    def public_return_policy(auth_id: str):
+        """Public: the seller's shop return policy (or the platform default)."""
+        return policy_for(auth_id)
+
+    @api_router.get("/me/return-policy")
+    def my_return_policy(authorization: Optional[str] = Header(None)):
+        return policy_for(current_auth_id(authorization))
+
+    @api_router.put("/me/return-policy")
+    def set_return_policy(body: ReturnPolicyIn, authorization: Optional[str] = Header(None)):
+        uid = current_auth_id(authorization)
+        if not is_provider(uid):
+            raise HTTPException(status_code=403, detail="Only providers can set a shop return policy")
+        row = {"auth_id": uid, "updated_at": datetime.now(timezone.utc).isoformat()}
+        data = body.dict(exclude_unset=True)
+        if "policy" in data:
+            text = (data["policy"] or "").strip()
+            if len(text) > MAX_POLICY_CHARS:
+                raise HTTPException(status_code=400, detail=f"Keep your return policy under {MAX_POLICY_CHARS} characters")
+            row["return_policy"] = text or None
+        if "window_days" in data:
+            d = data["window_days"]
+            if d is not None and not (0 <= d <= 30):
+                raise HTTPException(status_code=400, detail="Return window must be between 0 and 30 days")
+            row["return_window_days"] = d
+        try:
+            supabase.table("provider_prefs").upsert(row, on_conflict="auth_id").execute()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[return-policy] save failed: %s", e)
+            raise HTTPException(status_code=503, detail="Could not save yet. Please try again shortly.") from e
+        return {"ok": True, **policy_for(uid)}
 
     @api_router.get("/provider/prefs")
     def get_prefs(authorization: Optional[str] = Header(None)):

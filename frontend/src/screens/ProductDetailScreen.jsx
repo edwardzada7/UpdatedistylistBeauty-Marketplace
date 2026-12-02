@@ -8,6 +8,7 @@ import { shopApi } from "@/services/shopApi";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatNaira } from "@/screens/ShopScreen";
+import { ReturnPolicyView } from "@/components/ReturnPolicy";
 import ShopHeader from "@/components/ShopHeader";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
@@ -167,6 +168,8 @@ export default function ProductDetailScreen() {
               Buy now
             </Button>
           </div>
+
+          <ReturnPolicyView sellerAuthId={product.stylist_auth_id || product.seller_auth_id} />
 
           <div className="mt-8">
             <h3 className="font-semibold mb-3">Reviews</h3>
