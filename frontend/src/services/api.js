@@ -42,6 +42,14 @@ api.interceptors.response.use(
       await new Promise((resolve) => setTimeout(resolve, 1200));
       return api.request(cfg);
     }
+    // FastAPI validation errors come back as a list of objects. Toasts and labels expect text, and
+    // putting an object on screen blanks the whole page, so turn any non-text detail into a sentence here.
+    const d = error.response?.data?.detail;
+    if (d !== undefined && typeof d !== "string") {
+      error.response.data.detail = Array.isArray(d)
+        ? d.map((x) => (x && x.msg ? `${(x.loc || []).slice(1).join(".") || "value"}: ${x.msg}` : String(x))).join("; ")
+        : (d && d.message) || JSON.stringify(d);
+    }
     if (error.response?.status === 401) {
       // Handle unauthorized (Phase 2)
       console.log("Unauthorized access");

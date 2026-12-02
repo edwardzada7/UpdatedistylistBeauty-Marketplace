@@ -26,9 +26,10 @@ export default function AdminLocationsScreen() {
     try {
       await api.post("/admin/locations/assign", { user_id: row.user_id, area_id: Number(areaId) }, { headers: { "X-ADMIN-KEY": adminKey } });
       toast.success(`${row.name || "User"} placed`);
-      setResult((r) => ({ ...r, unmatched: r.unmatched - 1, unmatched_rows: r.unmatched_rows.filter((x) => x.user_id !== row.user_id) }));
+      setResult((r) => ({ ...r, unmatched: Math.max(0, (r.unmatched || 1) - 1), unmatched_rows: (r.unmatched_rows || []).filter((x) => x.user_id !== row.user_id) }));
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Could not assign");
+      const d = e?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "Could not assign");
     }
   };
 
@@ -52,7 +53,8 @@ export default function AdminLocationsScreen() {
     }
   };
 
-  const Rows = ({ rows, tone, assignable }) => (
+  // A plain function (not a component) so the list is not rebuilt, and the dropdowns do not reset, on every change.
+  const renderRows = (rows = [], tone, assignable) => (
     <div className="bg-white rounded-lg border divide-y max-h-80 overflow-y-auto">
       {rows.length === 0 ? <p className="p-3 text-sm text-gray-500">None</p> : rows.map((r) => (
         <div key={r.user_id} className="p-2 text-sm flex flex-wrap justify-between items-center gap-2"><span className="truncate min-w-0 flex-1">{r.name || `#${r.user_id}`} ({r.role}) · "{r.text}"</span>{assignable ? (
@@ -76,8 +78,8 @@ export default function AdminLocationsScreen() {
         <div className="flex gap-2"><Button onClick={() => run(false)} disabled={busy}>Preview</Button><Button variant="outline" onClick={() => run(true)} disabled={busy || !result || !result.matched}>Apply matches</Button></div>
         {result && (<>
           <p className="text-sm"><b>{result.matched}</b> matched, <b>{result.unmatched}</b> not matched{result.applied ? " (saved)" : " (preview only)"}.</p>
-          <h2 className="font-semibold">Matched</h2><Rows rows={result.matched_rows} tone="text-green-700" />
-          <h2 className="font-semibold">Not matched</h2><Rows rows={result.unmatched_rows} tone="text-red-600" assignable />
+          <h2 className="font-semibold">Matched</h2>{renderRows(result.matched_rows, "text-green-700")}
+          <h2 className="font-semibold">Not matched</h2>{renderRows(result.unmatched_rows, "text-red-600", true)}
         </>)}
       </div>
     </div>
