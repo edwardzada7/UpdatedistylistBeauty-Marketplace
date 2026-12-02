@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarDays, ImagePlus, Loader2, Plus, ScanLine, Trash2, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, Eye, ImagePlus, Loader2, Plus, ScanLine, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -318,12 +318,52 @@ function PayoutsCard({ adminKey }) {
   );
 }
 
+function ViewDialog({ event, onClose, onApprove, onReject }) {
+  const pending = event.status === "pending_review";
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-xl max-h-[90vh] overflow-y-auto p-4 sm:p-6" data-testid="admin-event-view">
+        <DialogHeader>
+          <DialogTitle>{event.title}</DialogTitle>
+          <DialogDescription>{event.organizer_type === "provider" ? `By ${event.organizer_name}` : "Official iStylist event"} · {event.category_label || event.category}</DialogDescription>
+        </DialogHeader>
+        {event.banner_url ? <img src={event.banner_url} alt="" className="w-full max-h-64 object-cover rounded-lg" /> : <p className="text-xs text-amber-700">No banner image.</p>}
+        <div className="text-sm space-y-2">
+          <p><b>When:</b> {formatEventDate(event.starts_at)}{event.ends_at ? ` to ${formatEventDate(event.ends_at)}` : ""}</p>
+          <p><b>Where:</b> {[event.venue, event.address].filter(Boolean).join(", ") || "Not given"}</p>
+          <div><p className="font-semibold">Description</p><p className="whitespace-pre-wrap text-gray-700">{event.description || "No description."}</p></div>
+          <div>
+            <p className="font-semibold">Tickets ({event.fee_mode === "included" ? "fees included in price" : "service fee added at checkout"})</p>
+            {(event.ticket_types || []).length === 0 ? <p className="text-gray-500">No ticket types.</p> : (
+              <div className="divide-y border rounded-lg">
+                {event.ticket_types.map((t) => (
+                  <div key={t.id} className="p-2 flex justify-between gap-2">
+                    <div className="min-w-0"><p className="font-medium">{t.name}{t.is_active === false ? " (off)" : ""}</p>{t.description ? <p className="text-xs text-gray-500">{t.description}</p> : null}</div>
+                    <div className="text-right shrink-0"><p>{Number(t.price) === 0 ? "Free" : formatMoney(t.price)}</p><p className="text-xs text-gray-500">{t.capacity ? `${t.capacity} available` : "Unlimited"}</p></div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        {pending && (
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="text-red-600" onClick={() => { onClose(); onReject(event); }}>Reject</Button>
+            <Button onClick={() => { onClose(); onApprove(event); }}>Approve</Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdminEventsScreen() {
   const navigate = useNavigate();
   const [adminKey, setAdminKey] = useState("");
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null); // { initial, id }
   const [attendees, setAttendees] = useState(null);
+  const [viewing, setViewing] = useState(null);
   const [scanners, setScanners] = useState(null);
 
   const load = useCallback(async (key) => {
@@ -385,6 +425,7 @@ export default function AdminEventsScreen() {
             </div>
             {e.stats.refund_due > 0 && <p className="text-sm text-amber-700">{e.stats.refund_due} ticket(s) need a refund. Pay them back manually.</p>}
             <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => setViewing(e)} data-testid="admin-event-view-btn"><Eye className="h-4 w-4 mr-1" />View</Button>
               {e.status === "pending_review" && <Button size="sm" onClick={() => approve(e)}>Approve</Button>}
               {e.status === "pending_review" && <Button size="sm" variant="outline" className="text-red-600" onClick={() => reject(e)}>Reject</Button>}
               {e.status !== "canceled" && e.organizer_type !== "provider" && <Button size="sm" variant="outline" onClick={() => setForm({ initial: fromEvent(e), id: e.id })}>Edit</Button>}
@@ -396,6 +437,7 @@ export default function AdminEventsScreen() {
         ))}
       </main>
       {form && <EventForm adminKey={adminKey} initial={form.initial} editingId={form.id} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(adminKey); }} />}
+      {viewing && <ViewDialog event={viewing} onClose={() => setViewing(null)} onApprove={approve} onReject={reject} />}
       {attendees && <AttendeesDialog adminKey={adminKey} event={attendees} onClose={() => setAttendees(null)} />}
       {scanners && <ScannersDialog adminKey={adminKey} event={scanners} onClose={() => setScanners(null)} />}
     </div>
