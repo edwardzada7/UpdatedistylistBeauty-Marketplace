@@ -54,6 +54,7 @@ import KYCScreen from "@/screens/KYCScreen";
 import LegalPageScreen from "@/screens/LegalPageScreen";
 import SafetyCenterScreen from "@/screens/SafetyCenterScreen";
 import SupportScreen from "@/screens/SupportScreen";
+import GuideScreen from "@/screens/GuideScreen";
 
 // Components
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -414,6 +415,7 @@ function AppRoutes() {
       <Route path="/refund-policy" element={<LegalPageScreen slug="refund-policy" />} />
       <Route path="/safety" element={<SafetyCenterScreen />} />
       <Route path="/support" element={<SupportScreen />} />
+      <Route path="/guide" element={<GuideScreen />} />
 
       {/* Catch all - redirect based on auth state and role */}
       <Route path="*" element={<RoleBasedRedirect />} />

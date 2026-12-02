@@ -30,6 +30,9 @@ export default function Footer() {
           <Link to="/safety" className="hover:text-purple-600" data-testid="footer-safety">
             Safety Center
           </Link>
+          <Link to="/guide" className="hover:text-purple-600" data-testid="footer-guide">
+            How it works
+          </Link>
           <Link to="/support" className="hover:text-purple-600" data-testid="footer-support">
             Support
           </Link>
