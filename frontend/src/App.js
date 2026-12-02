@@ -356,6 +356,8 @@ function AppRoutes() {
       {/* Legacy route for backward compatibility */}
       <Route path="/stylists" element={<ProvidersListScreen />} />
       <Route path="/providers/:userId" element={<ProviderProfileScreen />} />
+      {/* Link shared from the mobile app: app.istylist.online/provider/<id> */}
+      <Route path="/provider/:userId" element={<ProviderProfileScreen />} />
       {/* Legacy route */}
       <Route path="/stylists/:userId" element={<ProviderProfileScreen />} />
       <Route
@@ -406,6 +408,8 @@ function AppRoutes() {
 
       {/* Phase 4 - Social Feed Lite (public browsing) */}
       <Route path="/feed" element={<FeedScreen />} />
+      {/* Link shared from the mobile app: app.istylist.online/feed/<post id> */}
+      <Route path="/feed/:postId" element={<FeedScreen />} />
       <Route path="/user/feed" element={<FeedScreen />} />
 
       {/* Phase 8 Lean - public Trust & Safety routes (guest-accessible) */}
