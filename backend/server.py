@@ -64,6 +64,20 @@ supabase_key = os.environ['SUPABASE_SERVICE_ROLE_KEY']
 supabase: Client = create_client(supabase_url, supabase_key)
 
 # Create the main app without a prefix
+# Error reporting: set SENTRY_DSN on Railway to turn it on. Personal data is not sent.
+try:
+    _sentry_dsn = os.environ.get("SENTRY_DSN", "").strip()
+    if _sentry_dsn:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=_sentry_dsn,
+            environment=os.environ.get("SENTRY_ENV", "production"),
+            traces_sample_rate=float(os.environ.get("SENTRY_TRACES", "0")),
+            send_default_pii=False,
+        )
+except Exception as _e:  # noqa: BLE001 - monitoring must never stop the API from starting
+    logging.warning("Sentry not started: %s", _e)
+
 app = FastAPI(title="Beauty Stylist Marketplace API", version="1.0.0")
 
 # Create a router with the /api prefix

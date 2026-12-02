@@ -30,3 +30,6 @@ tzlocal==5.4
 
 # ---- Event tickets: QR codes (pure Python SVG output, no Pillow needed) ----
 qrcode==7.4.2
+
+# ---- Error monitoring (turned on by the SENTRY_DSN env var) ----
+sentry-sdk==2.19.2
