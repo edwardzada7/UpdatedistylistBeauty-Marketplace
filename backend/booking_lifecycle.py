@@ -43,6 +43,8 @@ CANCEL_CUTOFF_MIN = int(_env_num("BOOKING_CANCEL_CUTOFF_MIN", 45))
 AUTO_COMPLETE_HOURS = _env_num("BOOKING_AUTO_COMPLETE_HOURS", 24)
 LATE_CANCEL_PENALTY_PCT = _env_num("BOOKING_LATE_CANCEL_PENALTY_PCT", 20)
 
+UNPAID_EXPIRY_HOURS = _env_num("BOOKING_UNPAID_EXPIRY_HOURS", 24)
+
 STATUS_NO_RESPONSE = "no_response"
 
 
@@ -177,9 +179,38 @@ def acceptance_deadline(supabase, provider_auth_id: str, created: datetime) -> d
 
 async def run_lifecycle(supabase, create_notification, release_escrow, refund_if_paid) -> Dict[str, int]:
     """Runs every minute. Auto-cancel, session-end prompts, 24h auto-complete."""
-    stats = {"no_response": 0, "prompts": 0, "auto_completed": 0, "errors": 0}
+    stats = {"no_response": 0, "prompts": 0, "auto_completed": 0, "errors": 0, "unpaid_expired": 0}
     now = _now_lagos()
     now_utc_iso = _utc_iso()
+
+    # ---- 0. unpaid bookings expire: never paid within the window, or the appointment time has passed ----
+    try:
+        unpaid = supabase.table("bookings").select("*").eq("status", "pending_payment").execute().data or []
+    except Exception as e:
+        logging.warning(f"[lifecycle] fetch unpaid failed: {e}")
+        unpaid = []
+    for b in unpaid:
+        try:
+            created = parse_ts(b.get("created_at"))
+            start = appointment_start(b)
+            too_old = bool(created) and (datetime.now(timezone.utc) - created) >= timedelta(hours=UNPAID_EXPIRY_HOURS)
+            passed = start is not None and now >= start
+            if not (too_old or passed):
+                continue
+            upd = supabase.table("bookings").update({"status": "canceled"}).eq("id", b["id"]).eq("status", "pending_payment").execute()
+            if not upd.data:
+                continue
+            if b.get("customer_auth_id"):
+                when = f"{b.get('booking_date')} at {str(b.get('booking_time'))[:5]}"
+                await create_notification(
+                    recipient_auth_id=b["customer_auth_id"], notification_type="booking_expired",
+                    title="Unpaid booking expired",
+                    message=f"Your booking for {when} was cancelled because it was not paid in time. No money was taken. You can book again any time.",
+                    metadata={"booking_id": b["id"], "outcome": "unpaid_expired"})
+            stats["unpaid_expired"] += 1
+        except Exception as ex:
+            stats["errors"] += 1
+            logging.warning(f"[lifecycle] unpaid expiry error: {ex}")
 
     # ---- 1. provider did not accept in time -> no_response -------------------
     try:
