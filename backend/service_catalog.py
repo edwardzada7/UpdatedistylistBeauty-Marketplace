@@ -78,6 +78,17 @@ SERVICE_CATALOG = {
                     {"id": "natural-everyday-makeup", "name": "Natural / Everyday Makeup", "default_duration": 45, "default_price": 8000},
                 ]
             },
+            "gele-tech": {
+                "id": "gele-tech",
+                "name": "Gele Tech",
+                "icon": "🧣",
+                "sub_services": [
+                    {"id": "gele-tying", "name": "Gele Tying", "default_duration": 30, "default_price": 5000},
+                    {"id": "gele-event-styling", "name": "Gele Styling for Events", "default_duration": 45, "default_price": 8000},
+                    {"id": "gele-group-aso-ebi", "name": "Group Gele Tying (Aso-Ebi)", "default_duration": 120, "default_price": 25000},
+                    {"id": "gele-touch-up", "name": "Gele Re-fix / Touch-up", "default_duration": 20, "default_price": 3000},
+                ]
+            },
             "nail-technicians": {
                 "id": "nail-technicians",
                 "name": "Nail Technicians",
@@ -251,6 +262,18 @@ SERVICE_CATALOG = {
                     {"id": "bridal-fittings", "name": "Fittings & Alterations", "default_duration": 90, "default_price": 20000},
                 ]
             },
+            "wardrobe-stylists": {
+                "id": "wardrobe-stylists",
+                "name": "Wardrobe Stylists",
+                "icon": "👗",
+                "sub_services": [
+                    {"id": "wardrobe-personal-styling", "name": "Personal Styling Session", "default_duration": 60, "default_price": 25000},
+                    {"id": "wardrobe-event-styling", "name": "Event / Occasion Styling", "default_duration": 90, "default_price": 35000},
+                    {"id": "wardrobe-photoshoot-styling", "name": "Photoshoot / Editorial Styling", "default_duration": 180, "default_price": 60000},
+                    {"id": "wardrobe-closet-audit", "name": "Closet Audit & Organising", "default_duration": 120, "default_price": 40000},
+                    {"id": "wardrobe-shopping-assist", "name": "Personal Shopping Assistance", "default_duration": 180, "default_price": 30000},
+                ]
+            },
             "models": {
                 "id": "models",
                 "name": "Models",
@@ -312,6 +335,27 @@ SERVICE_CATALOG = {
                 "sub_services": [
                     {"id": "singing-music", "name": "Singing / Music Performances", "default_duration": 120, "default_price": 100000},
                     {"id": "acting-theater", "name": "Acting / Theater", "default_duration": 180, "default_price": 80000},
+                ]
+            },
+            "paparazzi": {
+                "id": "paparazzi",
+                "name": "Paparazzi",
+                "icon": "📸",
+                "sub_services": [
+                    {"id": "paparazzi-event-coverage", "name": "Event Coverage", "default_duration": 180, "default_price": 80000},
+                    {"id": "paparazzi-red-carpet", "name": "Red Carpet / Arrival Coverage", "default_duration": 120, "default_price": 60000},
+                    {"id": "paparazzi-candid", "name": "Candid Celebrity / Influencer Shots", "default_duration": 120, "default_price": 50000},
+                    {"id": "paparazzi-social-content", "name": "Social Media Content Capture", "default_duration": 90, "default_price": 30000},
+                ]
+            },
+            "video-vixens": {
+                "id": "video-vixens",
+                "name": "Video Vixens",
+                "icon": "🎬",
+                "sub_services": [
+                    {"id": "vixen-music-video", "name": "Music Video Appearance", "default_duration": 480, "default_price": 100000},
+                    {"id": "vixen-brand-video", "name": "Promotional / Brand Video", "default_duration": 240, "default_price": 80000},
+                    {"id": "vixen-live-show", "name": "Live Show / Event Appearance", "default_duration": 180, "default_price": 60000},
                 ]
             },
             "food-vendors": {

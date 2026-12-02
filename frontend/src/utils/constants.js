@@ -121,6 +121,17 @@ export const SERVICE_CATALOG = {
           { id: "natural-everyday-makeup", name: "Natural / Everyday Makeup", defaultDuration: 45, defaultPrice: 8000 },
         ]
       },
+      "gele-tech": {
+        id: "gele-tech",
+        name: "Gele Tech",
+        icon: "🧣",
+        subServices: [
+          { id: "gele-tying", name: "Gele Tying", defaultDuration: 30, defaultPrice: 5000 },
+          { id: "gele-event-styling", name: "Gele Styling for Events", defaultDuration: 45, defaultPrice: 8000 },
+          { id: "gele-group-aso-ebi", name: "Group Gele Tying (Aso-Ebi)", defaultDuration: 120, defaultPrice: 25000 },
+          { id: "gele-touch-up", name: "Gele Re-fix / Touch-up", defaultDuration: 20, defaultPrice: 3000 },
+        ],
+      },
       "nail-technicians": {
         id: "nail-technicians",
         name: "Nail Technicians",
@@ -294,6 +305,18 @@ export const SERVICE_CATALOG = {
           { id: "bridal-fittings", name: "Fittings & Alterations", defaultDuration: 90, defaultPrice: 20000 },
         ]
       },
+      "wardrobe-stylists": {
+        id: "wardrobe-stylists",
+        name: "Wardrobe Stylists",
+        icon: "👗",
+        subServices: [
+          { id: "wardrobe-personal-styling", name: "Personal Styling Session", defaultDuration: 60, defaultPrice: 25000 },
+          { id: "wardrobe-event-styling", name: "Event / Occasion Styling", defaultDuration: 90, defaultPrice: 35000 },
+          { id: "wardrobe-photoshoot-styling", name: "Photoshoot / Editorial Styling", defaultDuration: 180, defaultPrice: 60000 },
+          { id: "wardrobe-closet-audit", name: "Closet Audit & Organising", defaultDuration: 120, defaultPrice: 40000 },
+          { id: "wardrobe-shopping-assist", name: "Personal Shopping Assistance", defaultDuration: 180, defaultPrice: 30000 },
+        ],
+      },
       "models": {
         id: "models",
         name: "Models",
@@ -356,6 +379,27 @@ export const SERVICE_CATALOG = {
           { id: "singing-music", name: "Singing / Music Performances", defaultDuration: 120, defaultPrice: 100000 },
           { id: "acting-theater", name: "Acting / Theater", defaultDuration: 180, defaultPrice: 80000 },
         ]
+      },
+      "paparazzi": {
+        id: "paparazzi",
+        name: "Paparazzi",
+        icon: "📸",
+        subServices: [
+          { id: "paparazzi-event-coverage", name: "Event Coverage", defaultDuration: 180, defaultPrice: 80000 },
+          { id: "paparazzi-red-carpet", name: "Red Carpet / Arrival Coverage", defaultDuration: 120, defaultPrice: 60000 },
+          { id: "paparazzi-candid", name: "Candid Celebrity / Influencer Shots", defaultDuration: 120, defaultPrice: 50000 },
+          { id: "paparazzi-social-content", name: "Social Media Content Capture", defaultDuration: 90, defaultPrice: 30000 },
+        ],
+      },
+      "video-vixens": {
+        id: "video-vixens",
+        name: "Video Vixens",
+        icon: "🎬",
+        subServices: [
+          { id: "vixen-music-video", name: "Music Video Appearance", defaultDuration: 480, defaultPrice: 100000 },
+          { id: "vixen-brand-video", name: "Promotional / Brand Video", defaultDuration: 240, defaultPrice: 80000 },
+          { id: "vixen-live-show", name: "Live Show / Event Appearance", defaultDuration: 180, defaultPrice: 60000 },
+        ],
       },
       "food-vendors": {
         id: "food-vendors",
