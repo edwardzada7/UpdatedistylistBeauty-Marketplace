@@ -239,9 +239,9 @@ def _consultation_eligibility(provider_auth_id: str) -> dict:
 
 def _auto_enable_consultation(provider_auth_id: str) -> None:
     """Switch Professional Consultation on for a provider whose certificate was just approved (keeps any fee they set)."""
-    rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{provider_auth_id}", "select": "id", "limit": "1"})
+    rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{provider_auth_id}", "select": "provider_auth_id", "limit": "1"})
     if rows:
-        _request("PATCH", "provider_consultation_settings", params={"id": f"eq.{rows[0]['id']}"}, json={"enabled": True})
+        _request("PATCH", "provider_consultation_settings", params={"provider_auth_id": f"eq.{provider_auth_id}"}, json={"enabled": True})
     else:
         _request("POST", "provider_consultation_settings", json={"provider_auth_id": provider_auth_id, "enabled": True, "currency": "NGN"})
 
@@ -331,7 +331,7 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         data = {"provider_auth_id": auth_id, "specialty": payload.specialty.strip(), "certification_name": payload.certification_name.strip(), "certificate_url": payload.certificate_url, "expiry_date": payload.expiry_date, "status": "pending", "is_active": False, "rejection_reason": None, "verified_at": None}
         if rows and rows[0].get("status") == "approved":
             raise HTTPException(status_code=409, detail="Your certificate is already approved and active")
-        return (_request("PATCH", "provider_certifications", params={"id": f"eq.{rows[0]['id']}"}, json=data) if rows else _request("POST", "provider_certifications", json=data))[0]
+        return (_request("PATCH", "provider_certifications", params={"provider_auth_id": f"eq.{auth_id}"}, json=data) if rows else _request("POST", "provider_certifications", json=data))[0]
 
     @api_router.get("/providers/{provider_auth_id}/consultation-settings")
     def get_consultation_settings(provider_auth_id: str, authorization: Optional[str] = Header(None)):
@@ -363,8 +363,8 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         if payload.enabled and payload.consultation_fee is None:
             raise HTTPException(status_code=400, detail="A consultation fee is required when enabled")
         data = {"provider_auth_id": auth_id, "enabled": payload.enabled, "consultation_fee": payload.consultation_fee, "description": (payload.description or "").strip() or None, "currency": payload.currency.upper()}
-        rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{auth_id}", "select": "id", "limit": "1"})
-        return (_request("PATCH", "provider_consultation_settings", params={"id": f"eq.{rows[0]['id']}"}, json=data) if rows else _request("POST", "provider_consultation_settings", json=data))[0]
+        rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{auth_id}", "select": "provider_auth_id", "limit": "1"})
+        return (_request("PATCH", "provider_consultation_settings", params={"provider_auth_id": f"eq.{auth_id}"}, json=data) if rows else _request("POST", "provider_consultation_settings", json=data))[0]
 
     @api_router.post("/conversations/inquiry")
     def create_inquiry(payload: InquiryInput, authorization: Optional[str] = Header(None)):
