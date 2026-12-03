@@ -77,16 +77,9 @@ export const providerShopApi = {
   },
 
   async addToMyShop(authId, product) {
-    const seller = await this.getSeller(authId);
-    if (!seller) throw new Error("Your provider shop seller account is not set up yet. Please contact support.");
-    const { data: existing } = await supabase.from("product_listings").select("id").eq("product_id", product.id).eq("seller_id", seller.id).maybeSingle();
-    if (existing) return { added: false };
-    const { error } = await supabase.from("product_listings").insert({ product_id: product.id, seller_id: seller.id, price: product.price, stock: product.stock });
-    if (error) {
-      if (error.code === "23505") return { added: false };
-      throw error;
-    }
-    return { added: true };
+    // Done by the server so it works even when the database refuses direct inserts.
+    const { data } = await api.post("/provider/shop/add-product", { product_id: product.id });
+    return { added: Boolean(data?.added) };
   },
 
   async updateListing(listingId, { price, stock }) {
