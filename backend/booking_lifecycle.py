@@ -177,11 +177,57 @@ def acceptance_deadline(supabase, provider_auth_id: str, created: datetime) -> d
 
 # ---------------------------------------------------------------------- jobs
 
+async def remind_shop_orders(supabase, create_notification) -> int:
+    """Once a day: tell each provider about paid shop orders that have sat for 3+ days without being marked
+    delivered or refunded (or that have a refund request waiting). One push per provider, not per order."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    open_statuses = ["confirmed", "processing", "shipped"]
+    try:
+        stale = supabase.table("shop_orders").select("id").in_("status", open_statuses).lt("updated_at", cutoff).execute().data or []
+        refunds = supabase.table("shop_orders").select("id").eq("status", "refund_requested").execute().data or []
+    except Exception as e:
+        logging.warning(f"[lifecycle] shop reminder fetch failed: {e}")
+        return 0
+    ids = [r["id"] for r in stale] + [r["id"] for r in refunds]
+    if not ids:
+        return 0
+    refund_ids = {r["id"] for r in refunds}
+    items = supabase.table("shop_order_items").select("order_id, product_id").in_("order_id", ids).execute().data or []
+    pids = sorted({i["product_id"] for i in items if i.get("product_id") is not None})
+    owner = {p["id"]: p.get("stylist_auth_id") for p in (supabase.table("products").select("id, stylist_auth_id").in_("id", pids).execute().data or [])} if pids else {}
+    per_seller: Dict[str, set] = {}
+    for i in items:
+        seller = owner.get(i.get("product_id"))
+        if seller:
+            per_seller.setdefault(seller, set()).add(i["order_id"])
+    sent = 0
+    for seller, order_ids in per_seller.items():
+        n = len(order_ids)
+        has_refund = bool(order_ids & refund_ids)
+        msg = (f"You have {n} shop order{'s' if n != 1 else ''} to complete. Mark each one Delivered or Refunded so your buyers and your earnings stay up to date."
+               + (" Some buyers are waiting on a refund." if has_refund else ""))
+        try:
+            await create_notification(recipient_auth_id=seller, notification_type="shop_order",
+                                      title="Complete your shop orders", message=msg,
+                                      metadata={"route": "/(provider)/orders"})
+            sent += 1
+        except Exception as ex:
+            logging.warning(f"[lifecycle] shop reminder failed: {ex}")
+    return sent
+
+
 async def run_lifecycle(supabase, create_notification, release_escrow, refund_if_paid) -> Dict[str, int]:
     """Runs every minute. Auto-cancel, session-end prompts, 24h auto-complete."""
     stats = {"no_response": 0, "prompts": 0, "auto_completed": 0, "errors": 0, "unpaid_expired": 0}
     now = _now_lagos()
     now_utc_iso = _utc_iso()
+
+    # ---- daily nudge to providers about unfinished shop orders (09:00 Lagos time) ----
+    if now.hour == 9 and now.minute == 0:
+        try:
+            stats["shop_reminders"] = await remind_shop_orders(supabase, create_notification)
+        except Exception as e:
+            logging.warning(f"[lifecycle] shop reminders failed: {e}")
 
     # ---- 0. unpaid bookings expire: never paid within the window, or the appointment time has passed ----
     try:

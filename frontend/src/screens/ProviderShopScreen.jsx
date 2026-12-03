@@ -237,7 +237,7 @@ export default function ProviderShopScreen() {
   );
 }
 
-const ORDER_STATUSES = ["pending", "confirmed", "processing", "shipped", "delivered", "canceled", "returned"];
+const ORDER_STATUSES = ["pending", "confirmed", "processing", "shipped", "delivered", "refund_requested", "refunded", "canceled", "returned"];
 
 function ProductViewDialog({ product, onClose, onEdit }) {
   const imgs = Array.isArray(product.image_urls) ? product.image_urls : [];
