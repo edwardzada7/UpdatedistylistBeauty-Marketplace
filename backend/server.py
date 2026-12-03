@@ -6482,13 +6482,26 @@ async def get_bookings(
     booking_status: Optional[str] = Query(None, alias="status"),
     booking_date: Optional[str] = Query(None, alias="date"),
     date_from: Optional[str] = Query(None, description="Filter from date (YYYY-MM-DD)"),
-    date_to: Optional[str] = Query(None, description="Filter to date (YYYY-MM-DD)")
+    date_to: Optional[str] = Query(None, description="Filter to date (YYYY-MM-DD)"),
+    authorization: Optional[str] = Header(None),
 ):
     """Get bookings with optional filters and computed fields (optimized)"""
     try:
         if not check_table_exists("bookings"):
             return []
-        
+
+        # Who is asking? A signed-in caller is always scoped to their own bookings: the identity comes from
+        # the token, never from the query string. (The mobile app only sends `role`, which used to mean
+        # "no filter" and returned every user's bookings.)
+        if authorization and authorization.startswith("Bearer "):
+            from consultation_routes import _current_auth_id
+            auth_id = _current_auth_id(authorization)
+            if not role and not (provider_id or customer_id):
+                role = "customer"
+        elif not (auth_id or provider_id or customer_id):
+            # No identity and no filter: never return the whole table.
+            return []
+
         query = supabase.table("bookings").select("*")
         
         # Role-based filtering using auth_id (UUID)
@@ -6609,6 +6622,8 @@ async def get_bookings(
             enriched_bookings.append(enriched)
         
         return enriched_bookings
+    except HTTPException:
+        raise
     except Exception as e:
         logging.error(f"Failed to fetch bookings: {str(e)}")
         raise HTTPException(
@@ -6717,9 +6732,21 @@ async def _enrich_booking(booking: dict, role: Optional[str] = None) -> dict:
 
 
 @api_router.get("/bookings/{booking_id}")
-async def get_booking(booking_id: int, role: Optional[str] = Query(None)):
-    """Get a specific booking by ID with full details"""
+async def get_booking(booking_id: int, request: Request, role: Optional[str] = Query(None),
+                      authorization: Optional[str] = Header(None)):
+    """Get a specific booking by ID with full details (only the customer, the provider/stylist, or an admin)"""
     try:
+        is_admin = False
+        try:
+            from auth_guard import _is_admin
+            is_admin = _is_admin({k.lower(): v for k, v in request.scope.get("headers", [])})
+        except Exception:  # noqa: BLE001
+            is_admin = False
+        caller = None
+        if not is_admin:
+            from consultation_routes import _current_auth_id
+            caller = _current_auth_id(authorization)  # 401 when not signed in
+
         if not check_table_exists("bookings"):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -6735,6 +6762,9 @@ async def get_booking(booking_id: int, role: Optional[str] = Query(None)):
             )
         
         booking = result.data[0]
+        if not is_admin and caller not in (booking.get("customer_auth_id"), booking.get("provider_id"), booking.get("stylist_auth_id")):
+            # same answer as a missing booking, so ids can't be probed
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
         enriched = await _enrich_booking(booking, role)
         return enriched
     except HTTPException:
