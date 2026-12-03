@@ -1,6 +1,7 @@
 import GuestPromptBar from "@/components/GuestPromptBar";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useState, useEffect, useCallback } from "react";
+import DiscoverSections from "@/components/DiscoverSections";
 import SponsoredStrip from "@/components/SponsoredStrip";
 import EventsStrip from "@/components/EventsStrip";
 import { useNavigate } from "react-router-dom";
@@ -29,6 +30,7 @@ const HomeScreen = () => {
   const [aiQuery, setAiQuery] = useState("");
   const { displayName, isProvider, userData } = useAuth();
   const [rankedProviders, setRankedProviders] = useState([]);
+  const [allProviders, setAllProviders] = useState([]);
   const [providerTab, setProviderTab] = useState("all"); // all | individual | business
   const isBiz = (p) => p.provider_type === "business" || p.account_type === "business";
   const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "business" ? isBiz(p) : !isBiz(p)))).slice(0, providerTab === "all" ? 3 : 6);
@@ -67,6 +69,7 @@ const HomeScreen = () => {
       const rank = (p) => (p.is_pro ? 2 : 0) + (p.is_premium ? 1 : 0);
       const ranked = [...verified].sort((x, y) => rank(y) - rank(x) || (y.rating || 0) - (x.rating || 0));
       setRankedProviders(ranked);
+      setAllProviders(allProviders);
 
       setStats({
         totalProviders: allProviders.length,
@@ -286,6 +289,7 @@ const HomeScreen = () => {
         </div>
 
         <div className="max-w-4xl mx-auto"><EventsStrip /></div>
+        <DiscoverSections providers={allProviders} areaId={userData?.area_id} />
 
         {/* Top Verified Providers */}
         <div className="max-w-4xl mx-auto">

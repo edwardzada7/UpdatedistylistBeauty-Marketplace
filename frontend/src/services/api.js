@@ -140,7 +140,12 @@ export const catalogAPI = {
 
 // ==================== PROVIDERS API (Phase 1.4) ====================
 
+export const servicesAPI = {
+  popular: (limit = 8) => api.get(`/services/popular?limit=${limit}`),
+};
+
 export const providersAPI = {
+  openNow: (ids) => api.get(`/providers/open-now?ids=${encodeURIComponent(ids)}`),
   // Get providers with active services (for user browsing)
   getWithServices: (filters = {}) => {
     const queryParams = new URLSearchParams();
