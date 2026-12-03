@@ -219,11 +219,31 @@ def _conversation(customer_auth_id: str, provider_auth_id: str, conversation_typ
 
 
 def _consultation_eligibility(provider_auth_id: str) -> dict:
+    """`certified` = has an approved, active certificate. `eligible` = customers can book a consultation now
+    (certified AND switched on AND a fee is set)."""
     certifications = _request("GET", "provider_certifications", params={"provider_auth_id": f"eq.{provider_auth_id}", "select": "*", "order": "created_at.desc", "limit": "20"})
     active = next((row for row in certifications if _active_certification(row)), None)
     settings = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{provider_auth_id}", "select": "*", "limit": "1"})
     setting = settings[0] if settings else {}
-    return {"eligible": bool(active and setting.get("enabled") is True), "specialty": (active or {}).get("specialty") or setting.get("specialty"), "consultation_fee": setting.get("consultation_fee"), "currency": setting.get("currency") or "NGN"}
+    fee = setting.get("consultation_fee")
+    has_fee = fee is not None and float(fee) > 0
+    return {
+        "certified": bool(active),
+        "eligible": bool(active and setting.get("enabled") is True and has_fee),
+        "certification_name": (active or {}).get("certification_name"),
+        "specialty": (active or {}).get("specialty") or setting.get("specialty"),
+        "consultation_fee": fee,
+        "currency": setting.get("currency") or "NGN",
+    }
+
+
+def _auto_enable_consultation(provider_auth_id: str) -> None:
+    """Switch Professional Consultation on for a provider whose certificate was just approved (keeps any fee they set)."""
+    rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{provider_auth_id}", "select": "id", "limit": "1"})
+    if rows:
+        _request("PATCH", "provider_consultation_settings", params={"id": f"eq.{rows[0]['id']}"}, json={"enabled": True})
+    else:
+        _request("POST", "provider_consultation_settings", json={"provider_auth_id": provider_auth_id, "enabled": True, "currency": "NGN"})
 
 
 def _normalize_chat_message(chat_row: dict) -> dict:
@@ -320,7 +340,15 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
             raise HTTPException(status_code=403, detail="You can only view your own consultation settings")
         eligibility = _consultation_eligibility(auth_id)
         rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{auth_id}", "select": "*", "limit": "1"})
-        return {**(rows[0] if rows else {}), "enabled": bool(rows and rows[0].get("enabled") and eligibility["eligible"]), "eligible": eligibility["eligible"], "specialty": eligibility["specialty"]}
+        never_set_up = not rows or (rows[0].get("enabled") is not True and rows[0].get("consultation_fee") is None)
+        if eligibility["certified"] and never_set_up:
+            # Certified but never set up (no row, or switched off with no fee ever saved): switch it on automatically.
+            try:
+                _auto_enable_consultation(auth_id)
+                rows = _request("GET", "provider_consultation_settings", params={"provider_auth_id": f"eq.{auth_id}", "select": "*", "limit": "1"})
+            except Exception:  # noqa: BLE001
+                pass
+        return {**(rows[0] if rows else {}), "enabled": bool(rows and rows[0].get("enabled") and eligibility["certified"]), "eligible": eligibility["certified"], "certified": eligibility["certified"], "certification_name": eligibility["certification_name"], "specialty": eligibility["specialty"]}
 
     @api_router.patch("/providers/{provider_auth_id}/consultation-settings")
     def update_consultation_settings(provider_auth_id: str, payload: ConsultationSettingsInput, authorization: Optional[str] = Header(None)):
@@ -328,7 +356,7 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         if auth_id != provider_auth_id:
             raise HTTPException(status_code=403, detail="You can only update your own consultation settings")
         eligibility = _consultation_eligibility(auth_id)
-        if payload.enabled and not eligibility["eligible"]:
+        if payload.enabled and not eligibility["certified"]:
             certs = _request("GET", "provider_certifications", params={"provider_auth_id": f"eq.{auth_id}", "select": "*"})
             if not any(_active_certification(row) for row in certs):
                 raise HTTPException(status_code=403, detail="An approved professional certification is required")
@@ -580,9 +608,13 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         if not rows:
             raise HTTPException(status_code=404, detail="Certificate not found")
         try:
+            _auto_enable_consultation(rows[0].get("provider_auth_id"))
+        except Exception:  # noqa: BLE001 - approval must never fail because of this
+            pass
+        try:
             from push_and_public import notify_user_sync
             notify_user_sync(rows[0].get("provider_auth_id"), "certificate_approved", "Certificate approved",
-                             "Your professional certificate was approved. You can now turn on Professional Consultation in Settings.",
+                             "Your professional certificate was approved and Professional Consultation is now on. Add your consultation fee in Settings so customers can book you.",
                              {"certification_id": certification_id})
         except Exception:
             pass
