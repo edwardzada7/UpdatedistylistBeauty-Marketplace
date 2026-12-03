@@ -9695,11 +9695,13 @@ async def _notify_shop_order(order_id: int, event: str, status_value: Optional[s
                 await create_notification(customer, "shop_order", "Order placed", f"Your order #{order_id} has been placed.", metadata=meta)
         elif event == "paid" and not customer and order.get("guest_email"):
             _email_guest_order(order, f"Order #{order_id} confirmed", "Payment received",
-                               f"Thanks for your order #{order_id}. The seller will prepare it for delivery. Use the button below to track it.")
+                               f"Thanks for your order #{order_id}. The seller will prepare it for delivery. Use the button below to track it.",
+                               idempotency_key=f"shop-paid-{order_id}")
             for seller in seller_ids:
                 await create_notification(seller, "shop_order", "New order", f"You have a new paid order #{order_id} to fulfil.", metadata=seller_meta)
         elif event == "status" and not customer and order.get("guest_email"):
-            _email_guest_order(order, f"Order #{order_id} update", "Order update", f"Your order #{order_id} is now {status_value}.")
+            _email_guest_order(order, f"Order #{order_id} update", "Order update", f"Your order #{order_id} is now {status_value}.",
+                               idempotency_key=f"shop-status-{order_id}-{status_value}")
         elif event == "paid":
             if customer:
                 await create_notification(customer, "shop_order", "Payment received", f"Payment for order #{order_id} was successful.", metadata=meta)
@@ -9795,20 +9797,19 @@ def _guest_order_link(order_id: int, token: str) -> str:
     return f"{_public_app_url()}/shop/guest-order?order={order_id}&t={token}"
 
 
-def _email_guest_order(order: dict, subject: str, headline: str, body: str) -> None:
-    """Best-effort email to a guest buyer with their private tracking link. Never raises."""
+def _email_guest_order(order: dict, subject: str, headline: str, body: str, idempotency_key: Optional[str] = None) -> None:
+    """Best-effort branded email to a guest buyer with their private tracking link. Never raises."""
     try:
         import email_service
+        from email_templates import guest_order_email
         to = order.get("guest_email")
         if not to or not email_service.email_configured():
             return
         link = _guest_order_link(order["id"], order.get("access_token") or "")
-        html = (f"<div style='font-family:sans-serif;max-width:480px'><h2>{headline}</h2><p>{body}</p>"
-                f"<p><a href='{link}' style='background:#7c3aed;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none'>View your order</a></p>"
-                f"<p style='color:#666;font-size:12px'>Keep this email: the link is private and is the only way to track your order without an account.</p></div>")
-        email_service.send_email(to, subject, html, f"{headline}\n{body}\nView your order: {link}")
+        subj, html, text = guest_order_email(subject, headline, body, link)
+        email_service.send_email(to, subj, html, text, idempotency_key=idempotency_key)
     except Exception as e:  # noqa: BLE001
-        logging.warning(f"[guest-shop] email failed: {e}")
+        logging.warning(f"[guest-shop] email failed: {type(e).__name__}")
 
 
 @api_router.post("/shop/guest-orders", status_code=status.HTTP_201_CREATED)

@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from consultation_routes import _admin_key, _current_auth_id
 from email_service import email_configured, send_email
+from email_templates import event_canceled_email, format_when, guest_tickets_email
 
 logger = logging.getLogger(__name__)
 
@@ -364,23 +365,10 @@ def register_events_routes(api_router: APIRouter, supabase: Any) -> None:
     def email_guest_tickets(order: dict, event: dict, tickets: List[dict]) -> bool:
         base = (os.environ.get("PUBLIC_APP_URL") or "https://app.istylist.online").rstrip("/")
         link = f"{base}/events/guest-tickets?reference={order['reference']}&t={order.get('access_token')}"
-        when = (_parse(event.get("starts_at")) or _now()).astimezone(timezone(timedelta(hours=1))).strftime("%A %d %B %Y, %I:%M %p")
-        pins = "".join(f"<li>Ticket {i + 1}: <b style='letter-spacing:3px'>{t['pin']}</b></li>" for i, t in enumerate(tickets))
-        html = (
-            f"<div style='font-family:Arial,sans-serif;max-width:480px;margin:auto'>"
-            f"<h2>Your tickets are ready 🎟️</h2><p>Hi {order.get('guest_name') or 'there'},</p>"
-            f"<p><b>{event.get('title')}</b><br>{when}<br>{event.get('venue') or ''}</p>"
-            f"<p><a href='{link}' style='background:#7c3aed;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block'>Open my tickets (QR codes)</a></p>"
-            f"<p>Show the QR code at the door. If scanning fails, give them the PIN for that ticket:</p><ul>{pins}</ul>"
-            f"<p style='color:#666;font-size:13px'>Each ticket works once, so don't share the link or PINs. "
-            f"Create a free iStylist account with this email to keep your tickets in the app and book trusted stylists.</p></div>"
-        )
-        text = (
-            f"Your tickets for {event.get('title')} ({when}) are ready.\nOpen them (QR codes): {link}\n"
-            + "\n".join(f"Ticket {i + 1} PIN: {t['pin']}" for i, t in enumerate(tickets))
-            + "\nEach ticket works once. Don't share the link or PINs."
-        )
-        return send_email(order["guest_email"], f"Your tickets: {event.get('title')}", html, text)
+        when = format_when(_parse(event.get("starts_at")) or _now(), event.get("timezone"))
+        subject, html, text = guest_tickets_email(order, event, tickets, link, when)
+        # Same order reference = same key, so a retry can never send a second ticket email.
+        return send_email(order["guest_email"], subject, html, text, idempotency_key=f"event-tickets-{order['reference']}")
 
     def fulfil(reference: str) -> dict:
         order = first(supabase.table("event_orders").select("*").eq("reference", reference))
@@ -750,8 +738,9 @@ def register_events_routes(api_router: APIRouter, supabase: Any) -> None:
         for owner in {t["owner_auth_id"] for t in affected if t.get("owner_auth_id")}:
             _notify(owner, "event_canceled", "Event canceled", f"{event.get('title')} has been canceled. Any ticket payment will be refunded.", {"event_id": event_id})
         for guest in {t["owner_email"] for t in affected if not t.get("owner_auth_id") and t.get("owner_email")}:
-            msg = f"{event.get('title')} has been canceled. Any ticket payment will be refunded."
-            send_email(guest, f"Event canceled: {event.get('title')}", f"<p>{msg}</p>", msg)
+            when = format_when(_parse(event.get("starts_at")) or _now(), event.get("timezone"))
+            subject, html, text = event_canceled_email(event, when)
+            send_email(guest, subject, html, text, idempotency_key=f"event-canceled-{event_id}-{guest}")
         return {"status": "canceled", "tickets_affected": len(affected)}
 
     @api_router.get("/admin/events/{event_id}/attendees", dependencies=[Depends(_admin_key)])

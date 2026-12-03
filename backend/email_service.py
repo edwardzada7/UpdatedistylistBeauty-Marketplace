@@ -21,20 +21,32 @@ def email_configured() -> bool:
     return bool(os.environ.get("RESEND_API_KEY") or os.environ.get("SMTP_HOST"))
 
 
-def send_email(to: str, subject: str, html: str, text: str) -> bool:
-    """Returns True if the provider accepted the message."""
+def _mask(addr: str) -> str:
+    """j***@example.com - enough to debug, not enough to leak the address into logs."""
+    name, _, domain = (addr or "").partition("@")
+    return f"{name[:1]}***@{domain}" if domain else "***"
+
+
+def send_email(to: str, subject: str, html: str, text: str,
+               idempotency_key: str | None = None, reply_to: str | None = None) -> bool:
+    """Returns True if the provider accepted the message.
+
+    idempotency_key: Resend ignores a repeat send with the same key (24h), so retries can't double-email.
+    """
     sender = os.environ.get("EMAIL_FROM") or "iStylist <no-reply@istylist.online>"
     try:
         api_key = os.environ.get("RESEND_API_KEY")
         if api_key:
-            res = requests.post(
-                "https://api.resend.com/emails",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"from": sender, "to": [to], "subject": subject, "html": html, "text": text},
-                timeout=15,
-            )
+            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+            if idempotency_key:
+                headers["Idempotency-Key"] = idempotency_key[:256]
+            payload = {"from": sender, "to": [to], "subject": subject, "html": html, "text": text}
+            reply = reply_to or os.environ.get("EMAIL_REPLY_TO")
+            if reply:
+                payload["reply_to"] = reply
+            res = requests.post("https://api.resend.com/emails", headers=headers, json=payload, timeout=15)
             if res.status_code >= 300:
-                logger.warning("Resend rejected email to %s: %s %s", to, res.status_code, res.text[:200])
+                logger.warning("Resend rejected email to %s: %s", _mask(to), res.status_code)
                 return False
             return True
         host = os.environ.get("SMTP_HOST")
@@ -50,5 +62,5 @@ def send_email(to: str, subject: str, html: str, text: str) -> bool:
                 smtp.send_message(msg)
             return True
     except Exception as exc:  # noqa: BLE001 - never break checkout over email
-        logger.warning("Email to %s failed: %s", to, exc)
+        logger.warning("Email to %s failed: %s", _mask(to), type(exc).__name__)
     return False
