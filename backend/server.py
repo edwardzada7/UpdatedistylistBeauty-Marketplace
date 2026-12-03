@@ -9737,8 +9737,14 @@ async def _notify_shop_order(order_id: int, event: str, status_value: Optional[s
                 await create_notification(customer, "shop_order", "Payment received", f"Payment for order #{order_id} was successful.", metadata=meta)
             for seller in seller_ids:
                 await create_notification(seller, "shop_order", "New order", f"You have a new paid order #{order_id} to fulfil.", actor_auth_id=customer, metadata=seller_meta)
+        elif event == "status" and status_value == "refund_requested":
+            for seller in seller_ids:
+                await create_notification(seller, "shop_order", "Refund requested", f"The buyer of order #{order_id} asked for a refund. Open the order and mark it Refunded, or contact the buyer.", actor_auth_id=customer, metadata=seller_meta)
+            if customer:
+                await create_notification(customer, "shop_order", "Refund requested", f"Your refund request for order #{order_id} was sent to the seller.", metadata=meta)
         elif event == "status" and status_value and customer:
-            await create_notification(customer, "shop_order", "Order update", f"Your order #{order_id} is now {status_value}.", metadata=meta)
+            label = {"refunded": "refunded"}.get(status_value, status_value.replace("_", " "))
+            await create_notification(customer, "shop_order", "Order update", f"Your order #{order_id} is now {label}.", metadata=meta)
     except Exception as e:
         logging.warning(f"[shop-order-notify] {event} for order {order_id} failed: {e}")
 
@@ -9990,14 +9996,17 @@ async def update_shop_order(
     if not (is_admin or is_seller or is_buyer):
         raise HTTPException(status_code=403, detail="You are not allowed to change this order")
     if is_buyer and not (is_admin or is_seller):
-        if order_update.status not in (None, "canceled") or existing.get("status") != "pending" and (order_update.status or order_update.shipping_address is not None or order_update.note is not None):
-            raise HTTPException(status_code=403, detail="You can only cancel an order that has not been paid yet")
+        asking_refund = order_update.status == "refund_requested" and existing.get("status") in ("confirmed", "processing", "shipped", "delivered")
+        if not asking_refund and (order_update.status not in (None, "canceled") or existing.get("status") != "pending" and (order_update.status or order_update.shipping_address is not None or order_update.note is not None)):
+            raise HTTPException(status_code=403, detail="You can only cancel an order that has not been paid yet, or request a refund on a paid one")
+        if asking_refund and (order_update.shipping_address is not None or order_update.note is not None):
+            raise HTTPException(status_code=403, detail="Only the status can change when requesting a refund")
     if order_update.payment_reference is not None and not is_admin:
         order_update.payment_reference = None
 
     update_data = {}
     if order_update.status is not None:
-        allowed_statuses = {"pending", "confirmed", "processing", "shipped", "delivered", "canceled", "returned"}
+        allowed_statuses = {"pending", "confirmed", "processing", "shipped", "delivered", "canceled", "returned", "refund_requested", "refunded"}
         if order_update.status not in allowed_statuses:
             raise HTTPException(status_code=400, detail=f"Invalid order status. Must be one of: {', '.join(sorted(allowed_statuses))}")
         update_data["status"] = order_update.status
