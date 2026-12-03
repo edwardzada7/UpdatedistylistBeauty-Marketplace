@@ -1053,6 +1053,16 @@ def assert_business_name_free(name, exclude_user_id=None):
             raise HTTPException(status_code=409, detail="That business name is already taken. Please choose a different one.")
 
 
+@api_router.get("/providers/business-name-available")
+def business_name_available(name: str = Query(..., min_length=1, max_length=120), exclude_user_id: Optional[int] = None):
+    """Sign-up / edit screens ask this before saving. Public: it only answers yes or no."""
+    try:
+        assert_business_name_free(name, exclude_user_id=exclude_user_id)
+        return {"available": True}
+    except HTTPException:
+        return {"available": False}
+
+
 @api_router.put("/stylists/{user_id}", response_model=StylistResponse)
 def update_stylist(user_id: int, stylist_update: StylistUpdate):
     """Update a stylist profile"""
