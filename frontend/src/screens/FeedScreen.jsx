@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -50,8 +50,10 @@ const PAGE_SIZE = 20;
  */
 export default function FeedScreen() {
   const navigate = useNavigate();
+  const { postId } = useParams();
   const { userData, isProvider } = useAuth();
   const authId = userData?.auth_id;
+  const [sharedPost, setSharedPost] = useState(null);
 
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -109,13 +111,36 @@ export default function FeedScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authId]);
 
+  // Opened from a shared link (/feed/<id>): fetch that exact post, pin it to the top and scroll to it.
+  useEffect(() => {
+    if (!postId) { setSharedPost(null); return undefined; }
+    let cancelled = false;
+    feedAPI.get(postId, authId)
+      .then((r) => { if (!cancelled) setSharedPost(r.data); })
+      .catch(() => { if (!cancelled) toast.error("This post is no longer available"); });
+    return () => { cancelled = true; };
+  }, [postId, authId]);
+
+  useEffect(() => {
+    if (!sharedPost) return;
+    if (!posts.some((p) => String(p.id) === String(sharedPost.id))) {
+      setPosts((prev) => [sharedPost, ...prev]);
+      return;
+    }
+    const t = setTimeout(() => document.getElementById("shared-post")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    return () => clearTimeout(t);
+  }, [sharedPost, posts]);
+
   const handleSaveToggle = (post) => {
     const nowSaved = toggleSavedPost(post.id);
     setSavedIds(getSavedPostIds());
     toast.success(nowSaved ? "Saved to your device" : "Removed from saved");
   };
 
-  const visiblePosts = savedOnly ? posts.filter((p) => savedIds.includes(String(p.id))) : posts;
+  const ordered = sharedPost
+    ? [...posts.filter((p) => String(p.id) === String(sharedPost.id)), ...posts.filter((p) => String(p.id) !== String(sharedPost.id))]
+    : posts;
+  const visiblePosts = savedOnly ? ordered.filter((p) => savedIds.includes(String(p.id))) : ordered;
 
   const handleCreated = (post) => {
     if (!post) return;
@@ -236,7 +261,11 @@ export default function FeedScreen() {
               const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
               const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
               return (
-              <div key={post.id} className="space-y-4">
+              <div
+                key={post.id}
+                id={sharedPost && String(post.id) === String(sharedPost.id) ? "shared-post" : undefined}
+                className={`space-y-4 ${sharedPost && String(post.id) === String(sharedPost.id) ? "rounded-xl ring-2 ring-purple-400 ring-offset-2" : ""}`}
+              >
               {ad && (
                 <div data-testid="sponsored-post">
                   <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
