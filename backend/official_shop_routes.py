@@ -418,6 +418,11 @@ def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
         product = first(supabase.table("products").select("*").eq("id", payload.product_id))
         if not product:
             raise HTTPException(status_code=404, detail="This product is no longer available")
+        # Only iStylist Official products can be resold; a provider's own products stay in their own shop.
+        official = first(supabase.table("shop_sellers").select("id").eq("seller_type", "official"))
+        official_ids = {l["product_id"] for l in (supabase.table("product_listings").select("product_id").eq("seller_id", official["id"]).execute().data or [])} if official else set()
+        if payload.product_id not in official_ids:
+            raise HTTPException(status_code=403, detail="Only iStylist Official products can be added to your shop")
         seller = ensure_provider_seller(auth_id)
         existing = first(supabase.table("product_listings").select("id").eq("product_id", payload.product_id).eq("seller_id", seller["id"]))
         if existing:

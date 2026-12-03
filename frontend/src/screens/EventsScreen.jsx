@@ -24,6 +24,7 @@ function EventCard({ e, navigate }) {
         <div className="flex flex-wrap items-center gap-2">
           {e.is_promoted && <Badge className="bg-purple-100 text-purple-800">Promoted</Badge>}
           <Badge className={e.is_free ? "bg-green-100 text-green-800" : "bg-blue-100 text-blue-800"}>{e.is_free ? "Free" : "Paid"}</Badge>
+          {e.phase === "live" && !e.sold_out && <Badge className="bg-amber-100 text-amber-800 ml-1">Happening now</Badge>}
           {e.category_label && e.category !== "other" && <Badge className="bg-gray-100 text-gray-700">{e.category_label}</Badge>}
           {e.is_featured && <Badge className="bg-amber-100 text-amber-800">Featured</Badge>}
           <span className="text-xs text-gray-600 flex items-center gap-1">{e.organizer_name} {e.is_official && <VerifiedBadge verified size={14} />}</span>

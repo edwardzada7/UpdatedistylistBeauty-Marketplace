@@ -158,7 +158,7 @@ export default function ProviderShopScreen() {
         ) : tab === "market" ? (
           <>
             <div className="relative mb-3"><Search className="h-4 w-4 absolute left-3 top-3 text-gray-400" /><Input className="pl-9" placeholder="Search marketplace" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
-            <p className="text-xs text-gray-500 mb-3"><b>Add to My Shop</b> lists a product for resale without buying stock. <b>Buy for My Shop</b> purchases official stock outright; it stays private until you list it from Inventory.</p>
+            <p className="text-xs text-gray-500 mb-3"><b>Add to My Shop</b> lists an iStylist Official product for resale without buying stock. <b>Buy for My Shop</b> purchases official stock outright; it stays private until you list it from Inventory.</p>
             {filteredMarket.length === 0 ? (
               <p className="text-center text-gray-500 py-12">No products found.</p>
             ) : (
@@ -172,7 +172,7 @@ export default function ProviderShopScreen() {
                       <p className="text-purple-700 font-bold">{formatNaira(p.price)} <span className="text-xs font-normal text-gray-500">· {p.stock} left</span></p>
                       {p.buyable && <p className="text-xs text-green-700">Buy for My Shop: {formatNaira(p.purchase_price)} each</p>}
                       <div className="mt-2 flex flex-wrap gap-2">
-                        <Button size="sm" variant="outline" disabled={p.alreadyListed} onClick={(e) => { e.stopPropagation(); add(p); }}>{p.alreadyListed ? "In My Shop" : "Add to My Shop"}</Button>
+                        {p.isOfficial && <Button size="sm" variant="outline" disabled={p.alreadyListed} onClick={(e) => { e.stopPropagation(); add(p); }}>{p.alreadyListed ? "In My Shop" : "Add to My Shop"}</Button>}
                         {p.buyable && <Button size="sm" onClick={(e) => { e.stopPropagation(); setBuying(p); }}>Buy for My Shop</Button>}
                       </div>
                     </div>
