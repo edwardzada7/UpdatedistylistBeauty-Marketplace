@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Clock, Flame, MapPin } from "lucide-react";
+import { Clock, Flame, MapPin, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
 import { avatarOf } from "@/utils/profile";
@@ -25,7 +25,7 @@ function ProviderChip({ p, note, onOpen }) {
 }
 
 /** Popular services, Available now and Near you rows for the user home page. Empty rows are hidden. */
-export default function DiscoverSections({ providers, areaId }) {
+export default function DiscoverSections({ providers, recent = [], areaId }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState({});
   const [popular, setPopular] = useState([]);
@@ -71,6 +71,14 @@ export default function DiscoverSections({ providers, areaId }) {
           <Title icon={Clock}>Available now</Title>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {availableNow.map((p) => <ProviderChip key={p.user_id} p={p} note={`Open until ${open[p.provider_auth_id]?.closes_at}`} onOpen={goTo} />)}
+          </div>
+        </section>
+      )}
+      {recent.length > 0 && (
+        <section>
+          <Title icon={Sparkles}>Recently joined</Title>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {recent.map((p) => <ProviderChip key={p.user_id} p={p} note={p.area_name || undefined} onOpen={goTo} />)}
           </div>
         </section>
       )}

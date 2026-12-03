@@ -34,7 +34,7 @@ _SKY = {"50": "#effaff", "100": "#dff4ff", "200": "#b8eaff", "300": "#78daff", "
 PRESETS: Dict[str, Dict[str, Any]] = {
     # Not seasonal: never switches on by date. Users pick it themselves in the theme chooser.
     "skyblue": {
-        "name": "Sky Blue", "emoji": "☁️", "effect": "stars", "priority": 0, "selectable_only": True,
+        "name": "Sky Blue", "emoji": "☁️", "effect": "clouds", "priority": 0, "selectable_only": True,
         "start": "01-01", "end": "01-01",
         "primary": _SKY, "secondary": _PINK,
         "banner_title": "Sky Blue ☁️",
