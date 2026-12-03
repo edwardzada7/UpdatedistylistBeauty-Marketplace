@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,7 +17,7 @@ import { formatMoney } from "@/utils/money";
 const STATUS_OPTIONS = [
   { value: "all", label: "All products" },
   { value: "active", label: "Active only" },
-  { value: "inactive", label: "Inactive only" },
+  { value: "inactive", label: "Pending approval / hidden" },
 ];
 
 function statusBadge(isActive) {
@@ -30,11 +30,12 @@ function statusBadge(isActive) {
 
 export default function AdminShopModerationScreen() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [adminKey, setAdminKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [services, setServices] = useState([]);
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState(searchParams.get("status") === "pending" ? "inactive" : "all");
   const [viewing, setViewing] = useState(null);
   const [editPrice, setEditPrice] = useState(0);
   const [editStock, setEditStock] = useState(0);
@@ -249,9 +250,12 @@ export default function AdminShopModerationScreen() {
       </main>
 
       <Dialog open={!!viewing} onOpenChange={(open) => { if (!open && !updating) setViewing(null); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           {viewing && (
             <>
+              <Button variant="ghost" size="sm" className="w-fit -ml-2" onClick={() => { if (!updating) setViewing(null); }}>
+                <ArrowLeft className="h-4 w-4 mr-1" /> Back
+              </Button>
               <DialogHeader>
                 <DialogTitle>Product #{viewing.id}</DialogTitle>
                 <DialogDescription>

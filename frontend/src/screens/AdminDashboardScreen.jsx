@@ -348,7 +348,8 @@ export default function AdminDashboardScreen() {
             icon={<TrendingUp className="h-5 w-5 text-green-600" />}
             label="Pending"
             value={stats?.bookings?.pending ?? 0}
-            sub={`${stats?.bookings?.confirmed ?? 0} confirmed`}
+            sub={`${stats?.bookings?.confirmed ?? 0} confirmed · tap for shop products awaiting approval`}
+            onClick={() => navigate("/admin/shop-moderation?status=pending")}
           />
           <StatCard
             icon={<Banknote className="h-5 w-5 text-amber-600" />}
