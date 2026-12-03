@@ -10,6 +10,7 @@ import {
   Lock, TrendingUp, CreditCard, Banknote, Building2, AlertCircle
 } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/lib/supabaseClient";
 import { walletsAPI, paymentsAPI, withdrawalsAPI, providersAPI, payoutAPI } from "@/services/api";
 import PayoutAccountDialog from "@/components/PayoutAccountDialog";
 import { settingsAPI } from "@/services/api";
@@ -89,6 +90,7 @@ export default function WalletScreen() {
   const [accountName, setAccountName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [withdrawNote, setWithdrawNote] = useState("");
+  const [withdrawPassword, setWithdrawPassword] = useState("");
   const [processingWithdraw, setProcessingWithdraw] = useState(false);
   const [payoutAccount, setPayoutAccount] = useState(null);
   const [showPayoutDialog, setShowPayoutDialog] = useState(false);
@@ -317,8 +319,19 @@ export default function WalletScreen() {
       return;
     }
     
+    if (!withdrawPassword) {
+      toast.error("Enter your account password to confirm the withdrawal");
+      return;
+    }
+
     setProcessingWithdraw(true);
     try {
+      const { error: pwError } = await supabase.auth.signInWithPassword({ email: user.email || "", password: withdrawPassword });
+      if (pwError) {
+        toast.error("Wrong password. Your withdrawal was not submitted.");
+        setProcessingWithdraw(false);
+        return;
+      }
       const response = await withdrawalsAPI.request(user.id, {
         amount,
         bank_name: bankName.trim(),
@@ -331,6 +344,7 @@ export default function WalletScreen() {
         toast.success("Withdrawal request submitted successfully!");
         // Reset form
         setWithdrawAmount("");
+        setWithdrawPassword("");
         setBankName("");
         setAccountName("");
         setAccountNumber("");
@@ -883,6 +897,20 @@ export default function WalletScreen() {
                 />
               </div>
 
+              {/* Password confirmation */}
+              <div className="space-y-2">
+                <Label htmlFor="withdraw-password">Account password</Label>
+                <Input
+                  id="withdraw-password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Enter your password to confirm"
+                  value={withdrawPassword}
+                  onChange={(e) => setWithdrawPassword(e.target.value)}
+                  data-testid="withdraw-password-input"
+                />
+              </div>
+
               {/* Info message */}
               <div className="flex items-start gap-2 p-3 bg-amber-50 rounded-lg text-amber-800 text-sm">
                 <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
@@ -911,7 +939,7 @@ export default function WalletScreen() {
                 <Button
                   className="flex-1 bg-purple-600 hover:bg-purple-700"
                   onClick={handleWithdrawRequest}
-                  disabled={processingWithdraw || !withdrawAmount || !bankName || !accountName || !accountNumber}
+                  disabled={processingWithdraw || !withdrawAmount || !bankName || !accountName || !accountNumber || !withdrawPassword}
                   data-testid="confirm-withdraw-btn"
                 >
                   {processingWithdraw ? (

@@ -31,6 +31,7 @@ const HomeScreen = () => {
   const { displayName, isProvider, userData } = useAuth();
   const [rankedProviders, setRankedProviders] = useState([]);
   const [allProviders, setAllProviders] = useState([]);
+  const [recentProviders, setRecentProviders] = useState([]);
   const [providerTab, setProviderTab] = useState("all"); // all | individual | business
   const isBiz = (p) => p.provider_type === "business" || p.account_type === "business";
   const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "business" ? isBiz(p) : !isBiz(p)))).slice(0, providerTab === "all" ? 3 : 6);
@@ -52,7 +53,7 @@ const HomeScreen = () => {
       try {
         // Same data as the Providers page: price, rating, area, services
         const ctry = await viewerCountryFilter(userData?.country_code);
-        const response = await providersAPI.getWithServices(ctry ? { country: ctry } : {});
+        const response = await providersAPI.getWithServices({ ...(ctry ? { country: ctry } : {}), include_new: true });
         allProviders = (response.data || []).map((p) => ({ ...p, user_id: p.provider_id, user_name: p.name }));
       } catch (err) {
         const response = await stylistsAPI.getAll({ verifiedOnly: true, sortBy: "premium" });
@@ -65,6 +66,9 @@ const HomeScreen = () => {
           services: [],
         }));
       }
+      const newest = [...allProviders].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)).slice(0, 8);
+      setRecentProviders(newest);
+      allProviders = allProviders.filter((p) => (p.active_service_count ?? 1) > 0);
       const verified = allProviders.filter((p) => p.is_verified);
       const rank = (p) => (p.is_pro ? 2 : 0) + (p.is_premium ? 1 : 0);
       const ranked = [...verified].sort((x, y) => rank(y) - rank(x) || (y.rating || 0) - (x.rating || 0));
@@ -289,7 +293,7 @@ const HomeScreen = () => {
         </div>
 
         <div className="max-w-4xl mx-auto"><EventsStrip /></div>
-        <DiscoverSections providers={allProviders} areaId={userData?.area_id} />
+        <DiscoverSections providers={allProviders} recent={recentProviders} areaId={userData?.area_id} />
 
         {/* Top Verified Providers */}
         <div className="max-w-4xl mx-auto">

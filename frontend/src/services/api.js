@@ -159,6 +159,7 @@ export const providersAPI = {
     if (filters.areaId) queryParams.append("area_id", filters.areaId);
     if (filters.sort) queryParams.append("sort", filters.sort);
     if (filters.country) queryParams.append("country", filters.country);
+    if (filters.include_new) queryParams.append("include_new", "true");
     
     return api.get(`/providers/with-services${queryParams.toString() ? `?${queryParams}` : ""}`);
   },

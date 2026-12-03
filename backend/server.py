@@ -5145,9 +5145,11 @@ def get_providers_with_services(
     lng: Optional[float] = None,
     area_id: Optional[int] = None,
     sort: Optional[str] = None,
-    country: Optional[str] = None
+    country: Optional[str] = None,
+    include_new: bool = False,
 ):
-    """Get providers who have at least one active service. With lat/lng each provider gets distance_km;
+    """Get providers who have at least one active service (include_new=true also returns providers who have
+    not added a service yet, flagged by active_service_count 0, for the Recently joined row). With lat/lng each provider gets distance_km;
     sort=nearest orders by it; area_id limits to one area."""
     try:
         # Get all stylists with their user data (location columns need the phase34 migration)
@@ -5202,8 +5204,8 @@ def get_providers_with_services(
                         continue
                     active_services.append(parsed)
             
-            # Only include providers with at least 1 active service
-            if active_services:
+            # Only include providers with at least 1 active service (new providers too when include_new)
+            if active_services or (include_new and not (category_id or service_id or min_price or max_price)):
                 # Apply location filter
                 if city and stylist.get("location") and city.lower() not in stylist.get("location", "").lower():
                     continue
@@ -5254,6 +5256,7 @@ def get_providers_with_services(
                     "growth_level": stylist.get("growth_level") or "none",
                     "provider_auth_id": stylist.get("auth_id"),
                     "profile_image_url": stylist.get("profile_image_url"),
+                    "created_at": stylist.get("created_at"),
                     "is_verified": stylist.get("is_verified", False),
                     "is_premium": stylist.get("is_premium", False),
                     "is_pro": bool(stylist.get("auth_id") and stylist.get("auth_id") in _pro_auth_ids()),
