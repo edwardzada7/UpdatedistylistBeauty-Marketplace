@@ -858,6 +858,9 @@ def create_stylist(stylist_data: StylistCreate):
                 detail="Stylist profile already exists for this user"
             )
         
+        if getattr(stylist_data, "business_name", None):
+            assert_business_name_free(stylist_data.business_name)
+
         stylist_dict = {
             "user_id": stylist_data.user_id,
             "hourly_rate": stylist_data.hourly_rate,
@@ -1033,6 +1036,23 @@ async def get_stylist_by_auth_id(auth_id: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stylist not found")
     return await get_stylist(user.data[0]["id"])
 
+def _norm_name(value) -> str:
+    """'Glow & Co.' and 'glow co' count as the same name."""
+    import re as _re
+    return _re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+
+def assert_business_name_free(name, exclude_user_id=None):
+    """409 when another provider already uses this business / shop name."""
+    key = _norm_name(name)
+    if not key:
+        return
+    rows = supabase.table("stylists").select("user_id, business_name").not_.is_("business_name", "null").execute().data or []
+    for r in rows:
+        if r.get("user_id") != exclude_user_id and _norm_name(r.get("business_name")) == key:
+            raise HTTPException(status_code=409, detail="That business name is already taken. Please choose a different one.")
+
+
 @api_router.put("/stylists/{user_id}", response_model=StylistResponse)
 def update_stylist(user_id: int, stylist_update: StylistUpdate):
     """Update a stylist profile"""
@@ -1047,6 +1067,8 @@ def update_stylist(user_id: int, stylist_update: StylistUpdate):
         update_data = stylist_update.model_dump(exclude_unset=True)
         if not update_data:
             return existing.data[0]
+        if update_data.get("business_name") and update_data["business_name"] != existing.data[0].get("business_name"):
+            assert_business_name_free(update_data["business_name"], exclude_user_id=user_id)
         
         # Phase 1.9: Filter out fields that might not exist in DB yet
         # This provides graceful fallback if migration hasn't been run
