@@ -262,7 +262,18 @@ def register_events_routes(api_router: APIRouter, supabase: Any) -> None:
     def event_view(e: dict, types: List[dict], with_hold: bool = False) -> dict:
         tv = [type_view(t, with_hold) for t in types]
         priced = [t["price"] for t in tv if t["is_active"]]
+        start = _parse(e.get("starts_at"))
+        end = _parse(e.get("ends_at")) or ((start + timedelta(hours=6)) if start else None)
+        if end and end < _now():
+            phase = "past"
+        elif start and start <= _now():
+            phase = "live"
+        else:
+            phase = "upcoming"
+        active_types = [t for t in tv if t["is_active"]]
         return {
+            "phase": phase,
+            "sold_out": bool(active_types) and all(t["sold_out"] for t in active_types),
             "id": e["id"], "title": e.get("title"), "description": e.get("description"),
             "banner_url": e.get("banner_url"), "venue": e.get("venue"), "address": e.get("address"),
             "starts_at": e.get("starts_at"), "ends_at": e.get("ends_at"), "status": e.get("status"),
@@ -437,7 +448,8 @@ def register_events_routes(api_router: APIRouter, supabase: Any) -> None:
             events = [e for e in events if (_parse(e.get("ends_at")) or _parse(e.get("starts_at")) or cutoff) >= cutoff]
         tmap = types_for([e["id"] for e in events])
         out = [event_view(e, tmap.get(e["id"], [])) for e in events]
-        out.sort(key=lambda e: (not e["is_promoted"], not e["is_featured"], e["starts_at"] or ""))
+        # Past events only come back when asked for; live and upcoming first, sold-out ones after.
+        out.sort(key=lambda e: (e["phase"] == "past", e["sold_out"], not e["is_promoted"], not e["is_featured"], e["starts_at"] or ""))
         auth_id = optional_auth(authorization)
         if auth_id and out:
             mine = supabase.table("event_tickets").select("event_id").eq("owner_auth_id", auth_id).execute().data or []
