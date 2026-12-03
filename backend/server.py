@@ -11497,6 +11497,13 @@ try:
         logging.warning("[startup] session routes NOT registered: %s", _ss)
 
     try:
+        from home_sections_routes import register_home_sections_routes
+        register_home_sections_routes(api_router, supabase)
+        logging.info("[startup] home sections routes registered")
+    except Exception as _hs:
+        logging.warning("[startup] home sections routes NOT registered: %s", _hs)
+
+    try:
         from presence_routes import register_presence_routes
         from consultation_routes import _current_auth_id as _pr_auth
         register_presence_routes(api_router, supabase, _pr_auth)
