@@ -27,8 +27,19 @@ _AMBER = {"50": "#fffbeb", "100": "#fef3c7", "200": "#fde68a", "300": "#fcd34d",
 _EMERALD = {"50": "#ecfdf5", "100": "#d1fae5", "200": "#a7f3d0", "300": "#6ee7b7", "400": "#34d399", "500": "#10b981", "600": "#059669", "700": "#047857", "800": "#065f46", "900": "#064e3b"}
 _LIME = {"50": "#f7fee7", "100": "#ecfccb", "200": "#d9f99d", "300": "#bef264", "400": "#a3e635", "500": "#84cc16", "600": "#65a30d", "700": "#4d7c0f", "800": "#3f6212", "900": "#365314"}
 
+# Sky blue sampled from the iStylist logo (#1DBAFD at 500).
+_SKY = {"50": "#effaff", "100": "#dff4ff", "200": "#b8eaff", "300": "#78daff", "400": "#3ecbfe", "500": "#1dbafd", "600": "#0a9bdf", "700": "#0b7cb4", "800": "#0f6490", "900": "#12547a"}
+
 # start/end: "MM-DD" repeats every year; "YYYY-MM-DD" is a single window (moving feasts: admin updates yearly).
 PRESETS: Dict[str, Dict[str, Any]] = {
+    # Not seasonal: never switches on by date. Users pick it themselves in the theme chooser.
+    "skyblue": {
+        "name": "Sky Blue", "emoji": "☁️", "effect": "stars", "priority": 0, "selectable_only": True,
+        "start": "01-01", "end": "01-01",
+        "primary": _SKY, "secondary": _PINK,
+        "banner_title": "Sky Blue ☁️",
+        "banner_text": "Fresh, light and bright. Switch themes any time in Settings.",
+    },
     "christmas": {
         "name": "Christmas & festive season", "emoji": "🎅", "effect": "snow", "priority": 10,
         "start": "12-01", "end": "01-02",
@@ -150,7 +161,7 @@ def register_themes_routes(api_router: APIRouter, supabase: Any, admin_dep) -> N
         today = _today_lagos()
         all_t = [merged(k, ov) for k in PRESETS]
         enabled = [t for t in all_t if t["enabled"]]
-        live = [t for t in enabled if t["force_active"] or _in_window(today, t["start"], t["end"])]
+        live = [t for t in enabled if not t.get("selectable_only") and (t["force_active"] or _in_window(today, t["start"], t["end"]))]
         live.sort(key=lambda t: (t["force_active"], t["priority"], _start_key(today, t["start"])), reverse=True)
         return {
             "active": public_view(live[0]) if live else None,
@@ -168,7 +179,8 @@ def register_themes_routes(api_router: APIRouter, supabase: Any, admin_dep) -> N
                 "key": k, "name": t["name"], "emoji": t["emoji"], "enabled": t["enabled"],
                 "start": t["start"], "end": t["end"], "banner_title": t["banner_title"], "banner_text": t["banner_text"],
                 "force_active": t["force_active"], "effects": t["effects"],
-                "live_now": t["enabled"] and (t["force_active"] or _in_window(today, t["start"], t["end"])),
+                "live_now": t["enabled"] and not t.get("selectable_only") and (t["force_active"] or _in_window(today, t["start"], t["end"])),
+                "selectable_only": bool(t.get("selectable_only")),
                 "yearly": len(t["start"]) == 5,
             })
         return out
