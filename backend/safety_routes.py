@@ -15,6 +15,8 @@ from typing import Optional
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from email_templates import esc, safety_alert_email
+
 logger = logging.getLogger(__name__)
 EMERGENCY_NUMBER = os.environ.get("EMERGENCY_NUMBER", "112")
 SAFETY_CHECK_AFTER_MIN = int(os.environ.get("SAFETY_CHECK_AFTER_MIN", "10"))
@@ -79,20 +81,19 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
         recipients = [e.strip() for e in (os.environ.get("SAFETY_ALERT_EMAILS") or "").split(",") if e.strip()]
         if extra_to:
             recipients.append(extra_to)
-        html = "<br>".join(lines)
-        text = "\n".join(lines)
+        subject, html, text = safety_alert_email(subject, lines)
         for to in recipients:
             try:
                 send_email(to, subject, html, text)
             except Exception as exc:  # noqa: BLE001
-                logger.warning("safety email to %s failed: %s", to, exc)
+                logger.warning("safety email failed: %s", type(exc).__name__)
 
     def describe(alert: dict, b: Optional[dict], u: dict) -> list:
-        lines = [f"<b>{'SOS' if alert['kind'] == 'sos' else 'Missed safety check'}</b> from {u.get('name') or 'a user'} ({alert.get('role') or 'user'})",
-                 f"Phone: {u.get('phone') or 'not on file'}",
-                 f"Email: {u.get('email') or 'not on file'}"]
+        lines = [f"<b>{'SOS' if alert['kind'] == 'sos' else 'Missed safety check'}</b> from {esc(u.get('name') or 'a user')} ({esc(alert.get('role') or 'user')})",
+                 f"Phone: {esc(u.get('phone') or 'not on file')}",
+                 f"Email: {esc(u.get('email') or 'not on file')}"]
         if alert.get("message"):
-            lines.append(f"Message: {alert['message']}")
+            lines.append(f"Message: {esc(alert['message'])}")
         if alert.get("latitude") is not None:
             lines.append(f"Location{' (last known, from an earlier check-in)' if alert.get('_last_known') else ''}: {_maps(alert['latitude'], alert['longitude'])}")
         else:
@@ -101,10 +102,10 @@ def register_safety_routes(api_router, supabase, admin_dep, current_auth_id, cre
             other = b.get("customer_auth_id") if alert.get("role") == "provider" else b.get("provider_id")
             if other:
                 o = user_of(other)
-                lines.append(f"Other person in the booking: {o.get('name') or 'unknown'}, {o.get('phone') or 'no phone on file'}")
-            lines.append(f"Booking #{b['id']} on {b.get('booking_date')} at {str(b.get('booking_time'))[:5]}"
-                         + (f", address: {b.get('customer_address')}" if b.get("customer_address") else ""))
-        lines.append(f"Time: {_now().isoformat()}")
+                lines.append(f"Other person in the booking: {esc(o.get('name') or 'unknown')}, {esc(o.get('phone') or 'no phone on file')}")
+            lines.append(f"Booking #{b['id']} on {esc(b.get('booking_date'))} at {esc(str(b.get('booking_time'))[:5])}"
+                         + (f", address: {esc(b.get('customer_address'))}" if b.get("customer_address") else ""))
+        lines.append(f"Time: {esc(_now().isoformat())}")
         return lines
 
     @api_router.post("/safety/sos")
