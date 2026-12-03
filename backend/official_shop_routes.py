@@ -84,6 +84,10 @@ class PurchaseInit(BaseModel):
     redirect_url: str
 
 
+class AddToShopInput(BaseModel):
+    product_id: int
+
+
 class ListInventoryInput(BaseModel):
     inventory_id: int
     quantity: int = Field(ge=1)
@@ -403,6 +407,29 @@ def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
             for p in supabase.table("products").select("id,name,image_urls").in_("id", ids).execute().data or []:
                 products[p["id"]] = {"name": p.get("name"), "image_urls": p.get("image_urls")}
         return [{**r, "products": products.get(r["product_id"])} for r in rows]
+
+    @api_router.post("/provider/shop/add-product")
+    def provider_shop_add_product(payload: AddToShopInput, authorization: Optional[str] = Header(None)):
+        """'Add to my shop': list a marketplace product under the signed-in provider's own seller account.
+        Done here (service role) because the app was inserting straight into product_listings and being refused."""
+        auth_id = _current_auth_id(authorization)
+        if not is_provider(auth_id):
+            raise HTTPException(status_code=403, detail="Only providers can add products to a shop")
+        product = first(supabase.table("products").select("*").eq("id", payload.product_id))
+        if not product:
+            raise HTTPException(status_code=404, detail="This product is no longer available")
+        seller = ensure_provider_seller(auth_id)
+        existing = first(supabase.table("product_listings").select("id").eq("product_id", payload.product_id).eq("seller_id", seller["id"]))
+        if existing:
+            return {"added": False, "listing_id": existing["id"]}
+        row = {"product_id": payload.product_id, "seller_id": seller["id"], "price": product.get("price"), "stock": product.get("stock") or 0, "status": "active"}
+        try:
+            created = supabase.table("product_listings").insert(row).execute().data or []
+        except Exception as exc:  # noqa: BLE001
+            if "23505" in str(exc) or "duplicate" in str(exc).lower():
+                return {"added": False}
+            raise HTTPException(status_code=500, detail=f"Could not add this product: {exc}")
+        return {"added": True, "listing_id": (created[0] if created else {}).get("id")}
 
     @api_router.post("/provider/inventory/list")
     def provider_inventory_list(payload: ListInventoryInput, authorization: Optional[str] = Header(None)):
