@@ -6482,13 +6482,26 @@ async def get_bookings(
     booking_status: Optional[str] = Query(None, alias="status"),
     booking_date: Optional[str] = Query(None, alias="date"),
     date_from: Optional[str] = Query(None, description="Filter from date (YYYY-MM-DD)"),
-    date_to: Optional[str] = Query(None, description="Filter to date (YYYY-MM-DD)")
+    date_to: Optional[str] = Query(None, description="Filter to date (YYYY-MM-DD)"),
+    authorization: Optional[str] = Header(None),
 ):
     """Get bookings with optional filters and computed fields (optimized)"""
     try:
         if not check_table_exists("bookings"):
             return []
-        
+
+        # Who is asking? A signed-in caller is always scoped to their own bookings: the identity comes from
+        # the token, never from the query string. (The mobile app only sends `role`, which used to mean
+        # "no filter" and returned every user's bookings.)
+        if authorization and authorization.startswith("Bearer "):
+            from consultation_routes import _current_auth_id
+            auth_id = _current_auth_id(authorization)
+            if not role and not (provider_id or customer_id):
+                role = "customer"
+        elif not (auth_id or provider_id or customer_id):
+            # No identity and no filter: never return the whole table.
+            return []
+
         query = supabase.table("bookings").select("*")
         
         # Role-based filtering using auth_id (UUID)
@@ -6609,6 +6622,8 @@ async def get_bookings(
             enriched_bookings.append(enriched)
         
         return enriched_bookings
+    except HTTPException:
+        raise
     except Exception as e:
         logging.error(f"Failed to fetch bookings: {str(e)}")
         raise HTTPException(
