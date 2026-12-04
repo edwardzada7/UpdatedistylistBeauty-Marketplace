@@ -631,6 +631,21 @@ def update_user(user_id: int, user_update: UserUpdate):
         update_data = user_update.model_dump(exclude_unset=True)
         if not update_data:
             return existing.data[0]
+
+        # Area is locked while there is an open booking: cancel it first, then move.
+        new_area = update_data.get("area_id")
+        old_area = existing.data[0].get("area_id")
+        if new_area is not None and old_area is not None and int(new_area) != int(old_area):
+            me_auth = existing.data[0].get("auth_id")
+            if me_auth:
+                open_states = ["pending_payment", "pending", "confirmed"]
+                as_customer = supabase.table("bookings").select("id").eq("customer_auth_id", me_auth).in_("status", open_states).limit(1).execute().data
+                as_provider = supabase.table("bookings").select("id").eq("provider_id", me_auth).in_("status", open_states).limit(1).execute().data
+                if as_customer or as_provider:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="You have an active booking, so your area can't be changed. Cancel or complete your bookings first, then change your area.",
+                    )
         
         # Phase 1.9: Filter out fields that might not exist in DB yet
         # This provides graceful fallback if migration hasn't been run
@@ -5179,6 +5194,7 @@ def get_providers_with_services(
     sort: Optional[str] = None,
     country: Optional[str] = None,
     include_new: bool = False,
+    gender: Optional[str] = None,
 ):
     """Get providers who have at least one active service (include_new=true also returns providers who have
     not added a service yet, flagged by active_service_count 0, for the Recently joined row). With lat/lng each provider gets distance_km;
@@ -5187,12 +5203,25 @@ def get_providers_with_services(
         # Get all stylists with their user data (location columns need the phase34 migration)
         try:
             stylists_response = supabase.table("stylists").select(
-                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code)"
+                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code, gender)"
             ).execute()
         except Exception:
-            stylists_response = supabase.table("stylists").select(
-                "*, users!stylists_user_id_fkey(name, email)"
-            ).execute()
+            try:
+                stylists_response = supabase.table("stylists").select(
+                    "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code)"
+                ).execute()
+            except Exception:
+                stylists_response = supabase.table("stylists").select(
+                    "*, users!stylists_user_id_fkey(name, email)"
+                ).execute()
+        want_gender = _clean_gender(gender)
+        staff_genders_by_biz: Dict[str, set] = {}
+        try:
+            for st_row in supabase.table("staff").select("business_auth_id, gender, is_active").execute().data or []:
+                if st_row.get("gender") and st_row.get("is_active") is not False:
+                    staff_genders_by_biz.setdefault(st_row.get("business_auth_id"), set()).add(st_row["gender"])
+        except Exception:
+            pass
         area_by_id = {}
         try:
             area_by_id = {a["id"]: a for a in (supabase.table("service_areas").select("*").execute().data or [])}
@@ -5249,6 +5278,11 @@ def get_providers_with_services(
                     continue
                 if area_id and u.get("area_id") != area_id:
                     continue
+                provider_genders = set(staff_genders_by_biz.get(stylist.get("auth_id"), set()))
+                if u.get("gender") in ("male", "female"):
+                    provider_genders.add(u["gender"])
+                if want_gender and want_gender not in provider_genders:
+                    continue
                 p_lat = u.get("latitude") if u.get("latitude") is not None else (stylist.get("latitude") if stylist.get("latitude") is not None else (area or {}).get("latitude"))
                 p_lng = u.get("longitude") if u.get("longitude") is not None else (stylist.get("longitude") if stylist.get("longitude") is not None else (area or {}).get("longitude"))
                 distance_km = None
@@ -5275,6 +5309,8 @@ def get_providers_with_services(
                     "location": stylist.get("location"),
                     "area_id": u.get("area_id"),
                     "area_name": (area or {}).get("name"),
+                    "gender": u.get("gender") if u.get("gender") in ("male", "female") else None,
+                    "available_genders": sorted(provider_genders),
                     "distance_km": distance_km,
                     "travel_radius_km": radius,
                     "travel_fee_per_km": stylist.get("travel_fee_per_km"),
@@ -6765,13 +6801,42 @@ async def _enrich_booking(booking: dict, role: Optional[str] = None) -> dict:
     enriched["staff"] = None
     if booking.get("staff_id") and check_table_exists("staff"):
         try:
-            st = supabase.table("staff").select(
-                "id, name, role, photo_url, is_active"
-            ).eq("id", booking["staff_id"]).execute()
+            try:
+                st = supabase.table("staff").select(
+                    "id, name, role, photo_url, is_active, gender"
+                ).eq("id", booking["staff_id"]).execute()
+            except Exception:
+                st = supabase.table("staff").select(
+                    "id, name, role, photo_url, is_active"
+                ).eq("id", booking["staff_id"]).execute()
             if st.data:
                 enriched["staff"] = st.data[0]
         except Exception as e:
             logging.warning(f"Could not load staff for booking {booking.get('id')}: {e}")
+
+    # Gender + area of both sides so either person can see who and where
+    def _person_extras(**eq):
+        try:
+            q = supabase.table("users").select("gender, area_id, location_address")
+            for k, v in eq.items():
+                q = q.eq(k, v)
+            row = (q.limit(1).execute().data or [None])[0]
+            if not row:
+                return {}
+            area_name = None
+            if row.get("area_id"):
+                a = (supabase.table("service_areas").select("name").eq("id", row["area_id"]).limit(1).execute().data or [None])[0]
+                area_name = (a or {}).get("name")
+            return {"gender": row.get("gender"), "area": area_name, "address": row.get("location_address")}
+        except Exception:  # noqa: BLE001
+            return {}
+    prov_x = _person_extras(auth_id=booking.get("provider_id")) if booking.get("provider_id") else {}
+    cust_x = _person_extras(auth_id=booking.get("customer_auth_id")) if booking.get("customer_auth_id") else {}
+    enriched["provider_gender"] = prov_x.get("gender")
+    enriched["provider_area"] = prov_x.get("area")
+    enriched["customer_gender"] = cust_x.get("gender")
+    enriched["customer_area_name"] = cust_x.get("area") or booking.get("customer_area")
+    enriched["staff_gender"] = (enriched.get("staff") or {}).get("gender")
 
     return enriched
 
@@ -6921,9 +6986,9 @@ async def update_booking(
             # Provider says the session is done. Payment is released when the customer confirms
             # (or automatically after the auto-complete window), not instantly.
             start_dt = booking_lifecycle.appointment_start(booking)
-            if start_dt and booking_lifecycle._now_lagos() < start_dt:
+            if start_dt and booking_lifecycle._now_lagos() < start_dt + timedelta(minutes=15):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                                    detail="You can mark this session completed once the appointment time has started.")
+                                    detail="You can mark this session completed 15 minutes after the appointment start time.")
             try:
                 supabase.table("bookings").update({
                     "provider_confirmed_at": datetime.utcnow().isoformat()
@@ -8116,6 +8181,7 @@ class StaffCreate(BaseModel):
     bio: Optional[str] = None
     is_active: bool = True
     display_order: int = 0
+    gender: Optional[str] = Field(None, max_length=20)
     service_ids: Optional[List[int]] = None  # services from the business catalog
 
 class StaffUpdate(BaseModel):
@@ -8125,6 +8191,12 @@ class StaffUpdate(BaseModel):
     bio: Optional[str] = None
     is_active: Optional[bool] = None
     display_order: Optional[int] = None
+    gender: Optional[str] = Field(None, max_length=20)
+
+def _clean_gender(value) -> Optional[str]:
+    v = str(value or "").strip().lower()
+    return v if v in ("male", "female") else None
+
 
 class StaffServicesUpdate(BaseModel):
     service_ids: List[int] = Field(default_factory=list)
@@ -8268,7 +8340,16 @@ def create_staff(payload: StaffCreate, auth_id: str = Query(..., description="Bu
             "is_active": payload.is_active,
             "display_order": payload.display_order,
         }
-        res = supabase.table("staff").insert(row).execute()
+        if getattr(payload, "gender", None):
+            row["gender"] = _clean_gender(payload.gender)
+        try:
+            res = supabase.table("staff").insert(row).execute()
+        except Exception as ins_err:  # noqa: BLE001
+            if "gender" in str(ins_err).lower() and "gender" in row:
+                row.pop("gender")
+                res = supabase.table("staff").insert(row).execute()
+            else:
+                raise
         if not res.data:
             raise HTTPException(status_code=500, detail="Failed to create staff")
         created = res.data[0]
@@ -8337,9 +8418,20 @@ def update_staff(
     _assert_staff_owner(row, auth_id)
     try:
         update_data = {k: v for k, v in payload.dict(exclude_unset=True).items()}
+        if "gender" in update_data:
+            update_data["gender"] = _clean_gender(update_data["gender"])
         if not update_data:
             return row
-        res = supabase.table("staff").update(update_data).eq("id", staff_id).execute()
+        try:
+            res = supabase.table("staff").update(update_data).eq("id", staff_id).execute()
+        except Exception as upd_err:  # noqa: BLE001
+            if "gender" in str(upd_err).lower() and "gender" in update_data:
+                update_data.pop("gender")
+                if not update_data:
+                    return row
+                res = supabase.table("staff").update(update_data).eq("id", staff_id).execute()
+            else:
+                raise
         if not res.data:
             raise HTTPException(status_code=500, detail="Failed to update staff")
         out = res.data[0]
