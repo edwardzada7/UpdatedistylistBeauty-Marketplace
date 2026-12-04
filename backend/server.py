@@ -6608,7 +6608,16 @@ async def get_bookings(
         if date_to:
             query = query.lte("booking_date", date_to)
         
-        result = query.order("booking_date", desc=True).order("booking_time", desc=True).execute()
+        import asyncio
+        result = None
+        for _attempt in range(3):
+            try:
+                result = query.order("booking_date", desc=True).order("booking_time", desc=True).execute()
+                break
+            except Exception as qe:  # noqa: BLE001
+                if _attempt == 2 or "Errno 11" not in str(qe) and "temporarily unavailable" not in str(qe).lower():
+                    raise
+                await asyncio.sleep(0.4 * (_attempt + 1))
         bookings = result.data or []
         
         if not bookings:
@@ -6666,10 +6675,34 @@ async def get_bookings(
             for c in cust_response.data or []:
                 customer_names_map[c["id"]] = c.get("name") or "Customer"
         
+        # Gender + area of both sides (batched)
+        people_map: Dict[str, dict] = {}
+        area_names: Dict[Any, str] = {}
+        try:
+            auth_ids = list({x for b in bookings for x in (b.get("provider_id"), b.get("customer_auth_id")) if x})
+            if auth_ids:
+                try:
+                    prow = supabase.table("users").select("auth_id, gender, area_id").in_("auth_id", auth_ids).execute().data or []
+                except Exception:
+                    prow = []
+                people_map = {r["auth_id"]: r for r in prow}
+                aids = list({r["area_id"] for r in prow if r.get("area_id")})
+                if aids:
+                    for a in supabase.table("service_areas").select("id, name").in_("id", aids).execute().data or []:
+                        area_names[a["id"]] = a["name"]
+        except Exception as e:  # noqa: BLE001
+            logging.warning(f"bookings people enrichment skipped: {e}")
+
         # Enrich bookings using pre-fetched data
         enriched_bookings = []
         for booking in bookings:
             enriched = {**booking}
+            _p = people_map.get(booking.get("provider_id")) or {}
+            _c = people_map.get(booking.get("customer_auth_id")) or {}
+            enriched["provider_gender"] = _p.get("gender")
+            enriched["provider_area"] = area_names.get(_p.get("area_id"))
+            enriched["customer_gender"] = _c.get("gender")
+            enriched["customer_area_name"] = area_names.get(_c.get("area_id")) or booking.get("customer_area")
             
             # Add services
             services = []
