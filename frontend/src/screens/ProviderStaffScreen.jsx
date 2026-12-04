@@ -39,7 +39,7 @@ export default function ProviderStaffScreen() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileEditing, setProfileEditing] = useState(null); // null=create
   const [profileForm, setProfileForm] = useState({
-    name: "", role: "", photo_url: "", bio: "", is_active: true,
+    name: "", role: "", photo_url: "", bio: "", gender: "", is_active: true,
   });
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -115,7 +115,7 @@ export default function ProviderStaffScreen() {
   // ---------- Profile create/edit ----------
   const openCreateStaff = () => {
     setProfileEditing(null);
-    setProfileForm({ name: "", role: "", photo_url: "", bio: "", is_active: true });
+    setProfileForm({ name: "", role: "", photo_url: "", bio: "", gender: "", is_active: true });
     setProfileOpen(true);
   };
 
@@ -126,6 +126,7 @@ export default function ProviderStaffScreen() {
       role: s.role || "",
       photo_url: s.photo_url || "",
       bio: s.bio || "",
+      gender: s.gender || "",
       is_active: !!s.is_active,
     });
     setProfileOpen(true);
@@ -296,7 +297,7 @@ export default function ProviderStaffScreen() {
                         <Badge variant="secondary" className="text-xs">Hidden</Badge>
                       )}
                     </div>
-                    {s.role && <p className="text-sm text-gray-500">{s.role}</p>}
+                    {(s.role || s.gender) && <p className="text-sm text-gray-500">{[s.role, s.gender ? s.gender.charAt(0).toUpperCase() + s.gender.slice(1) : null].filter(Boolean).join(" · ")}</p>}
                     <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-600">
                       <span className="inline-flex items-center gap-1">
                         <ListChecks className="h-3 w-3" /> {(s.service_ids || []).length} services
@@ -371,6 +372,20 @@ export default function ProviderStaffScreen() {
                 placeholder="e.g. Senior Stylist"
                 data-testid="staff-role-input"
               />
+            </div>
+            <div>
+              <Label htmlFor="staff-gender">Gender</Label>
+              <select
+                id="staff-gender"
+                value={profileForm.gender}
+                onChange={(e) => setProfileForm({ ...profileForm, gender: e.target.value })}
+                className="w-full rounded-md border px-3 py-2 text-sm"
+                data-testid="staff-gender-input"
+              >
+                <option value="">Not specified</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
             </div>
             <div>
               <Label htmlFor="staff-photo">Photo URL</Label>
