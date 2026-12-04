@@ -5373,9 +5373,18 @@ def get_provider_full_profile(provider_id: int):
     try:
         # Get stylist data with user info (only request columns that exist)
         # Note: gender, city, country require Phase 1.9 DB migration
-        stylist_response = supabase.table("stylists").select(
-            "*, users!stylists_user_id_fkey(name, email)"
-        ).eq("user_id", provider_id).execute()
+        # "[Errno 11] Resource temporarily unavailable" is a momentary socket hiccup: try again before failing.
+        import time as _time
+        for _attempt in range(3):
+            try:
+                stylist_response = supabase.table("stylists").select(
+                    "*, users!stylists_user_id_fkey(name, email)"
+                ).eq("user_id", provider_id).execute()
+                break
+            except Exception as _exc:  # noqa: BLE001
+                if _attempt == 2 or "temporarily unavailable" not in str(_exc).lower() and "errno 11" not in str(_exc).lower():
+                    raise
+                _time.sleep(0.4 * (_attempt + 1))
         
         if not stylist_response.data:
             raise HTTPException(
@@ -5435,6 +5444,7 @@ def get_provider_full_profile(provider_id: int):
             "photo_url": profile_photo,
             "is_pro": bool(stylist.get("auth_id") and stylist.get("auth_id") in _pro_auth_ids()),
             "is_certified": bool(stylist.get("auth_id") and stylist.get("auth_id") in _certified_auth_ids()),
+            **_certification_label(stylist.get("auth_id")),
             "bio": stylist.get("bio"),
             "location": stylist.get("location"),
             # Phase 1.9 - Provider type info
@@ -8669,6 +8679,32 @@ _PRO_CACHE: Dict[str, Any] = {"at": 0.0, "ids": set()}
 
 
 _CERT_CACHE = {"at": 0.0, "ids": set()}
+
+
+def _certification_label(auth_id) -> dict:
+    """Name and specialty of the provider's current approved certificate, for the profile page."""
+    out = {"certification_name": None, "certification_specialty": None}
+    if not auth_id or auth_id not in _certified_auth_ids():
+        return out
+    try:
+        today = datetime.utcnow().date()
+        rows = supabase.table("provider_certifications").select("*").eq("provider_auth_id", auth_id).order("created_at", desc=True).limit(10).execute().data or []
+        for r in rows:
+            if not (r.get("status") == "approved" or r.get("verification_status") == "approved") or r.get("is_active") is False:
+                continue
+            exp = r.get("expiry_date") or r.get("expires_at")
+            if exp:
+                try:
+                    if datetime.fromisoformat(str(exp).replace("Z", "+00:00")).date() < today:
+                        continue
+                except ValueError:
+                    continue
+            out["certification_name"] = r.get("certification_name") or r.get("name") or r.get("title")
+            out["certification_specialty"] = r.get("specialty")
+            break
+    except Exception as ex:  # noqa: BLE001
+        logging.warning(f"_certification_label failed: {ex}")
+    return out
 
 
 def _certified_auth_ids() -> set:

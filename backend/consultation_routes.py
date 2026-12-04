@@ -10,6 +10,7 @@ import hmac
 import json
 import logging
 import os
+import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -49,6 +50,10 @@ class ConsultationInput(BaseModel):
     specialty: Optional[str] = None
     fee: Optional[float] = Field(default=None, gt=0)
     currency: str = "NGN"
+
+
+class ConsultationPaystackInit(BaseModel):
+    redirect_url: Optional[str] = None
 
 
 class ActivateConsultationInput(BaseModel):
@@ -407,8 +412,40 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         fee = payload.fee or eligibility["consultation_fee"]
         if fee is None:
             raise HTTPException(status_code=400, detail="Consultation fee is not configured")
-        created = _request("POST", "consultations", json={"conversation_id": conversation["id"], "customer_auth_id": customer, "provider_auth_id": payload.provider_auth_id, "specialty": payload.specialty or eligibility["specialty"], "fee": fee, "currency": payload.currency, "payment_provider": "flutterwave", "payment_status": "pending", "status": "pending"})
+        created = _request("POST", "consultations", json={"conversation_id": conversation["id"], "customer_auth_id": customer, "provider_auth_id": payload.provider_auth_id, "specialty": payload.specialty or eligibility["specialty"], "fee": fee, "currency": payload.currency, "payment_provider": "paystack", "payment_status": "pending", "status": "pending"})
         return {"conversation": conversation, "consultation": created[0]}
+
+    @api_router.post("/consultations/{consultation_id}/paystack/initialize")
+    def initialize_consultation_paystack(consultation_id: int, payload: ConsultationPaystackInit, authorization: Optional[str] = Header(None)):
+        """Start the Paystack checkout for a consultation. The amount comes from the consultation row, never from the app."""
+        customer = _current_auth_id(authorization)
+        rows = _request("GET", "consultations", params={"id": f"eq.{consultation_id}", "customer_auth_id": f"eq.{customer}", "status": "eq.pending", "select": "*", "limit": "1"})
+        if not rows:
+            raise HTTPException(status_code=404, detail="Consultation not found")
+        secret = os.environ.get("PAYSTACK_SECRET_KEY")
+        if not secret:
+            raise HTTPException(status_code=503, detail="Payment gateway not configured")
+        fee = float(rows[0].get("fee") or 0)
+        if fee <= 0:
+            raise HTTPException(status_code=400, detail="Consultation fee is not configured")
+        users = _request("GET", "users", params={"auth_id": f"eq.{customer}", "select": "email", "limit": "1"})
+        email = (users[0].get("email") if users else None)
+        if not email:
+            raise HTTPException(status_code=400, detail="Your account email is required for payment")
+        reference = f"istylist_consult_{consultation_id}_{uuid.uuid4().hex[:10]}"
+        body = {"email": email, "amount": int(round(fee * 100)), "reference": reference,
+                "metadata": {"purpose": "consultation", "consultation_id": consultation_id}}
+        callback = payload.redirect_url or os.environ.get("PAYSTACK_CALLBACK_URL")
+        if callback:
+            body["callback_url"] = callback
+        res = requests.post("https://api.paystack.co/transaction/initialize", json=body,
+                            headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"}, timeout=30)
+        data = res.json() if res.content else {}
+        if res.status_code != 200 or not data.get("status"):
+            logging.error("[consultation] paystack initialize failed: %s", res.status_code)
+            raise HTTPException(status_code=502, detail="Could not start payment with Paystack")
+        _request("PATCH", "consultations", params={"id": f"eq.{consultation_id}"}, json={"payment_provider": "paystack", "payment_reference": reference})
+        return {"authorization_url": data["data"]["authorization_url"], "reference": reference}
 
     @api_router.post("/consultations/{consultation_id}/activate")
     def activate_consultation(consultation_id: int, payload: ActivateConsultationInput, request: Request, authorization: Optional[str] = Header(None)):
@@ -416,10 +453,23 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         rows = _request("GET", "consultations", params={"id": f"eq.{consultation_id}", "customer_auth_id": f"eq.{customer}", "status": "eq.pending", "select": "*", "limit": "1"})
         if not rows:
             raise HTTPException(status_code=404, detail="Consultation not found")
-        verification_url = os.environ.get("BACKEND_PUBLIC_URL", "https://updatedistylistbeauty-marketplace-production.up.railway.app").rstrip("/") + "/api/payments/flutterwave/verify"
-        verification = requests.get(verification_url, params={"reference": payload.payment_reference, "transaction_id": payload.transaction_id}, timeout=20)
-        if verification.status_code != 200 or verification.json().get("status") != "success":
-            raise HTTPException(status_code=402, detail="Payment could not be verified")
+        if rows[0].get("payment_provider") == "paystack":
+            # The reference must be the one we created for this consultation, and Paystack must confirm the full fee.
+            if payload.payment_reference != rows[0].get("payment_reference"):
+                raise HTTPException(status_code=402, detail="Payment reference does not match this consultation")
+            secret = os.environ.get("PAYSTACK_SECRET_KEY")
+            if not secret:
+                raise HTTPException(status_code=503, detail="Payment gateway not configured")
+            check = requests.get(f"https://api.paystack.co/transaction/verify/{payload.payment_reference}", headers={"Authorization": f"Bearer {secret}"}, timeout=30)
+            tx = (check.json().get("data") or {}) if check.status_code == 200 else {}
+            paid_ok = tx.get("status") == "success" and int(tx.get("amount") or 0) >= int(round(float(rows[0].get("fee") or 0) * 100))
+            if not paid_ok:
+                raise HTTPException(status_code=402, detail="Payment could not be verified")
+        else:
+            verification_url = os.environ.get("BACKEND_PUBLIC_URL", "https://updatedistylistbeauty-marketplace-production.up.railway.app").rstrip("/") + "/api/payments/flutterwave/verify"
+            verification = requests.get(verification_url, params={"reference": payload.payment_reference, "transaction_id": payload.transaction_id}, timeout=20)
+            if verification.status_code != 200 or verification.json().get("status") != "success":
+                raise HTTPException(status_code=402, detail="Payment could not be verified")
         now = datetime.utcnow().isoformat()
         updated = _request("PATCH", "consultations", params={"id": f"eq.{consultation_id}"}, json={"payment_status": "paid", "payment_reference": payload.payment_reference, "status": "active", "paid_at": now, "activated_at": now})
         return updated[0] if updated else {**rows[0], "status": "active", "payment_status": "paid"}
