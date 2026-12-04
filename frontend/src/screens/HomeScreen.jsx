@@ -7,7 +7,7 @@ import EventsStrip from "@/components/EventsStrip";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Scissors, Wallet, User, Star, CheckCircle2, TrendingUp, Grid3X3, Sparkles, Heart, ShoppingBag } from "lucide-react";
+import { Scissors, Wallet, User, Star, CheckCircle2, Grid3X3, Sparkles, Heart, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
 import CertifiedBadge from "@/components/CertifiedBadge";
@@ -35,7 +35,6 @@ const HomeScreen = () => {
   const [providerTab, setProviderTab] = useState("all"); // all | individual | business
   const isBiz = (p) => p.provider_type === "business" || p.account_type === "business";
   const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "business" ? isBiz(p) : !isBiz(p)))).slice(0, providerTab === "all" ? 3 : 6);
-  const [stats, setStats] = useState({ totalProviders: 0, verified: 0, premium: 0 });
   const [loading, setLoading] = useState(true);
   const [feedPreview, setFeedPreview] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
@@ -75,11 +74,6 @@ const HomeScreen = () => {
       setRankedProviders(ranked);
       setAllProviders(allProviders);
 
-      setStats({
-        totalProviders: allProviders.length,
-        verified: verified.length,
-        premium: allProviders.filter((p) => p.is_premium).length,
-      });
     } catch (error) {
       console.error("Failed to fetch providers:", error);
     } finally {
@@ -264,32 +258,6 @@ const HomeScreen = () => {
               </Card>
             ))}
           </div>
-        </div>
-
-        {/* Marketplace Stats */}
-        <div className="max-w-4xl mx-auto mb-8">
-          <Card className="bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200">
-            <CardContent className="p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="h-5 w-5 text-purple-600" />
-                <h3 className="font-semibold text-purple-900">Marketplace Stats</h3>
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="text-center">
-                  <p className="text-3xl font-bold text-purple-600">{stats.totalProviders}</p>
-                  <p className="text-xs text-gray-600 mt-1">Active Providers</p>
-                </div>
-                <div className="text-center border-x border-purple-200">
-                  <p className="text-3xl font-bold text-green-600">{stats.verified}</p>
-                  <p className="text-xs text-gray-600 mt-1">Verified</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-3xl font-bold text-amber-600">{stats.premium}</p>
-                  <p className="text-xs text-gray-600 mt-1">Premium</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
         <div className="max-w-4xl mx-auto"><EventsStrip /></div>
