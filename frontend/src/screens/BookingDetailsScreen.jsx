@@ -528,9 +528,24 @@ const BookingDetailsScreen = () => {
                   {booking.staff.role && (
                     <span className="text-sm text-gray-500"> · {booking.staff.role}</span>
                   )}
+                  {booking.staff.gender && (
+                    <span className="text-sm text-gray-500"> · {booking.staff.gender.charAt(0).toUpperCase() + booking.staff.gender.slice(1)}</span>
+                  )}
                 </span>
               </div>
             )}
+            {(() => {
+              const g = isProvider ? booking.customer_gender : booking.provider_gender;
+              const area = isProvider ? (booking.customer_area_name || booking.customer_address) : booking.provider_area;
+              if (!g && !area) return null;
+              return (
+                <div className="pt-1 text-sm text-gray-600" data-testid="booking-person-meta">
+                  {isProvider ? "Customer" : "Provider"}
+                  {g ? ` · ${g.charAt(0).toUpperCase() + g.slice(1)}` : ""}
+                  {area ? ` · ${area}` : ""}
+                </div>
+              );
+            })()}
           </CardContent>
         </Card>
 

@@ -412,7 +412,7 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         fee = payload.fee or eligibility["consultation_fee"]
         if fee is None:
             raise HTTPException(status_code=400, detail="Consultation fee is not configured")
-        created = _request("POST", "consultations", json={"conversation_id": conversation["id"], "customer_auth_id": customer, "provider_auth_id": payload.provider_auth_id, "specialty": payload.specialty or eligibility["specialty"], "fee": fee, "currency": payload.currency, "payment_provider": "paystack", "payment_status": "pending", "status": "pending"})
+        created = _request("POST", "consultations", json={"conversation_id": conversation["id"], "customer_auth_id": customer, "provider_auth_id": payload.provider_auth_id, "specialty": payload.specialty or eligibility["specialty"], "fee": fee, "currency": payload.currency, "payment_provider": "flutterwave", "payment_status": "pending", "status": "pending"})
         return {"conversation": conversation, "consultation": created[0]}
 
     @api_router.post("/consultations/{consultation_id}/paystack/initialize")
@@ -444,7 +444,7 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         if res.status_code != 200 or not data.get("status"):
             logging.error("[consultation] paystack initialize failed: %s", res.status_code)
             raise HTTPException(status_code=502, detail="Could not start payment with Paystack")
-        _request("PATCH", "consultations", params={"id": f"eq.{consultation_id}"}, json={"payment_provider": "paystack", "payment_reference": reference})
+        _request("PATCH", "consultations", params={"id": f"eq.{consultation_id}"}, json={"payment_reference": reference})
         return {"authorization_url": data["data"]["authorization_url"], "reference": reference}
 
     @api_router.post("/consultations/{consultation_id}/activate")
@@ -453,7 +453,8 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
         rows = _request("GET", "consultations", params={"id": f"eq.{consultation_id}", "customer_auth_id": f"eq.{customer}", "status": "eq.pending", "select": "*", "limit": "1"})
         if not rows:
             raise HTTPException(status_code=404, detail="Consultation not found")
-        if rows[0].get("payment_provider") == "paystack":
+        # The database only allows "flutterwave" in payment_provider, so Paystack payments are recognised by their reference.
+        if str(rows[0].get("payment_reference") or "").startswith("istylist_consult_"):
             # The reference must be the one we created for this consultation, and Paystack must confirm the full fee.
             if payload.payment_reference != rows[0].get("payment_reference"):
                 raise HTTPException(status_code=402, detail="Payment reference does not match this consultation")

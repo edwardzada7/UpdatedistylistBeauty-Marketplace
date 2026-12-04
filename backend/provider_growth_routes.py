@@ -100,7 +100,7 @@ def register_provider_growth_routes(api_router, supabase, current_auth_id, creat
         items = [
             ("photo", "Add a profile photo", bool(st.get("profile_image_url") or u.get("profile_image_url")), "/profile"),
             ("bio", "Write a bio (at least 20 characters)", len((st.get("bio") or "").strip()) >= 20, "/provider/profile"),
-            ("location", "Add your location", bool((st.get("location") or "").strip()), "/provider/profile"),
+            ("location", "Add your location", bool((st.get("location") or "").strip() or u.get("area_id") or (u.get("location_address") or "").strip()), "/provider/profile"),
             ("phone", "Add your phone number", bool((u.get("phone") or "").strip()), "/profile"),
             ("service", "Add at least one service", len(services) > 0, "/provider/services"),
             ("availability", "Set your working hours", avail > 0, "/provider/availability"),
