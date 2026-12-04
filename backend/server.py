@@ -246,6 +246,9 @@ class ShopOrderUpdate(BaseModel):
     shipping_address: Optional[str] = None
     payment_reference: Optional[str] = None
     note: Optional[str] = None
+    refund_reason: Optional[str] = Field(None, max_length=300)
+    decline_refund: Optional[bool] = None
+    decline_reason: Optional[str] = Field(None, max_length=300)
 
 class ShopPaystackInitRequest(BaseModel):
     amount: float
@@ -4878,6 +4881,10 @@ def parse_shop_order(item, items=None):
         "payment_reference": item.get("payment_reference"),
         "created_at": item.get("created_at"),
         "updated_at": item.get("updated_at"),
+        "refund_reason": item.get("refund_reason"),
+        "refund_requested_at": item.get("refund_requested_at"),
+        "refund_decline_reason": item.get("refund_decline_reason"),
+        "refund_declined_at": item.get("refund_declined_at"),
     }
     if items is not None:
         order["items"] = items
@@ -10197,15 +10204,61 @@ async def update_shop_order(
             raise HTTPException(status_code=403, detail="You can only cancel an order that has not been paid yet, or request a refund on a paid one")
         if asking_refund and (order_update.shipping_address is not None or order_update.note is not None):
             raise HTTPException(status_code=403, detail="Only the status can change when requesting a refund")
+        if asking_refund:
+            if existing.get("refund_requested_at"):
+                raise HTTPException(status_code=409, detail="A refund was already requested for this order. It can only be requested once.")
+            reason = (order_update.refund_reason or "").strip()
+            if len(reason) < 5:
+                raise HTTPException(status_code=400, detail="Please tell the seller why you want a refund (at least a few words).")
+            now_utc = datetime.utcnow()
+
+            def _ts(v):
+                try:
+                    return datetime.fromisoformat(str(v).replace("Z", "+00:00")).replace(tzinfo=None)
+                except Exception:  # noqa: BLE001
+                    return None
+            if existing.get("status") == "delivered":
+                window = 7
+                try:
+                    if seller_ids:
+                        pref = supabase.table("provider_prefs").select("return_window_days").eq("auth_id", sorted(seller_ids)[0]).limit(1).execute().data or []
+                        if pref and pref[0].get("return_window_days"):
+                            window = int(pref[0]["return_window_days"])
+                except Exception:  # noqa: BLE001
+                    pass
+                delivered_at = _ts(existing.get("updated_at"))
+                if delivered_at and (now_utc - delivered_at).days >= window:
+                    raise HTTPException(status_code=400, detail=f"The {window}-day return window for this order has closed.")
+            else:
+                placed = _ts(existing.get("created_at"))
+                if placed and (now_utc - placed).days < 3:
+                    raise HTTPException(status_code=400, detail="This order was placed recently. If it hasn't arrived after 3 days you can request a refund; until then, message the seller.")
     if order_update.payment_reference is not None and not is_admin:
         order_update.payment_reference = None
 
     update_data = {}
+    declining = bool(order_update.decline_refund)
+    if declining:
+        if not (is_admin or is_seller):
+            raise HTTPException(status_code=403, detail="Only the seller can decline a refund request")
+        if existing.get("status") != "refund_requested":
+            raise HTTPException(status_code=400, detail="There is no refund request to decline on this order")
+        why = (order_update.decline_reason or "").strip()
+        if len(why) < 5:
+            raise HTTPException(status_code=400, detail="Please give the buyer a short reason for declining.")
+        update_data["status"] = existing.get("status_before_refund") or "delivered"
+        update_data["refund_decline_reason"] = why
+        update_data["refund_declined_at"] = datetime.utcnow().isoformat()
+        order_update.status = None
     if order_update.status is not None:
         allowed_statuses = {"pending", "confirmed", "processing", "shipped", "delivered", "canceled", "returned", "refund_requested", "refunded"}
         if order_update.status not in allowed_statuses:
             raise HTTPException(status_code=400, detail=f"Invalid order status. Must be one of: {', '.join(sorted(allowed_statuses))}")
         update_data["status"] = order_update.status
+        if order_update.status == "refund_requested":
+            update_data["status_before_refund"] = existing.get("status")
+            update_data["refund_reason"] = (order_update.refund_reason or "").strip() or None
+            update_data["refund_requested_at"] = datetime.utcnow().isoformat()
     if order_update.shipping_address is not None:
         update_data["shipping_address"] = order_update.shipping_address
     if order_update.payment_reference is not None:
@@ -10219,9 +10272,26 @@ async def update_shop_order(
         return _load_shop_order(order_id)
 
     try:
-        updated = supabase.table("shop_orders").update(update_data).eq("id", order_id).execute()
+        try:
+            updated = supabase.table("shop_orders").update(update_data).eq("id", order_id).execute()
+        except Exception as ue:  # noqa: BLE001
+            # refund columns missing (migration phase56 not run yet): keep the order moving without them
+            if "refund" in str(ue).lower() or "status_before" in str(ue).lower():
+                for k in ("refund_reason", "refund_requested_at", "refund_decline_reason", "refund_declined_at", "status_before_refund"):
+                    update_data.pop(k, None)
+                updated = supabase.table("shop_orders").update(update_data).eq("id", order_id).execute()
+            else:
+                raise
         if not updated.data:
             raise HTTPException(status_code=500, detail="Failed to update shop order")
+        if declining:
+            try:
+                if existing.get("customer_auth_id"):
+                    await create_notification(existing["customer_auth_id"], "shop_order", "Refund request declined",
+                                              f"The seller declined the refund for order #{order_id}: {order_update.decline_reason}. You can message the seller or contact support.",
+                                              metadata={"order_id": order_id})
+            except Exception:  # noqa: BLE001
+                pass
         if order_update.status is not None and order_update.status != existing.get("status"):
             await _notify_shop_order(order_id, "status", order_update.status)
         return _load_shop_order(order_id)
