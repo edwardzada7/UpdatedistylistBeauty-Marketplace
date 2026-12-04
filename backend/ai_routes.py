@@ -38,15 +38,27 @@ async def _ask(system: str, messages: List[Dict[str, str]], max_tokens: int = 40
     key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "The AI helper isn't switched on yet.")
-    body = {"model": os.getenv("AI_MODEL", "claude-haiku-5-5"), "max_tokens": max_tokens, "system": system, "messages": messages}
-    try:
-        async with httpx.AsyncClient(timeout=25) as c:
-            r = await c.post(API_URL, json=body, headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-    except Exception as e:
-        logging.warning("[ai] request failed: %s", e)
-        raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
+    models = [m for m in [os.getenv("AI_MODEL", "claude-haiku-5-5"), "claude-haiku-4-5"] if m]
+    r = None
+    for model in dict.fromkeys(models):  # configured model first, then a known-good fallback if it is not found
+        body = {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
+        try:
+            async with httpx.AsyncClient(timeout=25) as c:
+                r = await c.post(API_URL, json=body, headers={"x-api-key": key.strip().strip('"').strip("'"), "anthropic-version": "2023-06-01", "content-type": "application/json"})
+        except Exception as e:
+            logging.warning("[ai] request failed: %s", type(e).__name__)
+            raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
+        if r.status_code != 404:
+            break
     if r.status_code != 200:
         logging.warning("[ai] api error %s: %s", r.status_code, r.text[:300])
+        reason = r.text.lower()
+        if r.status_code in (401, 403):
+            raise HTTPException(502, "The AI helper's API key was rejected. Check ANTHROPIC_API_KEY on Railway.")
+        if "credit balance" in reason or r.status_code == 402:
+            raise HTTPException(502, "The AI helper's Anthropic account has no credit. Add credit in the Anthropic console.")
+        if r.status_code == 429 or r.status_code == 529:
+            raise HTTPException(502, "The AI helper is busy. Please try again in a moment.")
         raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
     parts = r.json().get("content") or []
     return "".join(p.get("text", "") for p in parts if p.get("type") == "text").strip()
