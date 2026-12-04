@@ -110,6 +110,11 @@ def register_reschedule_routes(api_router: APIRouter, supabase: Any, get_slots: 
         staff = b.get("staff_id")
         res = await get_slots(user["id"], new_date, duration, int(staff) if staff else None)
         slots = [_hhmm(s.get("time") if isinstance(s, dict) else s) for s in (res.get("slots") or [])]
+        from booking_overlap import assert_customer_free
+        assert_customer_free(
+            supabase, b.get("customer_auth_id"), new_date, new_time, duration,
+            is_home=(b.get("service_mode") == "home"), exclude_booking_id=b.get("id"),
+        )
         if new_date == b.get("booking_date"):
             # The booking's own current slot is free once it moves, so don't let it block itself.
             own = _hhmm(b.get("booking_time"))

@@ -6296,6 +6296,13 @@ async def create_booking(booking: BookingCreate):
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Selected time is no longer available. Please choose another slot."
                 )
+
+            # The customer can't be booked in two places at once
+            from booking_overlap import assert_customer_free
+            assert_customer_free(
+                supabase, customer_auth_id, booking.booking_date, booking.booking_time, service_duration,
+                is_home=(booking.service_mode or "in_store") == "home",
+            )
         
         # Check if bookings table exists
         if not check_table_exists("bookings"):
