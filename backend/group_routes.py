@@ -103,6 +103,20 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             out_members.append({**m, "lines": lines})
         return {**g, "total_amount": total, "members": out_members}
 
+    @api_router.get("/busy-times")
+    def busy_times(date: str, authorization: Optional[str] = Header(None)):
+        """The signed-in person's own busy ranges on a date, so the booking screen can grey out clashing slots."""
+        auth_id = need_user(authorization)
+        from booking_overlap import HOME_TRAVEL_GAP_MIN, busy_ranges
+        return {
+            "date": date[:10],
+            "travel_gap_min": HOME_TRAVEL_GAP_MIN,
+            "busy": [
+                {"start": r["start"].strftime("%H:%M"), "end": r["end"].strftime("%H:%M"), "home": r["home"]}
+                for r in busy_ranges(supabase, auth_id, date)
+            ],
+        }
+
     @api_router.post("/groups", status_code=201)
     async def create_group(body: GroupCreate, authorization: Optional[str] = Header(None)):
         auth_id = need_user(authorization)
