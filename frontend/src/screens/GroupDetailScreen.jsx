@@ -74,7 +74,7 @@ const GroupDetailScreen = () => {
         <div>
           <h1 className="text-xl font-semibold">{group.title}</h1>
           <p className="text-sm text-muted-foreground capitalize">
-            {group.group_type || "group"} · {group.status}
+            {group.group_type || "group"} · {group.progress?.label || group.status}
           </p>
         </div>
       </div>
@@ -84,6 +84,11 @@ const GroupDetailScreen = () => {
           <CardContent className="p-4">
             <p className="font-medium">
               {m.name}
+              {!m.member_auth_id && m.email ? (
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {m.email} · {m.whatsapp} · {m.invite_status === "accepted" ? "guest accepted" : m.invite_status === "declined" ? "declined" : "invite emailed"}
+                </span>
+              ) : null}
               {m.member_auth_id ? (
                 <span className="ml-2 text-xs text-muted-foreground">
                   {m.invite_status === "accepted" ? "joined" : m.invite_status === "declined" ? "declined" : "invited"}

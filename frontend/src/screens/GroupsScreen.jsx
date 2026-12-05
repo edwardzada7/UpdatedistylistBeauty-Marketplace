@@ -130,7 +130,7 @@ const GroupsScreen = () => {
                   <div>
                     <p className="font-medium">{g.title}</p>
                     <p className="text-sm text-muted-foreground capitalize">
-                      {g.group_type || "group"} · {g.status}
+                      {g.group_type || "group"} · {g.progress?.label || g.status}
                     </p>
                   </div>
                 </div>

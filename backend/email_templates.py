@@ -144,3 +144,20 @@ def safety_alert_email(subject: str, lines: Iterable[str]) -> Tuple[str, str, st
     html = layout("Safety alert", items, preheader=subject,
                   footer="This alert was sent by iStylist's safety system. If someone is in danger, call the local emergency number now.")
     return subject, html, _strip("\n".join(lines))
+
+
+# ---------------------------------------------------------------- group booking invitation
+
+def group_invite_email(organiser: str, group_title: str, member: str, lines: Iterable[str], link: str) -> Tuple[str, str, str]:
+    items = "".join(f"<li>{esc(x)}</li>" for x in lines)
+    body = (
+        f"<p>Hi {esc(member)}, {esc(organiser)} has booked you into <b>{esc(group_title)}</b> on iStylist.</p>"
+        f"<ul>{items}</ul>"
+        + _button(link, "View details and respond")
+        + "<p style='color:#6b7280;font-size:13px'>You can accept or decline, and you can sign up for a free account or continue as a guest. "
+          "This link is private to you and expires after 7 days or when the session starts.</p>"
+    )
+    subj = f"{organiser} invited you to {group_title}"
+    html = layout("You're invited", body, preheader=f"{organiser} booked you into {group_title}", footer="You received this because someone entered your email for a group booking.")
+    text = f"{organiser} booked you into {group_title}.\n" + "\n".join(lines) + f"\nView details and respond: {link}"
+    return subj, html, text

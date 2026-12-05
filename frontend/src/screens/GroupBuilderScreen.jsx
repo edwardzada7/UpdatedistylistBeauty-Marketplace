@@ -129,6 +129,8 @@ const GroupBuilderScreen = () => {
   const [groupType, setGroupType] = useState("friends");
   const [members, setMembers] = useState([]);
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [linked, setLinked] = useState(null);
   const [results, setResults] = useState([]);
   const [providers, setProviders] = useState([]);
@@ -158,12 +160,18 @@ const GroupBuilderScreen = () => {
 
   const addMember = () => {
     if (!name.trim()) return;
+    if (!linked) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email.trim())) return toast.error("Enter their email so we can send the invitation");
+      if (whatsapp.replace(/\D/g, "").length < 7) return toast.error("Enter their WhatsApp number");
+    }
     if (members.length >= MAX_MEMBERS) {
       toast.error(`A group can have at most ${MAX_MEMBERS} people`);
       return;
     }
-    setMembers((m) => [...m, { key: keyRef.current++, name: name.trim(), member_auth_id: linked?.auth_id || null, lines: [] }]);
+    setMembers((m) => [...m, { key: keyRef.current++, name: name.trim(), member_auth_id: linked?.auth_id || null, email: linked ? "" : email.trim(), whatsapp: linked ? "" : whatsapp.trim(), lines: [] }]);
     setName("");
+    setEmail("");
+    setWhatsapp("");
     setLinked(null);
   };
 
@@ -182,6 +190,8 @@ const GroupBuilderScreen = () => {
         members: members.map((m) => ({
           name: m.name,
           member_auth_id: m.member_auth_id || undefined,
+          email: m.email || undefined,
+          whatsapp: m.whatsapp || undefined,
           lines: m.lines.map((l) => ({
             provider_id: l.provider_id,
             service_ids: l.service_ids,
@@ -247,14 +257,20 @@ const GroupBuilderScreen = () => {
           {r.name} (has an account)
         </button>
       ))}
-      <p className="text-xs text-muted-foreground mb-4">People with an account can accept, see their session and pay their own share. Up to {MAX_MEMBERS} people.</p>
+      {name.trim().length > 0 && !linked && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-1">
+          <Input type="email" placeholder="Their email (required)" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input type="tel" placeholder="Their WhatsApp number (required)" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground mb-4">People with an account can accept, see their session and pay their own share. Anyone without one gets an email invitation to accept, decline, sign up or continue as a guest. Up to {MAX_MEMBERS} people.</p>
 
       {members.map((m) => (
         <Card key={m.key} className="mb-3">
           <CardContent className="p-4">
             <p className="font-medium">
               {m.name}
-              {m.member_auth_id ? <span className="ml-2 text-xs text-muted-foreground">has an account</span> : null}
+              {m.member_auth_id ? <span className="ml-2 text-xs text-muted-foreground">has an account</span> : <span className="ml-2 text-xs text-muted-foreground">{m.email} · {m.whatsapp}</span>}
             </p>
             {m.lines.map((l, i) => (
               <div key={`${l.provider_id}-${l.booking_time}-${i}`} className="flex justify-between items-center text-sm mt-2">
