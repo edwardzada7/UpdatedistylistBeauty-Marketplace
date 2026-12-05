@@ -1,0 +1,88 @@
+// Help Center topics for the web app (mirrors the mobile app's Help Center, with web wording).
+export const HELP_TOPICS = [
+  { id: "book", audience: "customer", title: "How do I book a service?", steps: [
+    "Search or browse and open a provider.",
+    "Choose a service, then a date and a free time. If the provider has staff, you can pick who and see their gender.",
+    "For a home visit, share your address. The travel fee is shown before you pay.",
+    "Confirm the booking. Your payment is taken from your wallet and held safely.",
+  ] },
+  { id: "wallet", audience: "customer", title: "How do my wallet and payment work?", steps: [
+    "Top up your wallet from the Wallet page.",
+    "When you book, the amount moves into escrow. That means we hold it, not the provider.",
+    "When the session is marked completed, the money is released to the provider.",
+    "If the provider cancels or declines, your money comes back to you.",
+  ] },
+  { id: "reschedule", audience: "customer", title: "Can I change or cancel a booking?", steps: [
+    "Open the booking in Bookings. Rescheduling is free up to 30 minutes before the appointment, up to 2 changes.",
+    "The other side has to accept a new time. Your payment stays safely held meanwhile.",
+    "To cancel, use Cancel on the booking. The cancellation rules are shown before you confirm.",
+  ] },
+  { id: "group", audience: "customer", title: "How do I book for a group?", steps: [
+    "From Home, open Group booking, then New group.",
+    "Choose the kind of group (family, friends, colleagues and so on) and give it a name.",
+    "Add each person, then pick one service, date and time for them. If a person has an iStylist account, pick it so they get an invitation.",
+    "Create the group. You can pay for everyone from your wallet, or members who joined can pay their own share from their own wallet.",
+    "An unpaid session can be moved to another time or removed (opt out) until it is paid.",
+  ] },
+  { id: "shop-order", audience: "customer", title: "How do shop orders and refunds work?", steps: [
+    "Orders show their status: placed, accepted, shipped, delivered.",
+    "If something is wrong, ask the seller for a refund from the order. Say why, and add photos if you can (the mobile app lets you attach them).",
+    "You can ask once per order, and only within the seller's return window after delivery.",
+    "Refunds are paid by the seller by hand. They mark the order Refunded with a transfer reference, or decline with a reason.",
+    "If you disagree with a decline, you can ask the platform to review it once.",
+  ] },
+  { id: "setup", audience: "provider", title: "How do I get my profile ready?", steps: [
+    "Add a profile photo, a short bio, your services and your working hours.",
+    "Set your area and location so customers nearby can find you.",
+    "Follow the Get started checklist on your dashboard, or open My Growth to see what is left.",
+    "Verify your identity (KYC) to earn the verified tick.",
+  ] },
+  { id: "requests", audience: "provider", title: "How do I handle booking requests?", steps: [
+    "New requests appear in Bookings under Pending. Confirm or decline them quickly.",
+    "On the day, check the customer in and start the session.",
+    "You can mark a session completed 15 minutes after it starts. This releases your payment.",
+    "Use Mark No-Show if the customer does not turn up.",
+  ] },
+  { id: "payouts", audience: "provider", title: "How do I get paid?", steps: [
+    "Your earnings arrive in your wallet after a session is completed, minus the 7% iStylist commission.",
+    "Open Withdraw, enter the amount and confirm.",
+    "There is a ₦100 withdrawal fee. Withdrawals are paid out by hand, so they are not instant.",
+  ] },
+  { id: "staff", audience: "provider", title: "How do I add staff?", steps: [
+    "Business accounts can open Manage Staff and add a person.",
+    "Enter the name, role and gender, and add a photo and a short bio.",
+    "Choose which services each staff member offers. Customers can then book a specific person.",
+  ] },
+  { id: "shop", audience: "provider", title: "How does my shop work?", steps: [
+    "Add your own products from Shop. Official products can be listed for resale from the marketplace.",
+    "Use Buy for My Shop to buy official stock outright; it stays private until you list it from Inventory.",
+    "Set your return and delivery policy so buyers know what to expect.",
+    "Update each order as it moves: accepted, shipped, delivered. Delivery is handled by you.",
+  ] },
+  { id: "shop-refund", audience: "provider", title: "What do I do when a buyer asks for a refund?", steps: [
+    "Open the order. The buyer's reason and any photos are shown.",
+    "If you agree, pay the buyer back yourself, then set the order to Refunded and enter the transfer reference. Refunds are manual.",
+    "If you do not agree, decline with a short reason. The buyer is told and can ask the platform to review it.",
+  ] },
+  { id: "safety", audience: "both", title: "How do I stay safe?", steps: [
+    "Keep chats and payments inside iStylist so you are protected.",
+    "Do not share phone numbers or bank details in chat.",
+    "Use Report on a profile, event or message if something feels wrong, and set an emergency contact in Safety settings.",
+  ] },
+];
+
+export const CUSTOMER_TOUR = [
+  { title: "Find your stylist", body: "Search by service, area or gender. Open a provider to see photos, reviews and prices." },
+  { title: "Book a time", body: "Pick a service and a free time. Some providers can come to you for a home visit." },
+  { title: "Your money is safe", body: "Top up your wallet and pay. We hold the money until your session is done, then release it to the provider." },
+  { title: "Book for a group", body: "Family, friends or colleagues? Use Group booking on the home page to book several people at once." },
+  { title: "Need help?", body: "Open the Help Center any time from the Help link, or message your provider from Messages." },
+];
+
+export const PROVIDER_TOUR = [
+  { title: "Set up your profile", body: "Add a photo, a short bio, your services and working hours. The Get started checklist shows what is left." },
+  { title: "Get bookings", body: "Confirm or decline new requests quickly. Customers pick providers who reply fast." },
+  { title: "Get paid", body: "After the session, mark it completed (allowed 15 minutes after it starts). Your money is released to your wallet, and you can withdraw to your bank." },
+  { title: "Staff and shop", body: "Business accounts can add staff members. You can also sell products in your shop and buy stock from other providers." },
+  { title: "Stay safe", body: "Keep chats and payments inside iStylist so you are protected. Use Report if anything feels wrong." },
+];
