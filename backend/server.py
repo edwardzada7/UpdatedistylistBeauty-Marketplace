@@ -11740,7 +11740,7 @@ try:
 
     try:
         from group_routes import register_group_routes
-        register_group_routes(api_router, supabase, create_booking, pay_booking_with_wallet, BookingCreate)
+        register_group_routes(api_router, supabase, create_booking, pay_booking_with_wallet, BookingCreate, create_notification)
         logging.info("[startup] group routes registered")
     except Exception as _ge:
         logging.warning("[startup] group routes NOT registered: %s", _ge)

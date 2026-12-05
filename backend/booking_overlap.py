@@ -53,7 +53,7 @@ def assert_customer_free(
     try:
         rows = (
             supabase.table("bookings")
-            .select("id, booking_time, status, service_mode, created_at, provider_id")
+            .select("id, booking_time, status, service_mode, created_at, provider_id, group_id, member_id")
             .eq("customer_auth_id", customer_auth_id)
             .eq("booking_date", str(booking_date)[:10])
             .in_("status", list(OPEN_STATES))
@@ -63,6 +63,37 @@ def assert_customer_free(
         )
     except Exception:  # noqa: BLE001
         return
+
+    # Party bookings are owned by the organiser: they only count for the person they are for.
+    linked_ids = set()
+    try:
+        linked = (
+            supabase.table("booking_group_members")
+            .select("id")
+            .eq("member_auth_id", customer_auth_id)
+            .eq("invite_status", "accepted")
+            .execute()
+            .data
+            or []
+        )
+        linked_ids = {m["id"] for m in linked}
+        rows = [r for r in rows if not r.get("group_id") or r.get("member_id") in linked_ids]
+        if linked_ids:
+            have = {r["id"] for r in rows}
+            for r in (
+                supabase.table("bookings")
+                .select("id, booking_time, status, service_mode, created_at, provider_id, group_id, member_id")
+                .in_("member_id", list(linked_ids))
+                .eq("booking_date", str(booking_date)[:10])
+                .in_("status", list(OPEN_STATES))
+                .execute()
+                .data
+                or []
+            ):
+                if r["id"] not in have:
+                    rows.append(r)
+    except Exception:  # noqa: BLE001
+        rows = [r for r in rows if not r.get("group_id")]
 
     now_utc = datetime.utcnow()
     others = []

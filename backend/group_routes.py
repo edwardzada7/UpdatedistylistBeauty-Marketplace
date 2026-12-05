@@ -36,6 +36,7 @@ class LineIn(BaseModel):
 class MemberIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     phone: Optional[str] = Field(None, max_length=30)
+    member_auth_id: Optional[str] = Field(None, max_length=64)
     lines: List[LineIn] = Field(..., min_length=1)
 
 
@@ -45,7 +46,7 @@ class GroupCreate(BaseModel):
     members: List[MemberIn] = Field(..., min_length=1, max_length=MAX_MEMBERS)
 
 
-def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: Callable, pay_with_wallet: Callable, booking_model: Any) -> None:
+def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: Callable, pay_with_wallet: Callable, booking_model: Any, notify: Optional[Callable] = None) -> None:
     def first(query) -> Optional[dict]:
         rows = query.limit(1).execute().data or []
         return rows[0] if rows else None
@@ -116,10 +117,25 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
 
+        # A member with an account can't be booked over her own bookings (the organiser herself included)
+        from booking_overlap import assert_customer_free
+        for m in body.members:
+            if not m.member_auth_id:
+                continue
+            if m.member_auth_id != auth_id and not first(supabase.table("users").select("id").eq("auth_id", m.member_auth_id)):
+                raise HTTPException(status_code=404, detail=f"{m.name}: that account was not found")
+            for l in m.lines:
+                try:
+                    assert_customer_free(supabase, m.member_auth_id, l.booking_date, l.booking_time, line_minutes(l),
+                                         is_home=(l.service_mode or "in_store") == "home")
+                except HTTPException as he:
+                    raise HTTPException(status_code=he.status_code, detail=f"{m.name}: {he.detail}")
+
         g = supabase.table("booking_groups").insert({
             "organiser_auth_id": auth_id, "title": body.title.strip(), "event_date": body.event_date,
         }).execute().data[0]
         created: List[int] = []
+        invited: List[tuple] = []
         try:
             from booking_overlap import SKIP_OVERLAP
             token = SKIP_OVERLAP.set(True)
@@ -127,7 +143,10 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                 for m in body.members:
                     mrow = supabase.table("booking_group_members").insert({
                         "group_id": g["id"], "name": m.name.strip(), "phone": (m.phone or "").strip() or None,
+                        "member_auth_id": m.member_auth_id or None,
+                        "invite_status": ("accepted" if m.member_auth_id == auth_id else "invited") if m.member_auth_id else "none",
                     }).execute().data[0]
+                    invited.append((m.member_auth_id, m.name)) if m.member_auth_id and m.member_auth_id != auth_id else None
                     for l in m.lines:
                         try:
                             res = await create_booking(booking_model(
@@ -153,6 +172,18 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                     pass
             supabase.table("booking_groups").delete().eq("id", g["id"]).execute()
             raise
+        try:
+            organiser = first(supabase.table("users").select("name").eq("auth_id", auth_id)) or {}
+            for who, _nm in invited:
+                if notify is None:
+                    break
+                await notify(
+                    who, "party_invite", "You were added to a party",
+                    f"{organiser.get('name') or 'Someone'} added you to \"{body.title.strip()}\". Open Parties to accept or decline.",
+                    actor_auth_id=auth_id, metadata={"group_id": g["id"]},
+                )
+        except Exception as ne:  # noqa: BLE001
+            logger.warning("party invite notification failed: %s", ne)
         d = describe(g)
         supabase.table("booking_groups").update({"total_amount": d["total_amount"], "updated_at": datetime.utcnow().isoformat()}).eq("id", g["id"]).execute()
         return d
@@ -162,6 +193,61 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         auth_id = need_user(authorization)
         rows = supabase.table("booking_groups").select("*").eq("organiser_auth_id", auth_id).order("id", desc=True).execute().data or []
         return rows
+
+    @api_router.get("/groups/search-users")
+    def search_users(q: str, authorization: Optional[str] = Header(None)):
+        """Find an account to link to a party member. Name only, no contact details, at most 8 results."""
+        auth_id = need_user(authorization)
+        term = (q or "").strip()
+        if len(term) < 3:
+            return []
+        rows = supabase.table("users").select("auth_id, name").ilike("name", f"%{term}%").limit(8).execute().data or []
+        return [{"auth_id": r["auth_id"], "name": r.get("name")} for r in rows if r.get("auth_id") and r["auth_id"] != auth_id]
+
+    @api_router.get("/groups/invites")
+    def my_invites(authorization: Optional[str] = Header(None)):
+        auth_id = need_user(authorization)
+        ms = supabase.table("booking_group_members").select("id, group_id, name").eq("member_auth_id", auth_id).eq("invite_status", "invited").execute().data or []
+        out = []
+        for m in ms:
+            g = first(supabase.table("booking_groups").select("id, title, event_date, organiser_auth_id, status").eq("id", m["group_id"]))
+            if not g or g.get("status") == "canceled":
+                continue
+            org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
+            n = len(supabase.table("bookings").select("id").eq("member_id", m["id"]).execute().data or [])
+            out.append({"group_id": g["id"], "title": g["title"], "event_date": g.get("event_date"), "organiser_name": org.get("name"), "member_name": m["name"], "sessions": n})
+        return out
+
+    @api_router.post("/groups/{group_id}/respond")
+    def respond_invite(group_id: int, body: dict, authorization: Optional[str] = Header(None)):
+        auth_id = need_user(authorization)
+        action = str((body or {}).get("action") or "")
+        if action not in ("accept", "decline"):
+            raise HTTPException(status_code=400, detail="action must be accept or decline")
+        m = first(supabase.table("booking_group_members").select("*").eq("group_id", group_id).eq("member_auth_id", auth_id).eq("invite_status", "invited"))
+        if not m:
+            raise HTTPException(status_code=404, detail="No invitation found")
+        supabase.table("booking_group_members").update({"invite_status": "accepted" if action == "accept" else "declined"}).eq("id", m["id"]).execute()
+        return {"status": "accepted" if action == "accept" else "declined"}
+
+    @api_router.get("/groups/my-sessions")
+    def my_sessions(authorization: Optional[str] = Header(None)):
+        """Sessions booked for me by someone else's party. No prices: the organiser may be paying as a gift."""
+        auth_id = need_user(authorization)
+        ms = supabase.table("booking_group_members").select("id, group_id").eq("member_auth_id", auth_id).eq("invite_status", "accepted").execute().data or []
+        out = []
+        for m in ms:
+            g = first(supabase.table("booking_groups").select("id, title, organiser_auth_id").eq("id", m["group_id"]))
+            if not g or g["organiser_auth_id"] == auth_id:
+                continue
+            org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
+            for b in supabase.table("bookings").select("id, provider_id, booking_date, booking_time, status, service_mode").eq("member_id", m["id"]).execute().data or []:
+                prov = first(supabase.table("users").select("name").eq("auth_id", b["provider_id"])) or {}
+                out.append({"group_id": g["id"], "party": g["title"], "booked_by": org.get("name"), "booking_id": b["id"],
+                            "provider_name": prov.get("name"), "booking_date": b.get("booking_date"), "booking_time": b.get("booking_time"),
+                            "status": b.get("status"), "service_mode": b.get("service_mode")})
+        out.sort(key=lambda x: (str(x["booking_date"]), str(x["booking_time"])))
+        return out
 
     @api_router.get("/groups/{group_id}")
     def get_group(group_id: int, authorization: Optional[str] = Header(None)):
