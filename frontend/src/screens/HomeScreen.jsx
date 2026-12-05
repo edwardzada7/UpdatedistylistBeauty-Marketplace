@@ -1,5 +1,6 @@
 import AppTour from "@/components/AppTour";
 import GuestPromptBar from "@/components/GuestPromptBar";
+import { PENDING_INVITE_KEY } from "@/screens/GroupInviteScreen";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useState, useEffect, useCallback } from "react";
 import DiscoverSections from "@/components/DiscoverSections";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Scissors, Wallet, User, Star, CheckCircle2, Grid3X3, Sparkles, Heart, ShoppingBag, Users, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
-import { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
+import api, { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
 import LevelBadge from "@/components/LevelBadge";
@@ -39,6 +40,50 @@ const HomeScreen = () => {
   const [loading, setLoading] = useState(true);
   const [feedPreview, setFeedPreview] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
+
+  // If this person just signed up from a group invitation email, link their new account to the invited seat.
+  useEffect(() => {
+    if (!userData?.auth_id) return;
+    let token = null;
+    try {
+      token = localStorage.getItem(PENDING_INVITE_KEY);
+    } catch {
+      token = null;
+    }
+    if (!token) return;
+    api
+      .post("/groups/claim-invite", { token })
+      .catch(() => {})
+      .finally(() => {
+        try {
+          localStorage.removeItem(PENDING_INVITE_KEY);
+        } catch {
+          /* ignore */
+        }
+      });
+  }, [userData?.auth_id]);
+
+  // If this person just signed up from a group invitation email, link their new account to the invited seat.
+  useEffect(() => {
+    if (!userData?.auth_id) return;
+    let token = null;
+    try {
+      token = localStorage.getItem(PENDING_INVITE_KEY);
+    } catch {
+      token = null;
+    }
+    if (!token) return;
+    api
+      .post("/groups/claim-invite", { token })
+      .catch(() => {})
+      .finally(() => {
+        try {
+          localStorage.removeItem(PENDING_INVITE_KEY);
+        } catch {
+          /* ignore */
+        }
+      });
+  }, [userData?.auth_id]);
 
   // Redirect providers to dashboard
   useEffect(() => {

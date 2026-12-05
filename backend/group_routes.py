@@ -7,6 +7,9 @@ Tables: migrations/phase57_group_booking.sql. Phase 3 (members paying their own 
 from __future__ import annotations
 
 import logging
+import os
+import re
+import secrets
 from datetime import datetime, timedelta
 from typing import Any, Callable, List, Optional
 
@@ -14,6 +17,8 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from consultation_routes import _current_auth_id
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +42,8 @@ class LineIn(BaseModel):
 class MemberIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     phone: Optional[str] = Field(None, max_length=30)
+    email: Optional[str] = Field(None, max_length=160)
+    whatsapp: Optional[str] = Field(None, max_length=30)
     member_auth_id: Optional[str] = Field(None, max_length=64)
     lines: List[LineIn] = Field(..., min_length=1)
 
@@ -48,7 +55,7 @@ class GroupCreate(BaseModel):
     members: List[MemberIn] = Field(..., min_length=1, max_length=MAX_MEMBERS)
 
 
-def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: Callable, pay_with_wallet: Callable, booking_model: Any, notify: Optional[Callable] = None) -> None:
+def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: Callable, pay_with_wallet: Callable, booking_model: Any, notify: Optional[Callable] = None, get_slots: Optional[Callable] = None) -> None:
     def first(query) -> Optional[dict]:
         rows = query.limit(1).execute().data or []
         return rows[0] if rows else None
@@ -75,6 +82,45 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             raise HTTPException(status_code=404, detail="Group not found")
         return g
 
+    def progress_of(statuses: list) -> dict:
+        """Plain-language progress for a whole group, e.g. 'Awaiting payment (1 of 3 paid)'."""
+        live = [s for s in statuses if s not in ("canceled", "declined")]
+        total = len(live)
+        if total == 0:
+            return {"key": "canceled", "label": "Cancelled", "paid": 0, "total": 0, "completed": 0}
+        unpaid = sum(1 for s in live if s == "pending_payment")
+        done = sum(1 for s in live if s == "completed")
+        paid = total - unpaid
+        if done == total:
+            key, label = "completed", "Completed"
+        elif any(s in ("checked_in", "in_session") for s in live):
+            key, label = "in_progress", "In progress"
+        elif unpaid:
+            key, label = "awaiting_payment", f"Awaiting payment ({paid} of {total} paid)"
+        elif done:
+            key, label = "in_progress", f"In progress ({done} of {total} completed)"
+        else:
+            key, label = "confirmed", "Confirmed"
+        return {"key": key, "label": label, "paid": paid, "total": total, "completed": done}
+
+    def public_url() -> str:
+        return (os.environ.get("PUBLIC_APP_URL") or "https://app.istylist.online").rstrip("/")
+
+    def send_guest_invite(g: dict, member: dict, d: dict) -> None:
+        """Email the invitation link. Best effort: the organiser can still see and pay for the booking if it fails."""
+        try:
+            import email_service
+            from email_templates import group_invite_email
+            if not member.get("email") or not email_service.email_configured():
+                return
+            org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
+            mine = next((m for m in d["members"] if m["id"] == member["id"]), None) or {"lines": []}
+            lines = [f"{ln.get('provider_name') or 'Provider'} on {ln.get('booking_date')} at {str(ln.get('booking_time'))[:5]}" for ln in mine["lines"]]
+            subj, html, text = group_invite_email(org.get("name") or "Someone", g.get("title") or "a group booking", member.get("name") or "there", lines, f"{public_url()}/group-invite/{member['invite_token']}")
+            email_service.send_email(member["email"], subj, html, text, idempotency_key=f"group-invite-{member['id']}")
+        except Exception as ee:  # noqa: BLE001
+            logger.warning("group invite email failed: %s", type(ee).__name__)
+
     def describe(g: dict) -> dict:
         members = supabase.table("booking_group_members").select("*").eq("group_id", g["id"]).order("id").execute().data or []
         bookings = supabase.table("bookings").select("*").eq("group_id", g["id"]).execute().data or []
@@ -84,24 +130,97 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             for bs in supabase.table("booking_services").select("booking_id, price, duration_minutes, service_id").in_("booking_id", bids).execute().data or []:
                 svc_by_booking.setdefault(bs["booking_id"], []).append(bs)
         names = {}
+        uids = {}
         pids = list({b["provider_id"] for b in bookings if b.get("provider_id")})
         if pids:
-            for u in supabase.table("users").select("auth_id, name").in_("auth_id", pids).execute().data or []:
+            for u in supabase.table("users").select("id, auth_id, name").in_("auth_id", pids).execute().data or []:
                 names[u["auth_id"]] = u.get("name")
+                uids[u["auth_id"]] = u.get("id")
         total = 0.0
         out_members = []
         for m in members:
             lines = []
             for b in [x for x in bookings if x.get("member_id") == m["id"]]:
                 price = sum(float(s.get("price") or 0) for s in svc_by_booking.get(b["id"], [])) + float(b.get("travel_fee") or 0)
-                total += price
+                if b.get("status") != "canceled":
+                    total += price
                 lines.append({
+                    "provider_user_id": uids.get(b.get("provider_id")),
+                    "duration": sum(int(s.get("duration_minutes") or 0) for s in svc_by_booking.get(b["id"], [])) or 60,
                     "booking_id": b["id"], "provider_name": names.get(b.get("provider_id")),
                     "booking_date": b.get("booking_date"), "booking_time": b.get("booking_time"),
                     "status": b.get("status"), "amount": price, "paid_by_member": bool(b.get("payer_auth_id")),
                 })
-            out_members.append({**m, "lines": lines})
-        return {**g, "total_amount": total, "members": out_members}
+            out_members.append({**{k: v for k, v in m.items() if k != "invite_token"}, "lines": lines})
+        return {**g, "total_amount": total, "members": out_members, "progress": progress_of([b.get("status") for b in bookings])}
+
+    def guest_member(token: str) -> tuple:
+        m = first(supabase.table("booking_group_members").select("*").eq("invite_token", token)) if token else None
+        if not m:
+            raise HTTPException(status_code=404, detail="This invitation link is not valid")
+        exp = m.get("invite_expires_at")
+        try:
+            expired = bool(exp) and datetime.fromisoformat(str(exp).replace("Z", "+00:00")).replace(tzinfo=None) < datetime.utcnow()
+        except Exception:  # noqa: BLE001
+            expired = False
+        g = first(supabase.table("booking_groups").select("*").eq("id", m["group_id"]))
+        return m, g, expired
+
+    @api_router.get("/group-invites/{token}")
+    def guest_invite_view(token: str):
+        """Public (no sign-in): what the invited person sees. No prices and no other members' details."""
+        m, g, expired = guest_member(token)
+        d = describe(g)
+        mine = next((x for x in d["members"] if x["id"] == m["id"]), {"lines": []})
+        org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
+        return {
+            "title": g.get("title"), "group_type": g.get("group_type"), "organiser_name": org.get("name"),
+            "member_name": m.get("name"), "invite_status": m.get("invite_status"), "expired": expired,
+            "linked": bool(m.get("member_auth_id")),
+            "lines": [{"provider_name": ln["provider_name"], "booking_date": ln["booking_date"], "booking_time": ln["booking_time"], "status": ln["status"]} for ln in mine["lines"] if ln["status"] != "canceled"],
+        }
+
+    @api_router.post("/group-invites/{token}/respond")
+    async def guest_invite_respond(token: str, body: dict):
+        m, g, expired = guest_member(token)
+        action = str((body or {}).get("action") or "")
+        if action not in ("accept", "decline"):
+            raise HTTPException(status_code=400, detail="Choose accept or decline")
+        if expired:
+            raise HTTPException(status_code=410, detail="This invitation has expired. Ask the organiser to send a new one.")
+        if g.get("status") == "canceled":
+            raise HTTPException(status_code=409, detail="This group booking was cancelled")
+        now = datetime.utcnow().isoformat()
+        supabase.table("booking_group_members").update({"invite_status": "accepted" if action == "accept" else "declined", "responded_at": now}).eq("id", m["id"]).execute()
+        if action == "decline":
+            # Free the slots that were never paid for; paid ones are left for the organiser to sort out
+            for b in supabase.table("bookings").select("id, status").eq("member_id", m["id"]).execute().data or []:
+                if b.get("status") == "pending_payment":
+                    supabase.table("bookings").update({"status": "canceled"}).eq("id", b["id"]).execute()
+            refresh_group(g)
+        try:
+            if notify is not None:
+                await notify(g["organiser_auth_id"], "party_update", f"{m.get('name') or 'A guest'} {'accepted' if action == 'accept' else 'declined'}",
+                             f"{m.get('name') or 'A guest'} {'accepted' if action == 'accept' else 'declined'} the invitation to \"{g.get('title')}\"."
+                             + ("" if action == "accept" else " Any unpaid sessions for them were released."),
+                             metadata={"group_id": g["id"]})
+        except Exception as ne:  # noqa: BLE001
+            logger.warning("guest respond notification failed: %s", ne)
+        return {"status": "success", "invite_status": "accepted" if action == "accept" else "declined"}
+
+    @api_router.post("/groups/claim-invite")
+    def claim_invite(body: dict, authorization: Optional[str] = Header(None)):
+        """After signing up from an invitation email, link the new account to the invited seat."""
+        auth_id = need_user(authorization)
+        m, g, expired = guest_member(str((body or {}).get("token") or ""))
+        if expired:
+            raise HTTPException(status_code=410, detail="This invitation has expired")
+        if m.get("member_auth_id") and m["member_auth_id"] != auth_id:
+            raise HTTPException(status_code=409, detail="This invitation was already claimed by another account")
+        if g.get("organiser_auth_id") == auth_id:
+            raise HTTPException(status_code=400, detail="You can't claim an invitation to your own group")
+        supabase.table("booking_group_members").update({"member_auth_id": auth_id}).eq("id", m["id"]).execute()
+        return {"status": "success", "group_id": g["id"]}
 
     @api_router.get("/busy-times")
     def busy_times(date: str, authorization: Optional[str] = Header(None)):
@@ -132,6 +251,13 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         user = first(supabase.table("users").select("id").eq("auth_id", auth_id))
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
+        # Someone without an iStylist account needs full contact details so they can be invited by email
+        for m in body.members:
+            if not m.member_auth_id:
+                if not EMAIL_RE.match((m.email or "").strip()):
+                    raise HTTPException(status_code=400, detail=f"{m.name}: enter a valid email address so we can send the invitation")
+                if len(re.sub(r"\D", "", m.whatsapp or "")) < 7:
+                    raise HTTPException(status_code=400, detail=f"{m.name}: enter a WhatsApp number")
 
         # A member with an account can't be booked over her own bookings (the organiser herself included)
         from booking_overlap import assert_customer_free
@@ -158,16 +284,24 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             g = supabase.table("booking_groups").insert(row).execute().data[0]
         created: List[int] = []
         invited: List[tuple] = []
+        guests: List[dict] = []
         try:
             from booking_overlap import SKIP_OVERLAP
             token = SKIP_OVERLAP.set(True)
             try:
                 for m in body.members:
+                    first_start = min(start_of(l) for l in m.lines)
+                    guest = not m.member_auth_id
                     mrow = supabase.table("booking_group_members").insert({
                         "group_id": g["id"], "name": m.name.strip(), "phone": (m.phone or "").strip() or None,
                         "member_auth_id": m.member_auth_id or None,
-                        "invite_status": ("accepted" if m.member_auth_id == auth_id else "invited") if m.member_auth_id else "none",
+                        "invite_status": ("accepted" if m.member_auth_id == auth_id else "invited") if m.member_auth_id else "invited",
+                        "email": (m.email or "").strip().lower() or None, "whatsapp": (m.whatsapp or "").strip() or None,
+                        **({"invite_token": secrets.token_urlsafe(24),
+                            "invite_expires_at": min(datetime.utcnow() + timedelta(days=7), first_start).isoformat()} if guest else {}),
                     }).execute().data[0]
+                    if guest:
+                        guests.append(mrow)
                     invited.append((m.member_auth_id, m.name)) if m.member_auth_id and m.member_auth_id != auth_id else None
                     for l in m.lines:
                         try:
@@ -207,6 +341,8 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         except Exception as ne:  # noqa: BLE001
             logger.warning("party invite notification failed: %s", ne)
         d = describe(g)
+        for gm in guests:
+            send_guest_invite(g, gm, d)
         supabase.table("booking_groups").update({"total_amount": d["total_amount"], "updated_at": datetime.utcnow().isoformat()}).eq("id", g["id"]).execute()
         return d
 
@@ -214,6 +350,12 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
     def my_groups(authorization: Optional[str] = Header(None)):
         auth_id = need_user(authorization)
         rows = supabase.table("booking_groups").select("*").eq("organiser_auth_id", auth_id).order("id", desc=True).execute().data or []
+        if rows:
+            by_group: dict = {}
+            for b in supabase.table("bookings").select("group_id, status").in_("group_id", [r["id"] for r in rows]).execute().data or []:
+                by_group.setdefault(b["group_id"], []).append(b.get("status"))
+            for r in rows:
+                r["progress"] = progress_of(by_group.get(r["id"], []))
         return rows
 
     @api_router.get("/groups/search-users")
@@ -264,13 +406,14 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                 continue
             org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
             for b in supabase.table("bookings").select("id, provider_id, booking_date, booking_time, status, service_mode, travel_fee").eq("member_id", m["id"]).execute().data or []:
-                prov = first(supabase.table("users").select("name").eq("auth_id", b["provider_id"])) or {}
+                prov = first(supabase.table("users").select("id, name").eq("auth_id", b["provider_id"])) or {}
                 owe = None
+                dur = sum(int(x.get("duration_minutes") or 0) for x in supabase.table("booking_services").select("duration_minutes").eq("booking_id", b["id"]).execute().data or []) or 60
                 if b.get("status") == "pending_payment":
                     owe = sum(float(x.get("price") or 0) for x in supabase.table("booking_services").select("price").eq("booking_id", b["id"]).execute().data or []) + float(b.get("travel_fee") or 0)
                 out.append({"group_id": g["id"], "party": g["title"], "booked_by": org.get("name"), "booking_id": b["id"],
                             "provider_name": prov.get("name"), "booking_date": b.get("booking_date"), "booking_time": b.get("booking_time"),
-                            "status": b.get("status"), "service_mode": b.get("service_mode"), "amount_due": owe})
+                            "status": b.get("status"), "service_mode": b.get("service_mode"), "amount_due": owe, "provider_user_id": prov.get("id"), "duration": dur})
         out.sort(key=lambda x: (str(x["booking_date"]), str(x["booking_time"])))
         return out
 
@@ -340,6 +483,95 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         except Exception as ne:  # noqa: BLE001
             logger.warning("party paid notification failed: %s", ne)
         return {"status": "success", "message": "Your share is paid", "amount": need}
+
+    def line_actor(group_id: int, booking_id: int, auth_id: str):
+        """Organiser, or the linked member the line is for, may change an UNPAID line. Returns (group, booking, is_organiser, member)."""
+        g = first(supabase.table("booking_groups").select("*").eq("id", group_id))
+        b = first(supabase.table("bookings").select("*").eq("id", booking_id).eq("group_id", group_id))
+        if not g or not b:
+            raise HTTPException(status_code=404, detail="Booking not found in this group")
+        is_org = g.get("organiser_auth_id") == auth_id
+        mem = first(supabase.table("booking_group_members").select("*").eq("id", b.get("member_id"))) if b.get("member_id") else None
+        is_member = bool(mem and mem.get("member_auth_id") == auth_id and mem.get("invite_status") == "accepted")
+        if not (is_org or is_member):
+            raise HTTPException(status_code=403, detail="You can't change this booking")
+        if b.get("status") != "pending_payment":
+            raise HTTPException(status_code=409, detail="Only unpaid bookings can be changed here. For paid ones use Reschedule or Cancel on the booking itself.")
+        return g, b, is_org, mem
+
+    def refresh_group(g: dict) -> dict:
+        d = describe(g)
+        active = [ln for m in d["members"] for ln in m["lines"] if ln["status"] != "canceled"]
+        patch = {"total_amount": sum(ln["amount"] for ln in active), "updated_at": datetime.utcnow().isoformat()}
+        if not active:
+            patch["status"] = "canceled"
+        elif all(ln["status"] != "pending_payment" for ln in active):
+            patch["status"] = "paid"
+        supabase.table("booking_groups").update(patch).eq("id", g["id"]).execute()
+        return describe(first(supabase.table("booking_groups").select("*").eq("id", g["id"])))
+
+    async def tell_other(g: dict, b: dict, is_org: bool, mem: Optional[dict], actor: str, title: str, msg: str) -> None:
+        try:
+            if notify is None:
+                return
+            target = (mem or {}).get("member_auth_id") if is_org else g.get("organiser_auth_id")
+            if target and target != actor:
+                await notify(target, "party_update", title, msg, actor_auth_id=actor, metadata={"group_id": g["id"]})
+        except Exception as ne:  # noqa: BLE001
+            logger.warning("party update notification failed: %s", ne)
+
+    @api_router.post("/groups/{group_id}/lines/{booking_id}/cancel")
+    async def cancel_line(group_id: int, booking_id: int, authorization: Optional[str] = Header(None)):
+        """Opt out: cancel one unpaid line. Nothing was charged, so no refund is involved."""
+        auth_id = need_user(authorization)
+        g, b, is_org, mem = line_actor(group_id, booking_id, auth_id)
+        supabase.table("bookings").update({"status": "canceled"}).eq("id", booking_id).execute()
+        await tell_other(g, b, is_org, mem, auth_id, "A group booking line was cancelled",
+                         f"A service in \"{g.get('title')}\" on {b.get('booking_date')} was cancelled before payment.")
+        return refresh_group(g)
+
+    @api_router.post("/groups/{group_id}/lines/{booking_id}/reschedule")
+    async def reschedule_line(group_id: int, booking_id: int, body: dict, authorization: Optional[str] = Header(None)):
+        """Move one unpaid line to another open time with the same provider."""
+        auth_id = need_user(authorization)
+        g, b, is_org, mem = line_actor(group_id, booking_id, auth_id)
+        new_date = str((body or {}).get("booking_date") or "")[:10]
+        new_time = str((body or {}).get("booking_time") or "")[:5]
+        try:
+            datetime.strptime(f"{new_date} {new_time}", "%Y-%m-%d %H:%M")
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="Pick a valid date and time")
+        if get_slots is None:
+            raise HTTPException(status_code=503, detail="Rescheduling is not available right now")
+        prov = first(supabase.table("users").select("id").eq("auth_id", b["provider_id"]))
+        durs = supabase.table("booking_services").select("duration_minutes").eq("booking_id", booking_id).execute().data or []
+        duration = sum(int(x.get("duration_minutes") or 0) for x in durs) or 60
+        staff = b.get("staff_id")
+        res = await get_slots(prov["id"], new_date, duration, int(staff) if staff else None) if prov else {}
+        slots = [str(s.get("time") if isinstance(s, dict) else s)[:5] for s in (res.get("slots") or [])]
+        open_now = new_time in slots
+        if not open_now and new_date == str(b.get("booking_date"))[:10]:
+            # The line's own current slot is free once it moves: accept when every step is open or inside the old range.
+            def mins(t: str) -> int:
+                h, m = str(t)[:5].split(":")
+                return int(h) * 60 + int(m)
+            o, n = mins(b.get("booking_time")), mins(new_time)
+            if n < o + duration and n + duration > o:
+                open_now = all(
+                    o <= t < o + duration or any(mins(s) <= t < mins(s) + duration for s in slots)
+                    for t in range(n, n + duration, 5)
+                )
+        if not open_now:
+            raise HTTPException(status_code=409, detail="That time is no longer available. Pick another one.")
+        # The person this line is for must be free too (their own other bookings)
+        who = (mem or {}).get("member_auth_id") or b.get("customer_auth_id")
+        if who:
+            from booking_overlap import assert_customer_free
+            assert_customer_free(supabase, who, new_date, new_time, duration, is_home=(b.get("service_mode") == "home"), exclude_booking_id=booking_id)
+        supabase.table("bookings").update({"booking_date": new_date, "booking_time": new_time}).eq("id", booking_id).execute()
+        await tell_other(g, b, is_org, mem, auth_id, "A group booking time changed",
+                         f"A service in \"{g.get('title')}\" moved to {new_date} {new_time}.")
+        return refresh_group(g)
 
     @api_router.post("/groups/{group_id}/cancel")
     def cancel_group(group_id: int, authorization: Optional[str] = Header(None)):

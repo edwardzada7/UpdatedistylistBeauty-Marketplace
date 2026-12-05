@@ -43,6 +43,7 @@ import GuestShopOrderScreen from "@/screens/GuestShopOrderScreen";
 import BookingDetailsScreen from "@/screens/BookingDetailsScreen";
 import NotificationsScreen from "@/screens/NotificationsScreen";
 import GroupsScreen from "@/screens/GroupsScreen";
+import GroupInviteScreen from "@/screens/GroupInviteScreen";
 import GroupBuilderScreen from "@/screens/GroupBuilderScreen";
 import GroupDetailScreen from "@/screens/GroupDetailScreen";
 import BookingChatScreen from "@/screens/BookingChatScreen";
@@ -390,6 +391,8 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+
+      <Route path="/group-invite/:token" element={<GroupInviteScreen />} />
 
       {/* GROUP BOOKINGS */}
       <Route path="/groups" element={<ProtectedRoute><GroupsScreen /></ProtectedRoute>} />

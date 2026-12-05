@@ -8,6 +8,7 @@ import api from "@/services/api";
 import { CURRENCY } from "@/utils/constants";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import ChangeTimeInline from "@/components/ChangeTimeInline";
 
 const GroupsScreen = () => {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ const GroupsScreen = () => {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [moving, setMoving] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -60,6 +62,18 @@ const GroupsScreen = () => {
       toast.error(d?.error ? `${d.error}. Need ${CURRENCY}${Number(d.needed).toLocaleString()}, have ${CURRENCY}${Number(d.available).toLocaleString()}` : d || "Payment failed");
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const lineAction = async (s, kind, body) => {
+    try {
+      await api.post(`/groups/${s.group_id}/lines/${s.booking_id}/${kind}`, body);
+      toast.success(kind === "cancel" ? "You opted out of this session" : "Time changed");
+      await load();
+    } catch (e) {
+      const d = e?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "Could not update");
+      throw e;
     }
   };
 
@@ -116,7 +130,7 @@ const GroupsScreen = () => {
                   <div>
                     <p className="font-medium">{g.title}</p>
                     <p className="text-sm text-muted-foreground capitalize">
-                      {g.group_type || "group"} · {g.status}
+                      {g.group_type || "group"} · {g.progress?.label || g.status}
                     </p>
                   </div>
                 </div>
@@ -133,7 +147,7 @@ const GroupsScreen = () => {
       {sessions.length > 0 && (
         <section>
           <h2 className="font-medium mb-2">Booked for me</h2>
-          {sessions.map((s) => (
+          {sessions.filter((s) => s.status !== "canceled").map((s) => (
             <Card key={s.booking_id} className="mb-2">
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-2">
@@ -151,6 +165,24 @@ const GroupsScreen = () => {
                     </Button>
                   )}
                 </div>
+                {s.amount_due != null && (
+                  <div className="flex gap-2 mt-2">
+                    <Button size="sm" variant="outline" onClick={() => setMoving(moving === s.booking_id ? null : s.booking_id)}>
+                      Pick another time
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => lineAction(s, "cancel").catch(() => {})}>
+                      Opt out
+                    </Button>
+                  </div>
+                )}
+                {moving === s.booking_id && (
+                  <ChangeTimeInline
+                    providerUserId={s.provider_user_id}
+                    duration={s.duration}
+                    onConfirm={(d, t) => lineAction(s, "reschedule", { booking_date: d, booking_time: t })}
+                    onClose={() => setMoving(null)}
+                  />
+                )}
               </CardContent>
             </Card>
           ))}

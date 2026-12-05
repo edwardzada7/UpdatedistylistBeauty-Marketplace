@@ -6657,9 +6657,45 @@ async def get_bookings(
                     raise
                 await asyncio.sleep(0.4 * (_attempt + 1))
         bookings = result.data or []
-        
+
+        # Group sessions booked for me by an organiser show up in my own list too
+        linked_by_member: Dict[int, dict] = {}
+        if role == "customer" and auth_id and not (provider_id or customer_id):
+            try:
+                mine = supabase.table("booking_group_members").select("id, name").eq("member_auth_id", auth_id).eq("invite_status", "accepted").execute().data or []
+                if mine:
+                    mq = supabase.table("bookings").select("*").in_("member_id", [m["id"] for m in mine])
+                    if booking_status:
+                        mq = mq.eq("status", booking_status)
+                    if booking_date:
+                        mq = mq.eq("booking_date", booking_date)
+                    if date_from:
+                        mq = mq.gte("booking_date", date_from)
+                    if date_to:
+                        mq = mq.lte("booking_date", date_to)
+                    have = {b["id"] for b in bookings}
+                    for b in mq.execute().data or []:
+                        if b["id"] not in have:
+                            bookings.append(b)
+                            linked_by_member[b["id"]] = b
+            except Exception as ge:  # noqa: BLE001
+                logging.warning(f"group sessions merge skipped: {ge}")
+
         if not bookings:
             return []
+
+        # Group labels (title, who it is for)
+        group_info: Dict[int, dict] = {}
+        member_names: Dict[int, str] = {}
+        try:
+            gids = list({b["group_id"] for b in bookings if b.get("group_id")})
+            if gids:
+                for gr in supabase.table("booking_groups").select("id, title, group_type, organiser_auth_id").in_("id", gids).execute().data or []:
+                    group_info[gr["id"]] = gr
+                for gm in supabase.table("booking_group_members").select("id, name").in_("group_id", gids).execute().data or []:
+                    member_names[gm["id"]] = gm.get("name")
+        except Exception as ge:  # noqa: BLE001
+            logging.warning(f"group labels skipped: {ge}")
         
         # Batch fetch all related data to avoid N+1 queries
         booking_ids = [b["id"] for b in bookings]
@@ -6737,6 +6773,14 @@ async def get_bookings(
             enriched = {**booking}
             _p = people_map.get(booking.get("provider_id")) or {}
             _c = people_map.get(booking.get("customer_auth_id")) or {}
+            if booking.get("group_id") and booking["group_id"] in group_info:
+                gi = group_info[booking["group_id"]]
+                enriched["is_group"] = True
+                enriched["group_title"] = gi.get("title")
+                enriched["group_type"] = gi.get("group_type")
+                enriched["group_for_name"] = member_names.get(booking.get("member_id"))
+                enriched["group_for_me"] = booking["id"] in linked_by_member
+                enriched["group_organiser_auth_id"] = gi.get("organiser_auth_id")
             enriched["provider_gender"] = _p.get("gender")
             enriched["provider_area"] = area_names.get(_p.get("area_id"))
             enriched["customer_gender"] = _c.get("gender")
@@ -6956,6 +7000,17 @@ async def get_booking(booking_id: int, request: Request, role: Optional[str] = Q
                 # same answer as a missing booking, so ids can't be probed
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
         enriched = await _enrich_booking(booking, role)
+        if booking.get("group_id"):
+            try:
+                gi = (supabase.table("booking_groups").select("title, group_type").eq("id", booking["group_id"]).limit(1).execute().data or [{}])[0]
+                gm = (supabase.table("booking_group_members").select("name").eq("id", booking.get("member_id")).limit(1).execute().data or [{}])[0] if booking.get("member_id") else {}
+                enriched["is_group"] = True
+                enriched["group_title"] = gi.get("title")
+                enriched["group_type"] = gi.get("group_type")
+                enriched["group_for_name"] = gm.get("name")
+                enriched["group_for_me"] = caller is not None and caller != booking.get("customer_auth_id") and caller != booking.get("provider_id")
+            except Exception:  # noqa: BLE001
+                pass
         return enriched
     except HTTPException:
         raise
@@ -11839,7 +11894,7 @@ try:
 
     try:
         from group_routes import register_group_routes
-        register_group_routes(api_router, supabase, create_booking, pay_booking_with_wallet, BookingCreate, create_notification)
+        register_group_routes(api_router, supabase, create_booking, pay_booking_with_wallet, BookingCreate, create_notification, _get_available_slots_internal)
         logging.info("[startup] group routes registered")
     except Exception as _ge:
         logging.warning("[startup] group routes NOT registered: %s", _ge)
