@@ -530,7 +530,9 @@ const ProviderProfileScreen = () => {
                   </div>
                   <div className="flex-1 min-w-0">
                     <h4 className="font-semibold text-gray-900 truncate">{s.name}</h4>
-                    {s.role && <p className="text-xs text-gray-500 truncate">{s.role}</p>}
+                    {(s.role || s.gender) && (
+                      <p className="text-xs text-gray-500 truncate">{[s.role, s.gender ? String(s.gender).charAt(0).toUpperCase() + String(s.gender).slice(1) : null].filter(Boolean).join(" · ")}</p>
+                    )}
                     {why && <p className="text-xs text-red-600 mt-0.5">{why}</p>}
                   </div>
                 </div>
@@ -667,6 +669,7 @@ const ProviderProfileScreen = () => {
                           }`}
                         >
                           <span className="font-medium">{s.name}</span>
+                          {s.gender && <span className="block text-[11px] opacity-80 capitalize">{s.gender}</span>}
                           {why && <span className="block text-[11px] text-red-600">{why}</span>}
                         </button>
                       );

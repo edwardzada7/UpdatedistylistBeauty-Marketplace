@@ -8611,13 +8611,16 @@ async def list_provider_staff_public(provider_id: int, active_only: bool = Query
     if not provider_uuid:
         raise HTTPException(status_code=404, detail="Provider not found")
     try:
-        q = supabase.table("staff").select(
-            "id, name, role, photo_url, bio, is_active, display_order"
-        ).eq("business_auth_id", provider_uuid)
-        if active_only:
-            q = q.eq("is_active", True)
-        q = q.order("display_order", desc=False).order("id", desc=False)
-        res = q.execute()
+        def _staff_query(cols: str):
+            q = supabase.table("staff").select(cols).eq("business_auth_id", provider_uuid)
+            if active_only:
+                q = q.eq("is_active", True)
+            return q.order("display_order", desc=False).order("id", desc=False).execute()
+
+        try:
+            res = _staff_query("id, name, role, photo_url, bio, is_active, display_order, gender")
+        except Exception:  # noqa: BLE001  (phase54 gender column not migrated yet)
+            res = _staff_query("id, name, role, photo_url, bio, is_active, display_order")
         staff_list = res.data or []
         for s in staff_list:
             s["service_ids"] = _get_staff_service_ids(s["id"])
