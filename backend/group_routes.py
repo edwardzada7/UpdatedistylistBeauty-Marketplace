@@ -18,6 +18,7 @@ from consultation_routes import _current_auth_id
 logger = logging.getLogger(__name__)
 
 MAX_MEMBERS = 15
+GROUP_TYPES = ("family", "friends", "colleagues", "bridal", "birthday", "corporate", "school", "other")
 MAX_LINES = 40
 
 
@@ -43,6 +44,7 @@ class MemberIn(BaseModel):
 class GroupCreate(BaseModel):
     title: str = Field(..., min_length=2, max_length=120)
     event_date: Optional[str] = None
+    group_type: str = "other"
     members: List[MemberIn] = Field(..., min_length=1, max_length=MAX_MEMBERS)
 
 
@@ -70,7 +72,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
     def load_group(group_id: int, auth_id: str) -> dict:
         g = first(supabase.table("booking_groups").select("*").eq("id", group_id))
         if not g or g.get("organiser_auth_id") != auth_id:
-            raise HTTPException(status_code=404, detail="Party not found")
+            raise HTTPException(status_code=404, detail="Group not found")
         return g
 
     def describe(g: dict) -> dict:
@@ -106,7 +108,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         auth_id = need_user(authorization)
         lines_total = sum(len(m.lines) for m in body.members)
         if lines_total > MAX_LINES:
-            raise HTTPException(status_code=400, detail=f"A party can have at most {MAX_LINES} services")
+            raise HTTPException(status_code=400, detail=f"A group can have at most {MAX_LINES} services")
         # Nobody in the party can be in two places at once
         for m in body.members:
             spans = sorted(((start_of(l), start_of(l) + timedelta(minutes=line_minutes(l))) for l in m.lines))
@@ -131,9 +133,15 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                 except HTTPException as he:
                     raise HTTPException(status_code=he.status_code, detail=f"{m.name}: {he.detail}")
 
-        g = supabase.table("booking_groups").insert({
-            "organiser_auth_id": auth_id, "title": body.title.strip(), "event_date": body.event_date,
-        }).execute().data[0]
+        gtype = body.group_type if body.group_type in GROUP_TYPES else "other"
+        row = {"organiser_auth_id": auth_id, "title": body.title.strip(), "event_date": body.event_date, "group_type": gtype}
+        try:
+            g = supabase.table("booking_groups").insert(row).execute().data[0]
+        except Exception as ge:  # noqa: BLE001
+            if "group_type" not in str(ge):
+                raise
+            row.pop("group_type")  # phase59 SQL not run yet
+            g = supabase.table("booking_groups").insert(row).execute().data[0]
         created: List[int] = []
         invited: List[tuple] = []
         try:
@@ -155,7 +163,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                                 staff_id=l.staff_id, status="pending_payment", service_mode=l.service_mode,
                                 customer_address=l.customer_address, customer_latitude=l.customer_latitude,
                                 customer_longitude=l.customer_longitude,
-                                notes=f"Party: {body.title.strip()} - {m.name.strip()}"[:200],
+                                notes=f"Group: {body.title.strip()} - {m.name.strip()}"[:200],
                             ))
                         except HTTPException as he:
                             raise HTTPException(status_code=he.status_code, detail=f"{m.name}: {he.detail}")
@@ -178,8 +186,8 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                 if notify is None:
                     break
                 await notify(
-                    who, "party_invite", "You were added to a party",
-                    f"{organiser.get('name') or 'Someone'} added you to \"{body.title.strip()}\". Open Parties to accept or decline.",
+                    who, "party_invite", "You were added to a group",
+                    f"{organiser.get('name') or 'Someone'} added you to \"{body.title.strip()}\". Open Group bookings to accept or decline.",
                     actor_auth_id=auth_id, metadata={"group_id": g["id"]},
                 )
         except Exception as ne:  # noqa: BLE001
@@ -261,7 +269,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         d = describe(g)
         unpaid = [ln for m in d["members"] for ln in m["lines"] if ln["status"] == "pending_payment"]
         if not unpaid:
-            return {"status": "success", "message": "This party is already paid", "party": d}
+            return {"status": "success", "message": "This group is already paid", "party": d}
         need = sum(ln["amount"] for ln in unpaid)
         w = first(supabase.table("wallets").select("*").eq("user_auth_id", auth_id))
         have = float((w or {}).get("balance") or 0)
@@ -270,7 +278,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         for ln in unpaid:
             pay_with_wallet(ln["booking_id"], auth_id)
         supabase.table("booking_groups").update({"status": "paid", "updated_at": datetime.utcnow().isoformat()}).eq("id", group_id).execute()
-        return {"status": "success", "message": "Party paid", "party": describe(load_group(group_id, auth_id))}
+        return {"status": "success", "message": "Group paid", "party": describe(load_group(group_id, auth_id))}
 
     @api_router.post("/groups/{group_id}/cancel")
     def cancel_group(group_id: int, authorization: Optional[str] = Header(None)):
