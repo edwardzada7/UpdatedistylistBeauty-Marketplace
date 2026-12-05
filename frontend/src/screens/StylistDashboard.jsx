@@ -2,6 +2,8 @@ import { DashboardLayoutProvider, Block, CustomizeBar } from "@/components/Dashb
 import ProviderQueue from "@/components/ProviderQueue";
 import React, { useState, useEffect, useCallback } from "react";
 import ThemePicker from "@/components/ThemePicker";
+import AppTour from "@/components/AppTour";
+import ProviderStarterChecklist from "@/components/ProviderStarterChecklist";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -239,6 +241,7 @@ const StylistDashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24 md:pb-4">
+      <AppTour authId={userData?.auth_id} isProvider />
       {/* Header */}
       <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white">
         <div className="p-4 flex items-center justify-between">
@@ -758,6 +761,8 @@ const StylistDashboard = () => {
         </Card>
 
         </Block>
+
+        <ProviderStarterChecklist authId={userData?.auth_id} profile={growth?.profile} />
 
         <Block id="growth">
         {/* Growth / level */}

@@ -1,3 +1,4 @@
+import AppTour from "@/components/AppTour";
 import GuestPromptBar from "@/components/GuestPromptBar";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useState, useEffect, useCallback } from "react";
@@ -7,7 +8,7 @@ import EventsStrip from "@/components/EventsStrip";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Scissors, Wallet, User, Star, CheckCircle2, Grid3X3, Sparkles, Heart, ShoppingBag, Users } from "lucide-react";
+import { Scissors, Wallet, User, Star, CheckCircle2, Grid3X3, Sparkles, Heart, ShoppingBag, Users, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
 import CertifiedBadge from "@/components/CertifiedBadge";
@@ -105,6 +106,7 @@ const HomeScreen = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50">
       <GuestPromptBar />
+      <AppTour authId={userData?.auth_id} isProvider={false} />
       {/* Header */}
       <header className="bg-white shadow-sm border-b">
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
@@ -242,6 +244,22 @@ const HomeScreen = () => {
               </div>
             </CardContent>
           </Card>
+
+          <Card
+            className="cursor-pointer hover:shadow-lg transition-all hover:scale-105"
+            onClick={() => navigate("/help")}
+          >
+            <CardContent className="flex items-center gap-4 p-6">
+              <div className="p-3 bg-blue-100 rounded-full">
+                <HelpCircle className="h-6 w-6 text-blue-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-lg">Help Center</h3>
+                <p className="text-sm text-gray-600">How booking, wallet and groups work</p>
+              </div>
+            </CardContent>
+          </Card>
+
         </div>
 
         <div className="max-w-4xl mx-auto -mx-4"><SponsoredStrip types="profile,service" title="Sponsored" /></div>
