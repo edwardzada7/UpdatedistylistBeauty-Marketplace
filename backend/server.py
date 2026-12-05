@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr, validator
 from typing import List, Optional, Dict, Any
+from booking_overlap import PAY_FOR_OTHER
 import json
 from datetime import datetime, date, time, timedelta, timezone
 from supabase import create_client, Client
@@ -1719,8 +1720,20 @@ def _repair_missing_earnings_rows(auth_id: str, force: bool = False) -> int:
         return 0
 
 
+def _payer_of(booking_id: int, default: Optional[str]) -> Optional[str]:
+    """Whose wallet funded this booking: the group member who paid their own share, else the booking owner."""
+    try:
+        r = supabase.table("bookings").select("payer_auth_id").eq("id", booking_id).execute().data
+        if r and r[0].get("payer_auth_id"):
+            return r[0]["payer_auth_id"]
+    except Exception:  # noqa: BLE001  (column not migrated yet)
+        pass
+    return default
+
+
 async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, customer_auth_id: str):
     """Release escrow funds to provider when booking is completed"""
+    customer_auth_id = _payer_of(booking_id, customer_auth_id)
     try:
         # Check for idempotency using payments table - don't release twice
         release_ref = f"escrow_release_{booking_id}"
@@ -1864,6 +1877,7 @@ async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, cu
 
 async def _refund_escrow_to_customer(booking_id: int, customer_auth_id: str):
     """Refund escrow funds to customer when booking is canceled or declined"""
+    customer_auth_id = _payer_of(booking_id, customer_auth_id)
     try:
         # Check for idempotency using payments table - don't refund twice
         refund_ref = f"escrow_refund_{booking_id}"
@@ -2009,7 +2023,7 @@ async def _settle_late_cancel(booking: dict, penalty_pct: float) -> dict:
     (minus the normal booking commission), the rest is refunded to the customer. Idempotent.
     """
     booking_id = booking["id"]
-    cust, prov = booking.get("customer_auth_id"), booking.get("provider_id")
+    cust, prov = _payer_of(booking_id, booking.get("customer_auth_id")), booking.get("provider_id")
     amount = _booking_amount(booking)
     if not (cust and prov) or amount <= 0 or not _booking_is_paid(booking):
         return {"penalty": 0.0, "refund": 0.0}
@@ -2619,7 +2633,7 @@ def pay_booking_with_wallet(
         booking = booking_response.data[0]
         
         # 2. Validate booking belongs to user
-        if booking.get("customer_auth_id") != auth_id:
+        if booking.get("customer_auth_id") != auth_id and not PAY_FOR_OTHER.get():
             raise HTTPException(status_code=403, detail="You can only pay for your own bookings")
         
         # 3. Check if already paid (idempotency)

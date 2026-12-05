@@ -13,6 +13,8 @@ from fastapi import HTTPException, status
 # Group bookings book several people under one organiser account, so the per-customer check is skipped there
 # (group_routes checks overlaps per member instead).
 SKIP_OVERLAP: ContextVar[bool] = ContextVar("skip_overlap", default=False)
+# Set while a group member pays their own share of a booking the organiser owns.
+PAY_FOR_OTHER: ContextVar[bool] = ContextVar("pay_for_other", default=False)
 
 OPEN_STATES = ("pending_payment", "pending", "confirmed", "checked_in", "in_session")
 UNPAID_HOLD_MINUTES = 15
