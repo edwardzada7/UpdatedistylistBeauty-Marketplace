@@ -42,6 +42,9 @@ import GuestShopOrderScreen from "@/screens/GuestShopOrderScreen";
 // Shared Screens
 import BookingDetailsScreen from "@/screens/BookingDetailsScreen";
 import NotificationsScreen from "@/screens/NotificationsScreen";
+import GroupsScreen from "@/screens/GroupsScreen";
+import GroupBuilderScreen from "@/screens/GroupBuilderScreen";
+import GroupDetailScreen from "@/screens/GroupDetailScreen";
 import BookingChatScreen from "@/screens/BookingChatScreen";
 
 // Phase 4 - Social Feed
@@ -386,6 +389,11 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+
+      {/* GROUP BOOKINGS */}
+      <Route path="/groups" element={<ProtectedRoute><GroupsScreen /></ProtectedRoute>} />
+      <Route path="/groups/new" element={<ProtectedRoute><GroupBuilderScreen /></ProtectedRoute>} />
+      <Route path="/groups/:id" element={<ProtectedRoute><GroupDetailScreen /></ProtectedRoute>} />
 
       {/* SHARED ROUTES */}
       <Route

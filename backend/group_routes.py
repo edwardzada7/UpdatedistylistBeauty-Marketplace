@@ -98,7 +98,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                 lines.append({
                     "booking_id": b["id"], "provider_name": names.get(b.get("provider_id")),
                     "booking_date": b.get("booking_date"), "booking_time": b.get("booking_time"),
-                    "status": b.get("status"), "amount": price,
+                    "status": b.get("status"), "amount": price, "paid_by_member": bool(b.get("payer_auth_id")),
                 })
             out_members.append({**m, "lines": lines})
         return {**g, "total_amount": total, "members": out_members}
@@ -263,11 +263,14 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             if not g or g["organiser_auth_id"] == auth_id:
                 continue
             org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
-            for b in supabase.table("bookings").select("id, provider_id, booking_date, booking_time, status, service_mode").eq("member_id", m["id"]).execute().data or []:
+            for b in supabase.table("bookings").select("id, provider_id, booking_date, booking_time, status, service_mode, travel_fee").eq("member_id", m["id"]).execute().data or []:
                 prov = first(supabase.table("users").select("name").eq("auth_id", b["provider_id"])) or {}
+                owe = None
+                if b.get("status") == "pending_payment":
+                    owe = sum(float(x.get("price") or 0) for x in supabase.table("booking_services").select("price").eq("booking_id", b["id"]).execute().data or []) + float(b.get("travel_fee") or 0)
                 out.append({"group_id": g["id"], "party": g["title"], "booked_by": org.get("name"), "booking_id": b["id"],
                             "provider_name": prov.get("name"), "booking_date": b.get("booking_date"), "booking_time": b.get("booking_time"),
-                            "status": b.get("status"), "service_mode": b.get("service_mode")})
+                            "status": b.get("status"), "service_mode": b.get("service_mode"), "amount_due": owe})
         out.sort(key=lambda x: (str(x["booking_date"]), str(x["booking_time"])))
         return out
 
@@ -293,6 +296,50 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             pay_with_wallet(ln["booking_id"], auth_id)
         supabase.table("booking_groups").update({"status": "paid", "updated_at": datetime.utcnow().isoformat()}).eq("id", group_id).execute()
         return {"status": "success", "message": "Group paid", "party": describe(load_group(group_id, auth_id))}
+
+    @api_router.post("/groups/{group_id}/pay-my-share")
+    async def pay_my_share(group_id: int, authorization: Optional[str] = Header(None)):
+        """A linked member pays their own lines from their own wallet. The money is tracked to them (payer_auth_id)
+        so any later refund or release uses their wallet, not the organiser's."""
+        auth_id = need_user(authorization)
+        mem = first(supabase.table("booking_group_members").select("*").eq("group_id", group_id).eq("member_auth_id", auth_id).eq("invite_status", "accepted"))
+        if not mem:
+            raise HTTPException(status_code=404, detail="You are not an accepted member of this group")
+        g = first(supabase.table("booking_groups").select("*").eq("id", group_id))
+        if not g or g.get("status") == "canceled":
+            raise HTTPException(status_code=409, detail="This group is no longer active")
+        d = describe(g)
+        mine = next((m for m in d["members"] if m["id"] == mem["id"]), None)
+        unpaid = [ln for ln in (mine or {}).get("lines", []) if ln["status"] == "pending_payment"]
+        if not unpaid:
+            return {"status": "success", "message": "Your share is already paid", "amount": 0}
+        need = sum(ln["amount"] for ln in unpaid)
+        w = first(supabase.table("wallets").select("*").eq("user_auth_id", auth_id))
+        have = float((w or {}).get("balance") or 0)
+        if have < need:
+            raise HTTPException(status_code=402, detail={"error": "Insufficient wallet balance", "needed": need, "available": have, "shortfall": need - have})
+        from booking_overlap import PAY_FOR_OTHER
+        for ln in unpaid:
+            token = PAY_FOR_OTHER.set(True)
+            supabase.table("bookings").update({"payer_auth_id": auth_id}).eq("id", ln["booking_id"]).execute()
+            try:
+                pay_with_wallet(ln["booking_id"], auth_id)
+            except Exception:
+                supabase.table("bookings").update({"payer_auth_id": None}).eq("id", ln["booking_id"]).execute()
+                raise
+            finally:
+                PAY_FOR_OTHER.reset(token)
+        fresh = describe(g)
+        if all(ln["status"] != "pending_payment" for m in fresh["members"] for ln in m["lines"]):
+            supabase.table("booking_groups").update({"status": "paid", "updated_at": datetime.utcnow().isoformat()}).eq("id", group_id).execute()
+        try:
+            if notify is not None:
+                await notify(g["organiser_auth_id"], "party_paid", "A member paid their share",
+                             f"{mem.get('name') or 'A member'} paid their share of \"{g.get('title')}\".",
+                             actor_auth_id=auth_id, metadata={"group_id": group_id})
+        except Exception as ne:  # noqa: BLE001
+            logger.warning("party paid notification failed: %s", ne)
+        return {"status": "success", "message": "Your share is paid", "amount": need}
 
     @api_router.post("/groups/{group_id}/cancel")
     def cancel_group(group_id: int, authorization: Optional[str] = Header(None)):
