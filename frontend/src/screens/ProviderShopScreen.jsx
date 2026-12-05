@@ -262,13 +262,29 @@ function ProductViewDialog({ product, onClose, onEdit }) {
 function OrderDialog({ order, onClose, onSaved }) {
   const [status, setStatus] = useState(order.status || order.order_status || "pending");
   const [busy, setBusy] = useState(false);
+  const [transferRef, setTransferRef] = useState("");
+  const [declineWhy, setDeclineWhy] = useState("");
+  const isRefundRequest = (order.status || order.order_status) === "refund_requested";
+  const decline = async () => {
+    if (declineWhy.trim().length < 5) return toast.error("Give the buyer a short reason for declining");
+    setBusy(true);
+    try {
+      await providerShopApi.declineRefund(order.id, declineWhy.trim());
+      toast.success("Refund declined");
+      onSaved();
+    } catch (e) {
+      toast.error(err(e, "Could not decline"));
+    } finally {
+      setBusy(false);
+    }
+  };
   const total = order.items.reduce((sum, i) => sum + Number(i.price) * Number(i.quantity), 0);
   const addr = order.shipping_address;
   const addrText = !addr ? "" : typeof addr === "string" ? addr : Object.values(addr).filter(Boolean).join(", ");
   const save = async () => {
     setBusy(true);
     try {
-      await providerShopApi.updateOrderStatus(order.id, status);
+      await providerShopApi.updateOrderStatus(order.id, status, status === "refunded" ? { refund_transfer_ref: transferRef.trim() } : {});
       toast.success("Order updated");
       onSaved();
     } catch (e) {
@@ -299,7 +315,24 @@ function OrderDialog({ order, onClose, onSaved }) {
           </select>
           <p className="text-xs text-gray-500 mt-1">The buyer is notified when the status changes.</p>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={save} disabled={busy || status === (order.status || order.order_status || "pending")}>{busy ? "Saving..." : "Update status"}</Button></DialogFooter>
+        {status === "refunded" && (
+          <div><Label>Transfer reference</Label>
+            <input className="w-full border rounded-md h-10 px-2 bg-white" placeholder="Reference or receipt number of the refund you sent" value={transferRef} onChange={(e) => setTransferRef(e.target.value)} />
+            <p className="text-xs text-gray-500 mt-1">Refunds are paid manually. The buyer and support can use this reference to verify it.</p>
+          </div>
+        )}
+        {isRefundRequest && (
+          <div className="text-sm border rounded-md p-3 bg-amber-50">
+            <p className="font-medium">Refund requested</p>
+            {order.refund_reason && <p className="text-gray-700 break-words">Reason: {order.refund_reason}</p>}
+            {Array.isArray(order.refund_evidence_urls) && order.refund_evidence_urls.length > 0 && (
+              <div className="flex gap-2 mt-2">{order.refund_evidence_urls.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="Evidence" className="h-16 w-16 rounded object-cover" /></a>)}</div>
+            )}
+            <input className="w-full border rounded-md h-9 px-2 bg-white mt-2" placeholder="Reason for declining" value={declineWhy} onChange={(e) => setDeclineWhy(e.target.value)} />
+            <Button size="sm" variant="outline" className="mt-2" disabled={busy} onClick={decline}>Decline refund</Button>
+          </div>
+        )}
+        <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={save} disabled={busy || status === (order.status || order.order_status || "pending") || (status === "refunded" && transferRef.trim().length < 4)}>{busy ? "Saving..." : "Update status"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -250,6 +250,10 @@ class ShopOrderUpdate(BaseModel):
     refund_reason: Optional[str] = Field(None, max_length=300)
     decline_refund: Optional[bool] = None
     decline_reason: Optional[str] = Field(None, max_length=300)
+    refund_evidence_urls: Optional[List[str]] = None
+    refund_transfer_ref: Optional[str] = Field(None, max_length=120)
+    escalate_refund: Optional[bool] = None
+    escalation_note: Optional[str] = Field(None, max_length=500)
 
 class ShopPaystackInitRequest(BaseModel):
     amount: float
@@ -4899,6 +4903,10 @@ def parse_shop_order(item, items=None):
         "refund_requested_at": item.get("refund_requested_at"),
         "refund_decline_reason": item.get("refund_decline_reason"),
         "refund_declined_at": item.get("refund_declined_at"),
+        "refund_evidence_urls": item.get("refund_evidence_urls") or [],
+        "refund_transfer_ref": item.get("refund_transfer_ref"),
+        "refunded_at": item.get("refunded_at"),
+        "refund_escalated_at": item.get("refund_escalated_at"),
     }
     if items is not None:
         order["items"] = items
@@ -10224,6 +10232,31 @@ async def update_shop_order(
         raise HTTPException(status_code=403, detail="You are not allowed to change this order")
     if is_buyer and not (is_admin or is_seller):
         asking_refund = order_update.status == "refund_requested" and existing.get("status") in ("confirmed", "processing", "shipped", "delivered")
+        if order_update.escalate_refund:
+            if not existing.get("refund_declined_at"):
+                raise HTTPException(status_code=400, detail="You can ask the platform to review a refund only after the seller has declined it.")
+            if existing.get("refund_escalated_at"):
+                raise HTTPException(status_code=409, detail="This refund was already sent to the platform for review.")
+            note = (order_update.escalation_note or "").strip()
+            if len(note) < 5:
+                raise HTTPException(status_code=400, detail="Please tell us briefly why you disagree with the seller's decision.")
+            buyer = (supabase.table("users").select("name, email").eq("auth_id", caller).limit(1).execute().data or [{}])[0]
+            esc_at = datetime.utcnow().isoformat()
+            try:
+                supabase.table("shop_orders").update({"refund_escalated_at": esc_at, "refund_escalation_note": note, "updated_at": esc_at}).eq("id", order_id).execute()
+            except Exception as ee:  # noqa: BLE001
+                raise HTTPException(status_code=503, detail=f"Refund review is not available yet (run migration phase61): {ee}")
+            try:
+                recent = supabase.table("shop_orders").select("id").eq("customer_auth_id", caller).not_.is_("refund_requested_at", "null").gte("refund_requested_at", (datetime.utcnow() - timedelta(days=90)).isoformat()).execute().data or []
+                supabase.table("support_tickets").insert({
+                    "user_auth_id": caller, "name": buyer.get("name") or "Buyer", "email": buyer.get("email") or "noreply@istylist.app",
+                    "category": "payment", "status": "open",
+                    "subject": f"Refund review: shop order #{order_id}",
+                    "message": f"Buyer disagrees with the seller's refund decision.\nBuyer reason for refund: {existing.get('refund_reason')}\nSeller declined because: {existing.get('refund_decline_reason')}\nBuyer note: {note}\nEvidence photos: {existing.get('refund_evidence_urls') or 'none'}\nRefund requests by this buyer in the last 90 days: {len(recent)}\nOrder total: {existing.get('total_amount')}",
+                }).execute()
+            except Exception as te:  # noqa: BLE001
+                logging.warning("refund escalation ticket failed: %s", te)
+            return _load_shop_order(order_id)
         if not asking_refund and (order_update.status not in (None, "canceled") or existing.get("status") != "pending" and (order_update.status or order_update.shipping_address is not None or order_update.note is not None)):
             raise HTTPException(status_code=403, detail="You can only cancel an order that has not been paid yet, or request a refund on a paid one")
         if asking_refund and (order_update.shipping_address is not None or order_update.note is not None):
@@ -10234,6 +10267,20 @@ async def update_shop_order(
             reason = (order_update.refund_reason or "").strip()
             if len(reason) < 5:
                 raise HTTPException(status_code=400, detail="Please tell the seller why you want a refund (at least a few words).")
+            for u in (order_update.refund_evidence_urls or []):
+                if not str(u).startswith("https://"):
+                    raise HTTPException(status_code=400, detail="Evidence photos must be uploaded images.")
+            if len(order_update.refund_evidence_urls or []) > 3:
+                raise HTTPException(status_code=400, detail="You can attach up to 3 photos.")
+            try:
+                since = (datetime.utcnow() - timedelta(days=30)).isoformat()
+                recent_requests = supabase.table("shop_orders").select("id").eq("customer_auth_id", caller).gte("refund_requested_at", since).execute().data or []
+                if len(recent_requests) >= 3:
+                    raise HTTPException(status_code=429, detail="You have made several refund requests recently. Please contact support so we can review them with you.")
+            except HTTPException:
+                raise
+            except Exception:  # noqa: BLE001  (refund columns not migrated)
+                pass
             now_utc = datetime.utcnow()
 
             def _ts(v):
@@ -10283,6 +10330,14 @@ async def update_shop_order(
             update_data["status_before_refund"] = existing.get("status")
             update_data["refund_reason"] = (order_update.refund_reason or "").strip() or None
             update_data["refund_requested_at"] = datetime.utcnow().isoformat()
+            if order_update.refund_evidence_urls:
+                update_data["refund_evidence_urls"] = order_update.refund_evidence_urls[:3]
+        if order_update.status == "refunded":
+            ref = (order_update.refund_transfer_ref or "").strip()
+            if len(ref) < 4:
+                raise HTTPException(status_code=400, detail="Enter the transfer reference (or receipt number) of the refund you sent, so the buyer and support can verify it.")
+            update_data["refund_transfer_ref"] = ref
+            update_data["refunded_at"] = datetime.utcnow().isoformat()
     if order_update.shipping_address is not None:
         update_data["shipping_address"] = order_update.shipping_address
     if order_update.payment_reference is not None:
@@ -10301,7 +10356,7 @@ async def update_shop_order(
         except Exception as ue:  # noqa: BLE001
             # refund columns missing (migration phase56 not run yet): keep the order moving without them
             if "refund" in str(ue).lower() or "status_before" in str(ue).lower():
-                for k in ("refund_reason", "refund_requested_at", "refund_decline_reason", "refund_declined_at", "status_before_refund"):
+                for k in ("refund_reason", "refund_requested_at", "refund_decline_reason", "refund_declined_at", "status_before_refund", "refund_evidence_urls", "refund_transfer_ref", "refunded_at"):
                     update_data.pop(k, None)
                 updated = supabase.table("shop_orders").update(update_data).eq("id", order_id).execute()
             else:

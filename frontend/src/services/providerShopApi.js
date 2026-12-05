@@ -147,8 +147,13 @@ export const providerShopApi = {
     return res.data;
   },
 
-  async updateOrderStatus(orderId, status) {
-    const res = await api.patch(`/shop/orders/${orderId}`, { status });
+  async updateOrderStatus(orderId, status, extra = {}) {
+    const res = await api.patch(`/shop/orders/${orderId}`, { status, ...extra });
+    return res.data;
+  },
+
+  async declineRefund(orderId, reason) {
+    const res = await api.patch(`/shop/orders/${orderId}`, { decline_refund: true, decline_reason: reason });
     return res.data;
   },
 
