@@ -11739,6 +11739,13 @@ try:
         logging.warning("[startup] earnings routes NOT registered: %s", _ee)
 
     try:
+        from group_routes import register_group_routes
+        register_group_routes(api_router, supabase, create_booking, pay_booking_with_wallet, BookingCreate, create_notification)
+        logging.info("[startup] group routes registered")
+    except Exception as _ge:
+        logging.warning("[startup] group routes NOT registered: %s", _ge)
+
+    try:
         from reschedule_routes import register_reschedule_routes
         register_reschedule_routes(api_router, supabase, _get_available_slots_internal)
         logging.info("[startup] reschedule routes registered")
