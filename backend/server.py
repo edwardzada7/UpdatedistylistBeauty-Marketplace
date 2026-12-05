@@ -6643,7 +6643,9 @@ async def get_bookings(
                 result = query.order("booking_date", desc=True).order("booking_time", desc=True).execute()
                 break
             except Exception as qe:  # noqa: BLE001
-                if _attempt == 2 or "Errno 11" not in str(qe) and "temporarily unavailable" not in str(qe).lower():
+                _m = str(qe).lower()
+                _transient = any(t in _m for t in ("errno 11", "temporarily unavailable", "json could not be generated", "bad gateway", "gateway time", "timed out", "connection reset", "remoteprotocolerror"))
+                if _attempt == 2 or not _transient:
                     raise
                 await asyncio.sleep(0.4 * (_attempt + 1))
         bookings = result.data or []
@@ -6934,8 +6936,17 @@ async def get_booking(booking_id: int, request: Request, role: Optional[str] = Q
         
         booking = result.data[0]
         if not is_admin and caller not in (booking.get("customer_auth_id"), booking.get("provider_id"), booking.get("stylist_auth_id")):
-            # same answer as a missing booking, so ids can't be probed
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+            # A group member the organiser booked this for may open it (view only)
+            linked_member = False
+            if booking.get("member_id"):
+                try:
+                    m = supabase.table("booking_group_members").select("member_auth_id, invite_status").eq("id", booking["member_id"]).limit(1).execute().data or []
+                    linked_member = bool(m) and m[0].get("member_auth_id") == caller and m[0].get("invite_status") == "accepted"
+                except Exception:  # noqa: BLE001
+                    linked_member = False
+            if not linked_member:
+                # same answer as a missing booking, so ids can't be probed
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
         enriched = await _enrich_booking(booking, role)
         return enriched
     except HTTPException:
@@ -7353,13 +7364,29 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
     now = booking_lifecycle._now_lagos()
     cutoff = now - timedelta(days=3)
     review_item_added = False
+    # Names so each pop-up says WHO the booking is with (the provider for a customer, the customer for a provider)
+    other_ids = list({(b.get("customer_auth_id") if is_provider else b.get("provider_id")) for b in rows if (b.get("customer_auth_id") if is_provider else b.get("provider_id"))})
+    other_names: Dict[str, str] = {}
+    if other_ids:
+        try:
+            urows = supabase.table("users").select("id, auth_id, name").in_("auth_id", other_ids).execute().data or []
+            for u in urows:
+                other_names[u["auth_id"]] = u.get("name") or ""
+            if not is_provider and urows:
+                by_uid = {u["id"]: u["auth_id"] for u in urows}
+                for st in supabase.table("stylists").select("user_id, business_name").in_("user_id", list(by_uid)).execute().data or []:
+                    if (st.get("business_name") or "").strip() and by_uid.get(st["user_id"]):
+                        other_names[by_uid[st["user_id"]]] = st["business_name"].strip()
+        except Exception as ne:  # noqa: BLE001
+            logging.warning(f"pending actions names failed: {ne}")
     for b in rows:
         try:
             start = booking_lifecycle.appointment_start(b)
             if not start:
                 continue
             when = f"{b.get('booking_date')} at {str(b.get('booking_time'))[:5]}"
-            base = {"booking_id": b["id"], "when": when, "provider_id": b.get("provider_id")}
+            who = other_names.get(b.get("customer_auth_id") if is_provider else b.get("provider_id")) or ("the customer" if is_provider else "your provider")
+            base = {"booking_id": b["id"], "when": when, "provider_id": b.get("provider_id"), "with_name": who}
             if b.get("status") == "confirmed":
                 end = booking_lifecycle.session_end(supabase, b)
                 if not end or now < end:
@@ -7376,21 +7403,21 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
                                   "reason": "No-show reports are reviewed. False reports can lead to account penalties."})
                 elif not is_provider:
                     items.append({**base, "type": "customer_confirm",
-                                  "title": "Was your service completed?",
-                                  "message": f"Your booking on {when} has ended. Confirm to release payment to your provider.",
+                                  "title": f"Was your service with {who} completed?",
+                                  "message": f"Your booking with {who} on {when} has ended. Confirm to release payment to {who}.",
                                   "reason": f"If you don't answer within {hrs:g} hours of the session ending, it completes automatically and the provider is paid. Choose No if the service did not happen."})
                 elif not b.get("provider_confirmed_at"):
                     items.append({**base, "type": "provider_mark",
-                                  "title": "Mark this session",
-                                  "message": f"The session on {when} has ended. Was it completed, or did the customer not show up?",
+                                  "title": f"Mark your session with {who}",
+                                  "message": f"The session with {who} on {when} has ended. Was it completed, or did the customer not show up?",
                                   "reason": f"Payment is released after the customer confirms, or automatically {hrs:g} hours after the session ends. A no-show report gives the customer a chance to dispute."})
             elif b.get("status") == "completed" and not is_provider and start > cutoff and not b.get("review_prompt_dismissed_at") and not review_item_added:
                 if check_table_exists("reviews"):
                     rv = supabase.table("reviews").select("id").eq("booking_id", b["id"]).limit(1).execute()
                     if rv.data:
                         continue
-                items.append({**base, "type": "review", "title": "How was your service?",
-                              "message": "Your booking is complete. Please rate your provider.",
+                items.append({**base, "type": "review", "title": f"How was your service with {who}?",
+                              "message": f"Your booking with {who} is complete. Please rate {who}.",
                               "reason": "Reviews help other customers choose and reward good providers."})
                 review_item_added = True
         except Exception as e:
