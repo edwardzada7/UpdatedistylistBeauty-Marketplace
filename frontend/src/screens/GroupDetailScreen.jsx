@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import api from "@/services/api";
 import { CURRENCY } from "@/utils/constants";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import ChangeTimeInline from "@/components/ChangeTimeInline";
 
 const GroupDetailScreen = () => {
   const { id } = useParams();
@@ -14,6 +15,7 @@ const GroupDetailScreen = () => {
   const [group, setGroup] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -44,10 +46,22 @@ const GroupDetailScreen = () => {
     }
   };
 
+  const lineAction = async (bookingId, kind, body) => {
+    try {
+      const r = await api.post(`/groups/${id}/lines/${bookingId}/${kind}`, body);
+      setGroup(r.data);
+      toast.success(kind === "cancel" ? "Removed from the group" : "Time changed");
+    } catch (e) {
+      const d = e?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "Could not update");
+      throw e;
+    }
+  };
+
   if (loading) return <LoadingSpinner />;
   if (!group) return <p className="p-4">Group not found.</p>;
 
-  const lines = group.members.flatMap((m) => m.lines);
+  const lines = group.members.flatMap((m) => m.lines).filter((l) => l.status !== "canceled");
   const unpaidTotal = lines.filter((l) => l.status === "pending_payment").reduce((s, l) => s + Number(l.amount || 0), 0);
   const canCancel = lines.length > 0 && lines.every((l) => l.status === "pending_payment" || l.status === "canceled") && group.status !== "canceled";
 
@@ -76,8 +90,9 @@ const GroupDetailScreen = () => {
                 </span>
               ) : null}
             </p>
-            {m.lines.map((l) => (
-              <div key={l.booking_id} className="flex justify-between text-sm mt-2">
+            {m.lines.filter((l) => l.status !== "canceled").map((l) => (
+              <div key={l.booking_id} className="text-sm mt-2">
+              <div className="flex justify-between">
                 <span>
                   {l.provider_name} · {l.booking_date} {l.booking_time}
                   <span className="ml-2 text-muted-foreground">
@@ -89,6 +104,25 @@ const GroupDetailScreen = () => {
                   {CURRENCY}
                   {Number(l.amount).toLocaleString()}
                 </span>
+              </div>
+              {l.status === "pending_payment" && (
+                <div className="flex gap-2 mt-1">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setMoving(moving === l.booking_id ? null : l.booking_id)}>
+                    Pick another time
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => lineAction(l.booking_id, "cancel").catch(() => {})}>
+                    Remove
+                  </Button>
+                </div>
+              )}
+              {moving === l.booking_id && (
+                <ChangeTimeInline
+                  providerUserId={l.provider_user_id}
+                  duration={l.duration}
+                  onConfirm={(d, t) => lineAction(l.booking_id, "reschedule", { booking_date: d, booking_time: t })}
+                  onClose={() => setMoving(null)}
+                />
+              )}
               </div>
             ))}
           </CardContent>
