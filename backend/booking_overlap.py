@@ -34,38 +34,24 @@ def _created(value: Any) -> Optional[datetime]:
         return None
 
 
-def assert_customer_free(
-    supabase: Any,
-    customer_auth_id: Optional[str],
-    booking_date: Optional[str],
-    booking_time: Optional[str],
-    duration_min: int,
-    *,
-    is_home: bool = False,
-    exclude_booking_id: Optional[int] = None,
-) -> None:
-    """Raise 409 if this customer already has an overlapping open booking. Never blocks on a lookup failure."""
-    if SKIP_OVERLAP.get() or not (customer_auth_id and booking_date and booking_time):
-        return
-    new_start = _start(booking_date, booking_time)
-    if not new_start:
-        return
+def busy_ranges(supabase: Any, customer_auth_id: str, booking_date: str, exclude_booking_id: Optional[int] = None) -> list:
+    """Open bookings that occupy this person's time on a date: [{id, start, end, home}]. Lookup failures give []."""
+    day = str(booking_date)[:10]
     try:
         rows = (
             supabase.table("bookings")
             .select("id, booking_time, status, service_mode, created_at, provider_id, group_id, member_id")
             .eq("customer_auth_id", customer_auth_id)
-            .eq("booking_date", str(booking_date)[:10])
+            .eq("booking_date", day)
             .in_("status", list(OPEN_STATES))
             .execute()
             .data
             or []
         )
     except Exception:  # noqa: BLE001
-        return
+        return []
 
     # Party bookings are owned by the organiser: they only count for the person they are for.
-    linked_ids = set()
     try:
         linked = (
             supabase.table("booking_group_members")
@@ -84,7 +70,7 @@ def assert_customer_free(
                 supabase.table("bookings")
                 .select("id, booking_time, status, service_mode, created_at, provider_id, group_id, member_id")
                 .in_("member_id", list(linked_ids))
-                .eq("booking_date", str(booking_date)[:10])
+                .eq("booking_date", day)
                 .in_("status", list(OPEN_STATES))
                 .execute()
                 .data
@@ -106,7 +92,7 @@ def assert_customer_free(
                 continue
         others.append(r)
     if not others:
-        return
+        return []
 
     durations = {}
     try:
@@ -122,18 +108,44 @@ def assert_customer_free(
     except Exception:  # noqa: BLE001
         pass
 
-    new_end = new_start + timedelta(minutes=max(int(duration_min or 0), 1))
+    out = []
     for r in others:
-        o_start = _start(booking_date, r.get("booking_time"))
+        o_start = _start(day, r.get("booking_time"))
         if not o_start:
             continue
-        o_end = o_start + timedelta(minutes=durations.get(r["id"]) or DEFAULT_DURATION_MIN)
-        gap = timedelta(minutes=HOME_TRAVEL_GAP_MIN) if (is_home or r.get("service_mode") == "home") else timedelta(0)
-        if new_start < o_end + gap and o_start < new_end + gap:
+        out.append({
+            "id": r["id"],
+            "start": o_start,
+            "end": o_start + timedelta(minutes=durations.get(r["id"]) or DEFAULT_DURATION_MIN),
+            "home": r.get("service_mode") == "home",
+        })
+    return out
+
+
+def assert_customer_free(
+    supabase: Any,
+    customer_auth_id: Optional[str],
+    booking_date: Optional[str],
+    booking_time: Optional[str],
+    duration_min: int,
+    *,
+    is_home: bool = False,
+    exclude_booking_id: Optional[int] = None,
+) -> None:
+    """Raise 409 if this customer already has an overlapping open booking. Never blocks on a lookup failure."""
+    if SKIP_OVERLAP.get() or not (customer_auth_id and booking_date and booking_time):
+        return
+    new_start = _start(booking_date, booking_time)
+    if not new_start:
+        return
+    new_end = new_start + timedelta(minutes=max(int(duration_min or 0), 1))
+    for r in busy_ranges(supabase, customer_auth_id, booking_date, exclude_booking_id):
+        gap = timedelta(minutes=HOME_TRAVEL_GAP_MIN) if (is_home or r["home"]) else timedelta(0)
+        if new_start < r["end"] + gap and r["start"] < new_end + gap:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"You already have a booking from {o_start.strftime('%H:%M')} to {o_end.strftime('%H:%M')} that day"
+                    f"You already have a booking from {r['start'].strftime('%H:%M')} to {r['end'].strftime('%H:%M')} that day"
                     + (" (home visits need a 30-minute travel gap)" if gap else "")
                     + ". Pick another time or cancel that booking first."
                 ),
