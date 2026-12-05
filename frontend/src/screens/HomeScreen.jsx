@@ -7,7 +7,7 @@ import EventsStrip from "@/components/EventsStrip";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Scissors, Wallet, User, Star, CheckCircle2, Grid3X3, Sparkles, Heart, ShoppingBag } from "lucide-react";
+import { Scissors, Wallet, User, Star, CheckCircle2, Grid3X3, Sparkles, Heart, ShoppingBag, Users } from "lucide-react";
 import { toast } from "sonner";
 import { stylistsAPI, feedAPI, providersAPI } from "@/services/api";
 import CertifiedBadge from "@/components/CertifiedBadge";
@@ -224,6 +224,21 @@ const HomeScreen = () => {
               <div>
                 <h3 className="font-semibold text-lg">Wallet</h3>
                 <p className="text-sm text-gray-600">Manage balance</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card
+            className="cursor-pointer hover:shadow-lg transition-all hover:scale-105"
+            onClick={() => navigate("/groups")}
+          >
+            <CardContent className="flex items-center gap-4 p-6">
+              <div className="p-3 bg-pink-100 rounded-full">
+                <Users className="h-6 w-6 text-pink-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-lg">Group booking</h3>
+                <p className="text-sm text-gray-600">Family, friends, bridal</p>
               </div>
             </CardContent>
           </Card>
