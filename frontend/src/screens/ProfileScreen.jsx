@@ -602,22 +602,13 @@ const ProfileScreen = () => {
               <CardContent>
                 {editingProvider ? (
                   <form onSubmit={handleProviderUpdate} className="space-y-6">
-                    {/* Phase 1.9 - Provider Type Selection */}
+                    {/* Provider type is fixed at sign up and cannot be switched */}
                     <div>
-                      <Label htmlFor="provider_type">Provider Type</Label>
-                      <Select
-                        value={providerFormData.provider_type}
-                        onValueChange={(value) => setProviderFormData({ ...providerFormData, provider_type: value })}
-                      >
-                        <SelectTrigger className="mt-2">
-                          <SelectValue placeholder="Select provider type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="individual">Individual</SelectItem>
-                          <SelectItem value="business">Business</SelectItem>
-                          <SelectItem value="creator">Content Creator</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <Label>Provider Type</Label>
+                      <p className="mt-2 text-sm font-medium" data-testid="provider-type-fixed">
+                        {providerFormData.provider_type === "business" ? "Business" : providerFormData.provider_type === "creator" ? "Content Creator" : "Individual"}
+                      </p>
+                      <p className="text-xs text-gray-500">Your provider type was chosen when you signed up and cannot be changed.</p>
                     </div>
 
                     {/* Phase 1.9 - Business Name (only shown if provider_type is business) */}

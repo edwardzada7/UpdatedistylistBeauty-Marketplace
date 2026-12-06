@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CUSTOMER_TOUR, PROVIDER_TOUR } from "@/content/helpTopics";
+import { CUSTOMER_TOUR, PROVIDER_TOUR, CREATOR_TOUR } from "@/content/helpTopics";
 import { markTipSeen, tipSeen } from "@/utils/tips";
 
 /** A short welcome tour, shown once per account on the home page or dashboard. */
-export default function AppTour({ authId, isProvider }) {
-  const steps = isProvider ? PROVIDER_TOUR : CUSTOMER_TOUR;
-  const id = isProvider ? "tour_provider" : "tour_customer";
+export default function AppTour({ authId, isProvider, isCreator = false }) {
+  const steps = isCreator ? CREATOR_TOUR : isProvider ? PROVIDER_TOUR : CUSTOMER_TOUR;
+  const id = isCreator ? "tour_creator" : isProvider ? "tour_provider" : "tour_customer";
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
 

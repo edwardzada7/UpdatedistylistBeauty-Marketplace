@@ -64,6 +64,23 @@ export const HELP_TOPICS = [
     "If you agree, pay the buyer back yourself, then set the order to Refunded and enter the transfer reference. Refunds are manual.",
     "If you do not agree, decline with a short reason. The buyer is told and can ask the platform to review it.",
   ] },
+  { id: "creator-start", audience: "creator", title: "How do I set up as a Content Creator?", steps: [
+    "Open My media kit from your dashboard and add your niche, Instagram, TikTok and YouTube links, follower counts and portfolio links.",
+    "Go to Services and add the packages you sell from the Content Creators category: videos, product photography, event coverage, brand promotion, video editing or monthly social content. You set your own prices.",
+    "Add photos of your best work under Portfolio so clients can judge your style.",
+    "Complete identity verification (KYC) from the dashboard to get the Verified badge and withdraw your earnings.",
+  ] },
+  { id: "creator-project", audience: "creator", title: "How does a content project work?", steps: [
+    "A client books one of your packages and writes a brief: what they need, a reference link and the date they need it by.",
+    "Accept the booking, then create the work.",
+    "Paste links to the finished files (Google Drive, Dropbox, WeTransfer) in the project panel on the booking and submit for review.",
+    "The client approves, or asks for changes. Two revisions are included.",
+    "When the client approves, the payment held for the project is released to your wallet.",
+  ] },
+  { id: "creator-shop", audience: "creator", title: "Can I sell products as a creator?", steps: [
+    "Yes. Open Shop from your dashboard to list products such as presets, props or merchandise.",
+    "Orders, refunds and payouts work the same as for any other provider. The shop commission applies to each sale.",
+  ] },
   { id: "events", audience: "customer", title: "How do I find and buy event tickets?", steps: [
     "Open Events from the menu to see upcoming beauty and lifestyle events.",
     "Tap an event to see the date, venue and ticket types, then choose how many tickets you want.",
@@ -94,6 +111,15 @@ export const CUSTOMER_TOUR = [
   { title: "Book for a group", body: "Family, friends or colleagues? Use Group booking on the home page to book several people at once." },
   { title: "Events", body: "Browse upcoming beauty and lifestyle events from the Events page and buy tickets in a few taps. Your tickets live under My Tickets." },
   { title: "Need help?", body: "Open the Help Center any time from the Help link, or message your provider from Messages." },
+];
+
+export const CREATOR_TOUR = [
+  { title: "Build your media kit", body: "Add your Instagram, TikTok and YouTube links, follower counts and portfolio. Clients see it on your profile before they book." },
+  { title: "Sell your packages", body: "Add services from the Content Creators category: videos, photography, event coverage, brand promotion, editing or monthly content. You set the price." },
+  { title: "Deliver and get approved", body: "Clients send a brief when they book. Submit links to your finished work. When the client approves, your payment is released. Two revisions are included." },
+  { title: "Get paid", body: "Approved work is paid into your wallet and you can withdraw to your bank. Complete KYC first to unlock withdrawals." },
+  { title: "Shop and events", body: "You can sell products in your shop. Events are a great place to be seen and to find coverage work." },
+  { title: "Stay safe", body: "Keep chats and payments inside iStylist so you are protected. Use Report if anything feels wrong." },
 ];
 
 export const PROVIDER_TOUR = [

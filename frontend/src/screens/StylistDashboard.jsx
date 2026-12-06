@@ -242,7 +242,7 @@ const StylistDashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24 md:pb-4">
-      <AppTour authId={userData?.auth_id} isProvider />
+      <AppTour authId={userData?.auth_id} isProvider isCreator={providerData?.provider_type === "creator"} />
       {/* Header */}
       <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white">
         <div className="p-4 flex items-center justify-between">
