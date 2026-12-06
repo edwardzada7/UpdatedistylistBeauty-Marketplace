@@ -7130,9 +7130,16 @@ async def update_booking(
                 }).eq("id", booking_id).execute()
             except Exception as ce:
                 logging.warning(f"provider_confirmed_at not saved (run phase39): {ce}")
-            if booking.get("customer_auth_id"):
+            confirmer_id = _confirmer_of(booking)
+            confirmer_name = None
+            if confirmer_id:
+                try:
+                    confirmer_name = (supabase.table("users").select("name").eq("auth_id", confirmer_id).limit(1).execute().data or [{}])[0].get("name")
+                except Exception:  # noqa: BLE001
+                    confirmer_name = None
+            if confirmer_id:
                 await create_notification(
-                    recipient_auth_id=booking["customer_auth_id"],
+                    recipient_auth_id=confirmer_id,
                     notification_type="booking_completion_prompt",
                     title="Your provider marked the service completed",
                     message=(f"Please confirm that your service on {booking.get('booking_date')} was completed. "
@@ -7144,6 +7151,7 @@ async def update_booking(
             current_row = supabase.table("bookings").select("*").eq("id", booking_id).execute().data[0]
             out = await _enrich_booking(current_row, role)
             out["awaiting_customer_confirmation"] = True
+            out["confirmer_name"] = confirmer_name
             return out
 
         # Update the booking
@@ -7347,7 +7355,7 @@ class DismissPromptBody(BaseModel):
 async def dismiss_review_prompt(body: DismissPromptBody):
     """Remember that the customer closed (or submitted) the review popup so it never shows again for this booking."""
     booking = _lifecycle_booking_or_404(body.booking_id)
-    if booking.get("customer_auth_id") != body.auth_id:
+    if _confirmer_of(booking) != body.auth_id:
         raise HTTPException(status_code=403, detail="Not authorized")
     try:
         supabase.table("bookings").update({"review_prompt_dismissed_at": datetime.utcnow().isoformat()}).eq("id", body.booking_id).execute()
@@ -7367,8 +7375,8 @@ async def customer_confirm_completion(booking_id: int, body: CustomerConfirmBody
     """Customer answers 'Was your service completed?'. Yes -> completed + escrow released. No -> no-show options."""
     booking = _lifecycle_booking_or_404(booking_id)
     cust, prov = booking.get("customer_auth_id"), booking.get("provider_id")
-    if body.auth_id != cust:
-        raise HTTPException(status_code=403, detail="Only the customer can confirm this booking")
+    if body.auth_id != _confirmer_of(booking):
+        raise HTTPException(status_code=403, detail="Only the person this session was booked for can confirm it")
     if booking.get("status") != "confirmed":
         raise HTTPException(status_code=400, detail=f"This booking is '{booking.get('status')}' and can no longer be confirmed.")
     start = booking_lifecycle.appointment_start(booking)
@@ -7385,7 +7393,7 @@ async def customer_confirm_completion(booking_id: int, body: CustomerConfirmBody
             pass
         if prov and cust:
             await _release_escrow_to_provider(booking_id, prov, cust)
-        await booking_lifecycle.notify_completed(create_notification, booking, auto=False)
+        await booking_lifecycle.notify_completed(create_notification, booking, auto=False, supabase=supabase)
         return {"status": "completed", "message": "Thanks! Payment was released to your provider."}
     # No
     try:
@@ -7412,6 +7420,40 @@ async def customer_confirm_completion(booking_id: int, body: CustomerConfirmBody
             "message": "Payment is on hold. File a no-show on this booking to get a refund, or contact support."}
 
 
+def _confirmer_of(booking: Dict[str, Any]) -> Optional[str]:
+    return booking_lifecycle.confirmer_of(supabase, booking)
+
+
+class RemindBody(BaseModel):
+    auth_id: str
+
+
+@api_router.post("/bookings/{booking_id}/remind-confirmation")
+async def remind_confirmation(booking_id: int, body: RemindBody):
+    """Provider nudges the person who must confirm a session they already marked completed (once per 6 hours)."""
+    booking = _lifecycle_booking_or_404(booking_id)
+    if booking.get("provider_id") != body.auth_id:
+        raise HTTPException(status_code=403, detail="Only the provider can send this reminder")
+    if booking.get("status") != "confirmed" or not booking.get("provider_confirmed_at"):
+        raise HTTPException(status_code=400, detail="There is nothing to remind about for this booking")
+    last = booking_lifecycle.parse_ts(booking.get("completion_reminded_at"))
+    if last and datetime.now(timezone.utc) - last < timedelta(hours=6):
+        raise HTTPException(status_code=429, detail="You already sent a reminder recently. Please wait a few hours before sending another.")
+    target = _confirmer_of(booking)
+    if not target:
+        raise HTTPException(status_code=400, detail="No one to remind for this booking")
+    await create_notification(
+        recipient_auth_id=target, notification_type="booking_completion_prompt",
+        title="Please confirm your completed service",
+        message=f"Your provider is waiting for you to confirm the service on {booking.get('booking_date')}. Tap Yes to release payment, or No if it did not happen.",
+        actor_auth_id=booking.get("provider_id"), metadata={"booking_id": booking_id})
+    try:
+        supabase.table("bookings").update({"completion_reminded_at": datetime.utcnow().isoformat()}).eq("id", booking_id).execute()
+    except Exception as e:  # noqa: BLE001
+        logging.warning(f"completion_reminded_at not saved (run phase63): {e}")
+    return {"ok": True}
+
+
 @api_router.get("/booking-actions/pending")
 async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("customer")):
     """Everything this user should be prompted about right now (popup source for web and mobile)."""
@@ -7421,6 +7463,15 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
         q = supabase.table("bookings").select("*")
         q = q.eq("provider_id", auth_id) if is_provider else q.eq("customer_auth_id", auth_id)
         rows = q.in_("status", ["confirmed", "completed"]).order("booking_date", desc=True).limit(60).execute().data or []
+        if not is_provider:
+            # Group sessions: the person the session is for answers, not the organiser who paid
+            my_seats = supabase.table("booking_group_members").select("id").eq("member_auth_id", auth_id).eq("invite_status", "accepted").execute().data or []
+            if my_seats:
+                have = {r["id"] for r in rows}
+                for r in supabase.table("bookings").select("*").in_("member_id", [m["id"] for m in my_seats]).in_("status", ["confirmed", "completed"]).limit(60).execute().data or []:
+                    if r["id"] not in have:
+                        rows.append(r)
+            rows = [r for r in rows if _confirmer_of(r) == auth_id]
     except Exception as e:
         logging.warning(f"pending actions fetch failed: {e}")
         return {"items": []}
@@ -7442,6 +7493,14 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
                         other_names[by_uid[st["user_id"]]] = st["business_name"].strip()
         except Exception as ne:  # noqa: BLE001
             logging.warning(f"pending actions names failed: {ne}")
+    seat_names: Dict[int, str] = {}
+    try:
+        mids = list({b["member_id"] for b in rows if b.get("member_id")})
+        if mids:
+            for m in supabase.table("booking_group_members").select("id, name").in_("id", mids).execute().data or []:
+                seat_names[m["id"]] = m.get("name") or ""
+    except Exception:  # noqa: BLE001
+        seat_names = {}
     for b in rows:
         try:
             start = booking_lifecycle.appointment_start(b)
@@ -7449,7 +7508,10 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
                 continue
             when = f"{b.get('booking_date')} at {str(b.get('booking_time'))[:5]}"
             who = other_names.get(b.get("customer_auth_id") if is_provider else b.get("provider_id")) or ("the customer" if is_provider else "your provider")
-            base = {"booking_id": b["id"], "when": when, "provider_id": b.get("provider_id"), "with_name": who}
+            for_name = seat_names.get(b.get("member_id")) if (not is_provider and b.get("customer_auth_id") == auth_id and b.get("member_id")) else None
+            if for_name:
+                when = f"{when} (for {for_name})"
+            base = {"booking_id": b["id"], "when": when, "provider_id": b.get("provider_id"), "with_name": who, "for_name": for_name}
             if b.get("status") == "confirmed":
                 end = booking_lifecycle.session_end(supabase, b)
                 if not end or now < end:
@@ -7504,7 +7566,7 @@ def _booking_role_of(booking: Dict[str, Any], auth_id: str) -> Optional[str]:
         return None
     if booking.get("provider_id") == auth_id:
         return ROLE_PROVIDER
-    if booking.get("customer_auth_id") == auth_id:
+    if booking.get("customer_auth_id") == auth_id or _confirmer_of(booking) == auth_id:
         return ROLE_CUSTOMER
     return None
 
@@ -7900,7 +7962,7 @@ def create_review(
         booking = booking_response.data[0]
         
         # Validate reviewer is the customer of this booking
-        if booking.get("customer_auth_id") != auth_id:
+        if _confirmer_of(booking) != auth_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only review your own bookings"
