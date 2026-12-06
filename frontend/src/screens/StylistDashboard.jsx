@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import ThemePicker from "@/components/ThemePicker";
 import AppTour from "@/components/AppTour";
 import ProviderStarterChecklist from "@/components/ProviderStarterChecklist";
+import CreatorCalendar from "@/components/CreatorCalendar";
 import CreatorDashboardCard from "@/components/CreatorDashboardCard";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useNavigate } from "react-router-dom";
@@ -784,6 +785,7 @@ const StylistDashboard = () => {
         </Block>
 
         {providerData?.provider_type === "creator" && <CreatorDashboardCard />}
+        {providerData?.provider_type === "creator" && <CreatorCalendar />}
         <ProviderStarterChecklist authId={userData?.auth_id} profile={growth?.profile} />
 
         <Block id="growth">

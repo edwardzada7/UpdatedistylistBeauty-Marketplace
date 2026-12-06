@@ -14,6 +14,7 @@ import ProfileExtras from "@/components/ProfileExtras";
 import { providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, workspaceAPI, growthAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
+import api from "@/services/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import EmptyState from "@/components/EmptyState";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
@@ -60,6 +61,11 @@ const ProviderProfileScreen = () => {
 
   const [workspaceImages, setWorkspaceImages] = useState([]);
   const [growthPub, setGrowthPub] = useState(null);
+  // Content Creator packages (not event coverage) take days, not a calendar slot
+  const [creatorLimits, setCreatorLimits] = useState(null);
+  useEffect(() => {
+    if (provider?.provider_type === "creator" && provider?.auth_id) api.get(`/creator/limits/${provider.auth_id}`).then((r) => setCreatorLimits(r.data)).catch(() => setCreatorLimits(null));
+  }, [provider?.provider_type, provider?.auth_id]);
   useEffect(() => { if (userId) growthAPI.publicFor(userId).then((r) => setGrowthPub(r.data)).catch(() => {}); }, [userId]);
 
   // Fetch wallet balance when entering payment step
@@ -163,6 +169,10 @@ const ProviderProfileScreen = () => {
   const totalPrice = selectedServicesList.reduce((sum, s) => sum + (s.price || 0), 0);
   const totalDuration = selectedServicesList.reduce((sum, s) => sum + (s.duration_minutes || 0), 0);
 
+  const isProject = provider?.provider_type === "creator" && selectedServicesList.length > 0 && selectedServicesList.every((s) => s.category_id === "content-creators" && s.service_id !== "event-coverage");
+  const turnaround = creatorLimits?.turnaround_days || 7;
+  const projectsFull = isProject && creatorLimits && creatorLimits.accepting_projects === false;
+
   // Home visits: the provider must set a range, and every chosen service must be offered at home
   const homeAllowed = Number(provider?.travel_radius_km) > 0 && selectedServicesList.length > 0 && selectedServicesList.every((s) => s.home_service);
   const isHome = homeAllowed && visit.mode === "home";
@@ -250,7 +260,7 @@ const ProviderProfileScreen = () => {
   const handleDateChange = (date) => {
     setSelectedDate(date);
     setSelectedSlot('');
-    if (date) {
+    if (date && !isProject) {
       fetchAvailableSlots(date);
     }
   };
@@ -298,8 +308,12 @@ const ProviderProfileScreen = () => {
 
   // Create booking and proceed to payment step
   const handleConfirmBooking = async () => {
-    if (!selectedSlot) {
-      toast.error("Please select a time slot");
+    if (isProject ? !selectedDate : !selectedSlot) {
+      toast.error(isProject ? "Please pick the date you need it by" : "Please select a time slot");
+      return;
+    }
+    if (projectsFull) {
+      toast.error("This creator is fully booked with projects right now");
       return;
     }
     if (homeBlocked) {
@@ -316,7 +330,7 @@ const ProviderProfileScreen = () => {
         customer_id: userData?.id,
         customer_auth_id: userData?.auth_id,
         booking_date: selectedDate,
-        booking_time: selectedSlot,
+        ...(isProject ? {} : { booking_time: selectedSlot }),
         service_ids: selectedServicesList.map(s => s.id),
         service_duration_minutes: totalDuration,
         notes: bookingNotes || null,
@@ -412,13 +426,15 @@ const ProviderProfileScreen = () => {
 
   // Get min date (today)
   const getMinDate = () => {
-    return new Date().toISOString().split('T')[0];
+    const d = new Date();
+    if (isProject) d.setDate(d.getDate() + turnaround);
+    return d.toISOString().split('T')[0];
   };
 
   // Get max date (30 days from now)
   const getMaxDate = () => {
     const date = new Date();
-    date.setDate(date.getDate() + 30);
+    date.setDate(date.getDate() + (isProject ? 120 : 30));
     return date.toISOString().split('T')[0];
   };
 
@@ -621,10 +637,18 @@ const ProviderProfileScreen = () => {
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Calendar className="h-5 w-5 text-purple-600" />
-                  Select Date
+                  {isProject ? "Needed by" : "Select Date"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
+                {isProject && (
+                  <p className="text-sm text-gray-600 mb-2" data-testid="project-turnaround">
+                    Delivered in about {turnaround} days. No time slot is needed. Pick the date you need it by.
+                  </p>
+                )}
+                {projectsFull && (
+                  <p className="text-sm text-red-600 mb-2">This creator is fully booked with projects right now. Please check back soon.</p>
+                )}
                 <Input
                   type="date"
                   value={selectedDate}
@@ -638,7 +662,7 @@ const ProviderProfileScreen = () => {
             </Card>
 
             {/* Staff at this time: staff already booked at the chosen time are greyed out */}
-            {selectedDate && staffList.length > 0 && (
+            {selectedDate && !isProject && staffList.length > 0 && (
               <Card data-testid="datetime-staff-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg">Staff</CardTitle>
@@ -681,7 +705,7 @@ const ProviderProfileScreen = () => {
             )}
 
             {/* Time Slots */}
-            {selectedDate && (
+            {selectedDate && !isProject && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2">
@@ -748,8 +772,10 @@ const ProviderProfileScreen = () => {
           <div className="max-w-lg mx-auto flex items-center justify-between gap-4">
             <div>
               <p className="text-sm text-gray-600">
-                {selectedDate && selectedSlot 
-                  ? `${selectedDate} at ${selectedSlot}` 
+                {isProject
+                  ? (selectedDate ? `Needed by ${selectedDate}` : "Pick the date you need it by")
+                  : selectedDate && selectedSlot
+                  ? `${selectedDate} at ${selectedSlot}`
                   : "Select date & time"}
               </p>
               <p className="text-xl font-bold text-purple-600">
@@ -760,7 +786,7 @@ const ProviderProfileScreen = () => {
             <Button
               size="lg"
               onClick={handleConfirmBooking}
-              disabled={!selectedSlot || submittingBooking}
+              disabled={(isProject ? !selectedDate || projectsFull : !selectedSlot) || submittingBooking}
               className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 disabled:opacity-50"
               data-testid="confirm-booking-btn"
             >
