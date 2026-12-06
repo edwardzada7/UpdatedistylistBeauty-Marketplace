@@ -615,6 +615,7 @@ const ProfileScreen = () => {
                         <SelectContent>
                           <SelectItem value="individual">Individual</SelectItem>
                           <SelectItem value="business">Business</SelectItem>
+                          <SelectItem value="creator">Content Creator</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -714,7 +715,7 @@ const ProfileScreen = () => {
                         <p className="font-medium capitalize">
                           {providerData?.provider_type === "business" 
                             ? `Business${providerData?.business_name ? ` - ${providerData.business_name}` : ''}` 
-                            : "Individual"}
+                            : providerData?.provider_type === "creator" ? "Content Creator" : "Individual"}
                         </p>
                       </div>
                     </div>

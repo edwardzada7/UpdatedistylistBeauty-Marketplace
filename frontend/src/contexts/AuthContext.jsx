@@ -4,7 +4,7 @@ import {
   onAuthStateChange,
   signOut as authSignOut,
 } from "@/services/authService";
-import { usersAPI, stylistsAPI } from "@/services/api";
+import api, { usersAPI, stylistsAPI } from "@/services/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
 
 const AuthContext = createContext(null);
@@ -160,7 +160,16 @@ export const AuthProvider = ({ children }) => {
         
         // If user is a provider, ensure provider profile exists
         if (userRecord && (userRecord.role === "stylist" || userRecord.role === "provider")) {
-          const provider = await ensureProviderExists(userRecord);
+          let provider = await ensureProviderExists(userRecord);
+          // Signed up as a Content Creator: record it once on the provider profile.
+          if (provider && result.user?.user_metadata?.provider_type === "creator" && provider.provider_type !== "creator") {
+            try {
+              await api.put("/me/account-type", { account_type: "creator" });
+              provider = { ...provider, provider_type: "creator" };
+            } catch (e) {
+              console.warn("[AuthContext] could not mark creator:", e);
+            }
+          }
           setProviderData(keepIfSame(provider));
         } else {
           setProviderData(null);

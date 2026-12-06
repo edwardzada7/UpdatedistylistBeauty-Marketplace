@@ -27,7 +27,7 @@ class PhotoIn(BaseModel):
 
 
 class AccountTypeIn(BaseModel):
-    account_type: str = Field(..., pattern="^(individual|business)$")
+    account_type: str = Field(..., pattern="^(individual|business|creator)$")
 
 
 class LocationIn(BaseModel):
@@ -133,13 +133,15 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
         u = first(supabase.table("users").select("account_type").eq("auth_id", uid)) or {}
         st = first(supabase.table("stylists").select("provider_type").eq("auth_id", uid)) or {}
         biz = u.get("account_type") == "business" or st.get("provider_type") == "business"
-        return {"account_type": "business" if biz else "individual"}
+        # account_type drives KYC (individual/business); provider_type adds the Content Creator label.
+        return {"account_type": "business" if biz else "individual", "provider_type": "creator" if st.get("provider_type") == "creator" else ("business" if biz else "individual")}
 
     @api_router.put("/me/account-type")
     def set_account_type(body: AccountTypeIn, authorization: Optional[str] = Header(None)):
         """Keeps users.account_type and stylists.provider_type in step."""
         uid = current_auth_id(authorization)
-        supabase.table("users").update({"account_type": body.account_type}).eq("auth_id", uid).execute()
+        # A Content Creator is a provider type; their KYC and users.account_type stay "individual".
+        supabase.table("users").update({"account_type": "individual" if body.account_type == "creator" else body.account_type}).eq("auth_id", uid).execute()
         try:
             supabase.table("stylists").update({"provider_type": body.account_type}).eq("auth_id", uid).execute()
         except Exception as e:  # noqa: BLE001

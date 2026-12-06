@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, APP_TAGLINE } from "@/utils/constants";
-import { Loader2, User, Scissors, Briefcase } from "lucide-react";
+import { Loader2, User, Scissors, Briefcase, Camera } from "lucide-react";
 
 export default function SignUpScreen() {
   const navigate = useNavigate();
@@ -140,7 +140,7 @@ export default function SignUpScreen() {
           {/* Phase 5 - Account Type Selection */}
           <div className="pt-2">
             <p className="text-sm text-gray-600 mb-3">Account type:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => setAccountType("individual")}
@@ -180,6 +180,27 @@ export default function SignUpScreen() {
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
                   For salons, spas, fashion houses, event companies, agencies, and registered businesses.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAccountType("creator")}
+                data-testid="account-type-creator"
+                className={`flex flex-col items-start text-left p-4 rounded-xl border-2 transition-all ${
+                  accountType === "creator"
+                    ? "border-purple-500 bg-purple-50"
+                    : "border-gray-200 hover:border-gray-300"
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <Camera className={`h-5 w-5 ${accountType === "creator" ? "text-purple-500" : "text-gray-400"}`} />
+                  <span className={`font-medium ${accountType === "creator" ? "text-purple-700" : "text-gray-700"}`}>
+                    Content Creator
+                  </span>
+                </div>
+                <span className="text-xs text-gray-500 leading-snug">
+                  For videographers, photographers, editors and social media creators.
                 </span>
               </button>
             </div>

@@ -367,6 +367,77 @@ SERVICE_CATALOG = {
                     {"id": "snacks-drinks", "name": "Snacks & Drinks", "default_duration": 180, "default_price": 30000},
                 ]
             },
+            "dancers": {
+                "id": "dancers",
+                "name": "Dancers",
+                "icon": "💃",
+                "sub_services": [
+                    {"id": "dance-event-performance", "name": "Event Performance", "default_duration": 60, "default_price": 50000},
+                    {"id": "dance-choreography", "name": "Choreography for an Event", "default_duration": 120, "default_price": 60000},
+                    {"id": "dance-private-lesson", "name": "Private Dance Lesson", "default_duration": 60, "default_price": 15000},
+                ]
+            },
+        }
+    },
+    "content-creators": {
+        "id": "content-creators",
+        "name": "Content Creators",
+        "icon": "🎬",
+        "color": "from-fuchsia-500 to-pink-500",
+        "services": {
+            "video-production": {
+                "id": "video-production",
+                "name": "Video Production",
+                "icon": "🎬",
+                "sub_services": [
+                    {"id": "video-1", "name": "1 Video", "default_duration": 180, "default_price": 50000},
+                    {"id": "video-3", "name": "3 Videos", "default_duration": 480, "default_price": 130000},
+                    {"id": "video-5", "name": "5 Videos", "default_duration": 720, "default_price": 200000},
+                ]
+            },
+            "product-photography": {
+                "id": "product-photography",
+                "name": "Product Photography",
+                "icon": "📷",
+                "sub_services": [
+                    {"id": "product-photos-5", "name": "5 Edited Photos", "default_duration": 120, "default_price": 25000},
+                    {"id": "product-photos-10", "name": "10 Edited Photos", "default_duration": 180, "default_price": 45000},
+                    {"id": "product-photos-20", "name": "20 Edited Photos", "default_duration": 300, "default_price": 80000},
+                ]
+            },
+            "event-coverage": {
+                "id": "event-coverage",
+                "name": "Event Coverage",
+                "icon": "🎥",
+                "sub_services": [
+                    {"id": "coverage-2h", "name": "2-Hour Coverage", "default_duration": 120, "default_price": 60000},
+                    {"id": "coverage-5h", "name": "5-Hour Coverage", "default_duration": 300, "default_price": 130000},
+                ]
+            },
+            "brand-promotion": {
+                "id": "brand-promotion",
+                "name": "Brand Promotion",
+                "icon": "📣",
+                "sub_services": [
+                    {"id": "promo-campaign", "name": "One Promotional Campaign", "default_duration": 240, "default_price": 100000},
+                ]
+            },
+            "video-editing": {
+                "id": "video-editing",
+                "name": "Video Editing",
+                "icon": "✂️",
+                "sub_services": [
+                    {"id": "edit-per-video", "name": "Video Editing (per video)", "default_duration": 180, "default_price": 20000},
+                ]
+            },
+            "social-media-content": {
+                "id": "social-media-content",
+                "name": "Social Media Content",
+                "icon": "📱",
+                "sub_services": [
+                    {"id": "monthly-content", "name": "Monthly Content Package", "default_duration": 600, "default_price": 150000},
+                ]
+            },
         }
     },
     "classes-learning": {
