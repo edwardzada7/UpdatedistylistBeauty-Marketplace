@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import RescheduleCard from "@/components/RescheduleCard";
 import { useAuth } from "@/contexts/AuthContext";
+import CreatorProject from "@/components/CreatorProject";
 import { bookingsAPI, paymentsAPI, reviewsAPI } from "@/services/api";
 import { CURRENCY } from "@/utils/constants";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
@@ -447,6 +448,7 @@ const BookingDetailsScreen = () => {
 
       <div className="p-4 space-y-4 max-w-2xl mx-auto">
         {inSafetyWindow(booking) && <SafetyPanel booking={booking} isProvider={isProvider} />}
+        <CreatorProject bookingId={booking.id} onChanged={fetchBooking} />
         {/* Status Card */}
         <Card>
           <CardContent className="p-4">

@@ -87,6 +87,7 @@ const MyTicketsScreen = lazy(() => import("@/screens/MyTicketsScreen"));
 const GuestTicketsScreen = lazy(() => import("@/screens/GuestTicketsScreen"));
 const EventScannerScreen = lazy(() => import("@/screens/EventScannerScreen"));
 const ProviderEventsScreen = lazy(() => import("@/screens/ProviderEventsScreen"));
+const CreatorMediaKitScreen = lazy(() => import("@/screens/CreatorMediaKitScreen"));
 const ProviderWorkspaceScreen = lazy(() => import("@/screens/ProviderWorkspaceScreen"));
 const ProviderShopScreen = lazy(() => import("@/screens/ProviderShopScreen"));
 const ProviderPurchaseCompleteScreen = lazy(() => import("@/screens/ProviderPurchaseCompleteScreen"));
@@ -270,6 +271,10 @@ function AppRoutes() {
       <Route
         path="/provider/promote/complete"
         element={<ProtectedRoute><Suspense fallback={<LoadingSpinner fullScreen />}><PromoCompleteScreen /></Suspense></ProtectedRoute>}
+      />
+      <Route
+        path="/provider/media-kit"
+        element={<ProtectedRoute><Suspense fallback={<LoadingSpinner fullScreen />}><CreatorMediaKitScreen /></Suspense></ProtectedRoute>}
       />
       <Route
         path="/provider/events"
