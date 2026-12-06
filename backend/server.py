@@ -1098,6 +1098,7 @@ def update_stylist(user_id: int, stylist_update: StylistUpdate):
             )
         
         update_data = stylist_update.model_dump(exclude_unset=True)
+        update_data.pop("provider_type", None)  # the provider type is fixed at sign up
         if not update_data:
             return existing.data[0]
         if update_data.get("business_name") and update_data["business_name"] != existing.data[0].get("business_name"):

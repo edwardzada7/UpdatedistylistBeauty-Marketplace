@@ -159,6 +159,19 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
         """Keeps users.account_type and stylists.provider_type in step."""
         uid = current_auth_id(authorization)
         heal(uid)
+        current = first(supabase.table("stylists").select("id,provider_type").eq("auth_id", uid)) or {}
+        now_type = current.get("provider_type") or "individual"
+        if body.account_type != now_type:
+            # The type is chosen at sign up and cannot be switched. The only change allowed is the sign-up step itself:
+            # a brand-new, still-"individual" account being marked as a Content Creator, before it has any bookings.
+            new_account = False
+            if now_type == "individual" and body.account_type == "creator":
+                try:
+                    new_account = not (supabase.table("bookings").select("id").eq("provider_id", uid).limit(1).execute().data or [])
+                except Exception:  # noqa: BLE001
+                    new_account = False
+            if not new_account:
+                raise HTTPException(status_code=409, detail="Your account type was set when you signed up and cannot be changed.")
         # A Content Creator is a provider type; their KYC and users.account_type stay "individual".
         supabase.table("users").update({"account_type": "individual" if body.account_type == "creator" else body.account_type}).eq("auth_id", uid).execute()
         try:

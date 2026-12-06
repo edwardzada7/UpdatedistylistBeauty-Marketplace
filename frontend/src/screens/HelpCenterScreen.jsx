@@ -9,10 +9,11 @@ import { HELP_TOPICS } from "@/content/helpTopics";
 export default function HelpCenterScreen() {
   const navigate = useNavigate();
   const { hash } = useLocation();
-  const { isProvider } = useAuth();
-  const [tab, setTab] = useState(isProvider ? "provider" : "customer");
+  const { isProvider, providerData } = useAuth();
+  const [tab, setTab] = useState(isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer");
   const open = hash ? hash.slice(1) : null;
-  const topics = HELP_TOPICS.filter((t) => t.audience === "both" || t.audience === tab);
+  // A creator also sees the general provider topics (payouts, shop, profile), except the staff one.
+  const topics = HELP_TOPICS.filter((t) => t.audience === "both" || t.audience === tab || (tab === "creator" && t.audience === "provider" && t.id !== "staff"));
 
   return (
     <div className="min-h-screen bg-background p-4 max-w-2xl mx-auto">
@@ -25,6 +26,7 @@ export default function HelpCenterScreen() {
       <div className="flex gap-2 mb-4">
         <Button variant={tab === "customer" ? "default" : "outline"} onClick={() => setTab("customer")}>I book services</Button>
         <Button variant={tab === "provider" ? "default" : "outline"} onClick={() => setTab("provider")}>I offer services</Button>
+        <Button variant={tab === "creator" ? "default" : "outline"} onClick={() => setTab("creator")}>I'm a content creator</Button>
       </div>
       {topics.map((t) => (
         <Card key={t.id} id={t.id} className="mb-2">
