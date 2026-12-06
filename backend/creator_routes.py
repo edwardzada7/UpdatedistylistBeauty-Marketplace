@@ -76,7 +76,18 @@ def register_creator_routes(api_router: APIRouter, supabase: Any, notify: Callab
             return None
 
     def is_creator(auth_id: Any) -> bool:
-        s = one("stylists", "auth_id", str(auth_id)) if auth_id else None
+        if not auth_id:
+            return False
+        s = one("stylists", "auth_id", str(auth_id))
+        if not s:
+            # Rows made by the web sign up may lack auth_id: find via the user, then link it.
+            u = one("users", "auth_id", str(auth_id))
+            s = one("stylists", "user_id", u["id"]) if u else None
+            if s:
+                try:
+                    supabase.table("stylists").update({"auth_id": str(auth_id)}).eq("id", s["id"]).execute()
+                except Exception:  # noqa: BLE001
+                    pass
         return bool(s and s.get("provider_type") == "creator")
 
     def booking_or_404(booking_id: int) -> dict:

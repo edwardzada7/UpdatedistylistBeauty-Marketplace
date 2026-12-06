@@ -5564,7 +5564,10 @@ def register_provider(user_id: int, hourly_rate: float = 0.0, bio: str = None, l
             "is_verified": False,
             "is_premium": False,
             "bio": bio,
-            "location": location
+            "location": location,
+            # Link the provider row to the login (auth_id) and keep the Business type chosen at sign up.
+            "auth_id": user.data[0].get("auth_id"),
+            "provider_type": "business" if user.data[0].get("account_type") == "business" else "individual",
         }
         
         stylist_response = supabase.table("stylists").insert(stylist_dict).execute()

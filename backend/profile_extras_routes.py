@@ -77,8 +77,25 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
         r = q.limit(1).execute().data
         return r[0] if r else None
 
+    def heal(auth_id: str) -> bool:
+        """Provider rows made by the web sign up have no auth_id yet. Fill it in so every auth_id lookup works."""
+        try:
+            if first(supabase.table("stylists").select("id").eq("auth_id", auth_id)):
+                return True
+            u = first(supabase.table("users").select("id").eq("auth_id", auth_id))
+            if not u:
+                return False
+            row = first(supabase.table("stylists").select("id").eq("user_id", u["id"]))
+            if not row:
+                return False
+            supabase.table("stylists").update({"auth_id": auth_id}).eq("id", row["id"]).execute()
+            return True
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[extras] could not link provider row to auth_id: %s", e)
+            return False
+
     def is_provider(auth_id: str) -> bool:
-        return bool(first(supabase.table("stylists").select("id").eq("auth_id", auth_id)))
+        return heal(auth_id)
 
     def hours_for(auth_id: str):
         try:
@@ -130,6 +147,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
     def get_account_type(authorization: Optional[str] = Header(None)):
         """Individual or business. A provider counts as business if either record says so."""
         uid = current_auth_id(authorization)
+        heal(uid)
         u = first(supabase.table("users").select("account_type").eq("auth_id", uid)) or {}
         st = first(supabase.table("stylists").select("provider_type").eq("auth_id", uid)) or {}
         biz = u.get("account_type") == "business" or st.get("provider_type") == "business"
@@ -140,6 +158,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
     def set_account_type(body: AccountTypeIn, authorization: Optional[str] = Header(None)):
         """Keeps users.account_type and stylists.provider_type in step."""
         uid = current_auth_id(authorization)
+        heal(uid)
         # A Content Creator is a provider type; their KYC and users.account_type stay "individual".
         supabase.table("users").update({"account_type": "individual" if body.account_type == "creator" else body.account_type}).eq("auth_id", uid).execute()
         try:
