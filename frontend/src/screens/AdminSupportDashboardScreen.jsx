@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { supportAPI } from "@/services/api";
 import { timeAgoShort } from "@/utils/timeAgo";
 import { ADMIN_KEY_STORAGE } from "@/constants/adminAuth";
+import { KV, Section, PersonBlock, naira } from "@/components/AdminDetailBits";
 import { useAuth } from "@/contexts/AuthContext";
 
 /**
@@ -39,6 +40,7 @@ export default function AdminSupportDashboardScreen() {
   const [adminNotes, setAdminNotes] = useState("");
   const [newStatus, setNewStatus] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [details, setDetails] = useState(null);
 
   useEffect(() => {
     const k = sessionStorage.getItem(ADMIN_KEY_STORAGE);
@@ -113,7 +115,11 @@ export default function AdminSupportDashboardScreen() {
     setReplyText(ticket.admin_reply || "");
     setAdminNotes(ticket.admin_notes || "");
     setNewStatus(ticket.status);
+    setDetails(null);
     setReplyDialogOpen(true);
+    supportAPI.adminDetails(sessionStorage.getItem(ADMIN_KEY_STORAGE) || "", ticket.id)
+      .then((res) => setDetails(res.data))
+      .catch(() => setDetails({ failed: true }));
   }, []);
 
   const handleSubmitReply = useCallback(async () => {
@@ -305,6 +311,48 @@ export default function AdminSupportDashboardScreen() {
                   <p className="text-sm text-gray-700 break-words whitespace-pre-wrap">{selectedTicket.message}</p>
                 </div>
               </div>
+
+              {!details && <p className="text-xs text-gray-500">Loading the writer and related details…</p>}
+              {details?.failed && <p className="text-xs text-red-600">Could not load the extra details.</p>}
+              {details && !details.failed && (
+                <div className="space-y-3">
+                  <PersonBlock title="Written by" p={details.writer || (selectedTicket.user_auth_id ? null : { name: `${selectedTicket.name || "Guest"} (not logged in)`, email: selectedTicket.email })} />
+                  {details.earlier_tickets?.length > 0 && (
+                    <Section title={`Their other tickets (${details.earlier_tickets.length})`}>
+                      {details.earlier_tickets.map((e) => <KV key={e.id} label={`#${e.id}`}>{e.subject} · {e.status}</KV>)}
+                    </Section>
+                  )}
+                  {details.related?.shop_order && (() => {
+                    const { order, items, buyer } = details.related.shop_order;
+                    return (
+                      <>
+                        <Section title={`Shop order #${order.id}`}>
+                          <KV label="Status">{order.status}</KV>
+                          <KV label="Total">{naira(order.total_amount)}</KV>
+                          <KV label="Placed">{order.created_at ? new Date(order.created_at).toLocaleString() : null}</KV>
+                          <KV label="Ship to">{typeof order.shipping_address === "string" ? order.shipping_address : order.shipping_address ? JSON.stringify(order.shipping_address) : null}</KV>
+                          <KV label="Refund reason">{order.refund_reason}</KV>
+                          <KV label="Seller declined">{order.refund_decline_reason}</KV>
+                          <KV label="Buyer note">{order.refund_escalation_note}</KV>
+                          {items.map((i) => <KV key={i.id} label="Item">{i.product_name || `Product #${i.product_id}`} × {i.quantity} · {naira(i.total_price)} · seller: {i.seller}</KV>)}
+                        </Section>
+                        <PersonBlock title="Buyer" p={buyer} />
+                      </>
+                    );
+                  })()}
+                  {details.related?.booking && (
+                    <>
+                      <Section title={`Booking #${details.related.booking.booking.id}`}>
+                        <KV label="Status">{details.related.booking.booking.status}</KV>
+                        <KV label="Date">{details.related.booking.booking.booking_date || details.related.booking.booking.start_time}</KV>
+                        <KV label="Amount">{naira(details.related.booking.booking.total_amount || details.related.booking.booking.amount)}</KV>
+                      </Section>
+                      <PersonBlock title="Customer" p={details.related.booking.customer} />
+                      <PersonBlock title="Provider" p={details.related.booking.provider} />
+                    </>
+                  )}
+                </div>
+              )}
 
               {/* Status */}
               <div>

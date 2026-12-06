@@ -254,6 +254,15 @@ def register_kyc_routes(api_router, supabase, admin_dash_key: str, create_notifi
         q = q.order("submitted_at", desc=True).limit(limit)
         res = q.execute()
         rows = [_decorate_submission_with_urls(supabase, r) for r in (res.data or [])]
+        try:
+            ids = list({r["user_auth_id"] for r in rows if r.get("user_auth_id")})
+            roles = {u["auth_id"]: u for u in (supabase.table("users").select("auth_id, role, name, email").in_("auth_id", ids).execute().data or [])} if ids else {}
+            for r in rows:
+                role = (roles.get(r.get("user_auth_id")) or {}).get("role")
+                r["account_kind"] = "provider" if role in ("stylist", "provider") else ("user" if role else None)
+                r["account_role"] = role
+        except Exception:  # noqa: BLE001
+            pass
         return {"submissions": rows, "total": res.count or len(rows)}
 
 

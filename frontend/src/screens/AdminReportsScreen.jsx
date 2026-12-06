@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { reportsAPI } from "@/services/api";
 import { ADMIN_KEY_STORAGE } from "@/constants/adminAuth";
+import { KV, Section, PersonBlock, Photos, naira } from "@/components/AdminDetailBits";
 
 const TABS = [
   { value: "pending",      label: "Pending" },
@@ -33,6 +34,9 @@ const TARGET_FILTERS = [
   { value: "post",     label: "Feed Posts" },
   { value: "review",   label: "Reviews" },
   { value: "chat",     label: "Chat Messages" },
+  { value: "event",    label: "Events" },
+  { value: "product",  label: "Shop Products" },
+  { value: "shop",     label: "Shop Owners" },
 ];
 
 function statusBadge(s) {
@@ -55,6 +59,8 @@ export default function AdminReportsScreen() {
   const [viewing, setViewing] = useState(null);
   const [notes, setNotes] = useState("");
   const [updating, setUpdating] = useState(false);
+  const [details, setDetails] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
   useEffect(() => {
     if (!adminKey) navigate("/admin", { replace: true });
@@ -84,9 +90,75 @@ export default function AdminReportsScreen() {
 
   useEffect(() => { load(); }, [load]);
 
-  const openReport = (r) => {
+  const openReport = async (r) => {
     setViewing(r);
     setNotes(r.admin_notes || "");
+    setDetails(null);
+    setDetailsLoading(true);
+    try {
+      const res = await reportsAPI.adminDetails(adminKey, r.id);
+      setDetails(res.data);
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Could not load the full details");
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  const renderTarget = (t) => {
+    if (!t) return null;
+    if (!t.found) return <Section title="Reported item"><p className="text-sm text-gray-500">This {t.type} (ID {t.id}) no longer exists or could not be found. It may already have been deleted.</p></Section>;
+    return (
+      <>
+        {t.post && (
+          <Section title="Reported feed post">
+            <Photos urls={t.images} />
+            <KV label="Caption">{t.post.caption}</KV>
+            <KV label="Posted">{t.post.created_at ? new Date(t.post.created_at).toLocaleString() : null}</KV>
+            <KV label="Likes / comments">{`${t.post.likes_count ?? 0} / ${t.post.comments_count ?? 0}`}</KV>
+            <KV label="Visible">{t.post.is_active ? "Yes" : "Hidden"}</KV>
+          </Section>
+        )}
+        {t.author && <PersonBlock title="Posted by" p={t.author} />}
+        {t.person && <PersonBlock title={t.type === "shop" ? "Shop owner" : t.type === "provider" ? "Reported provider" : "Reported customer"} p={t.person} />}
+        {t.stats && <Section title="Activity"><KV label="Feed posts">{t.stats.posts}</KV><KV label="Shop products">{t.stats.products}</KV><KV label="Reports against">{t.stats.reports_against}</KV></Section>}
+        {t.products && t.products.length > 0 && (
+          <Section title="Shop products">{t.products.map((p) => <KV key={p.id} label={`#${p.id}`}>{p.name} · {naira(p.price)}{p.is_active === false ? " (hidden)" : ""}</KV>)}</Section>
+        )}
+        {t.product && (
+          <Section title="Reported shop product">
+            <Photos urls={[t.product.image_url, ...(Array.isArray(t.product.image_urls) ? t.product.image_urls : [])].filter(Boolean)} />
+            <KV label="Name">{t.product.name}</KV>
+            <KV label="Price">{naira(t.product.price)}</KV>
+            <KV label="Stock">{t.product.stock_quantity ?? t.product.stock}</KV>
+            <KV label="Description">{t.product.description}</KV>
+            <KV label="Listed">{t.product.is_active === false ? "Hidden" : "Live"}</KV>
+          </Section>
+        )}
+        {t.owner !== undefined && t.product && <PersonBlock title="Shop owner" p={t.owner} />}
+        {t.review && (
+          <Section title="Reported review">
+            <KV label="Rating">{t.review.rating}</KV>
+            <KV label="Comment">{t.review.comment || t.review.review_text}</KV>
+            <KV label="Booking">{t.review.booking_id ? `#${t.review.booking_id}` : null}</KV>
+          </Section>
+        )}
+        {t.review && <PersonBlock title="Review written by" p={t.author} />}
+        {t.about && <PersonBlock title="Review is about" p={t.about} />}
+        {t.event && (
+          <Section title="Reported event">
+            <Photos urls={[t.event.banner_url].filter(Boolean)} />
+            <KV label="Title">{t.event.title}</KV>
+            <KV label="Venue">{[t.event.venue, t.event.address].filter(Boolean).join(", ")}</KV>
+            <KV label="Starts">{t.event.starts_at ? new Date(t.event.starts_at).toLocaleString() : null}</KV>
+            <KV label="Status">{t.event.status}</KV>
+            <KV label="Description">{t.event.description}</KV>
+          </Section>
+        )}
+        {t.organizer && <PersonBlock title="Event organiser" p={t.organizer} />}
+        {t.chat && <Section title="Reported chat"><pre className="text-xs whitespace-pre-wrap">{JSON.stringify(t.chat, null, 2)}</pre></Section>}
+      </>
+    );
   };
 
   const updateStatus = async (newStatus) => {
@@ -168,7 +240,7 @@ export default function AdminReportsScreen() {
           </CardHeader>
           <CardContent>
             <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="grid grid-cols-4 max-w-2xl">
+              <TabsList className="grid grid-cols-2 sm:grid-cols-4 h-auto w-full max-w-2xl">
                 {TABS.map((t) => (
                   <TabsTrigger key={t.value} value={t.value} data-testid={`reports-tab-${t.value}`}>
                     {t.label}
@@ -191,36 +263,32 @@ export default function AdminReportsScreen() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>ID</TableHead>
-                            <TableHead>Target</TableHead>
-                            <TableHead>Reason</TableHead>
-                            <TableHead>Reporter</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>When</TableHead>
-                            <TableHead className="text-right">Action</TableHead>
+                            <TableHead className="whitespace-nowrap">ID</TableHead>
+                            <TableHead className="whitespace-nowrap">Target</TableHead>
+                            <TableHead className="whitespace-nowrap">Reason</TableHead>
+                            <TableHead className="whitespace-nowrap">Status</TableHead>
+                            <TableHead className="whitespace-nowrap">When</TableHead>
+                            <TableHead className="text-right whitespace-nowrap">Action</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {reports.map((r) => (
                             <TableRow key={r.id} data-testid={`report-row-${r.id}`}>
                               <TableCell className="font-mono text-xs">#{r.id}</TableCell>
-                              <TableCell>
+                              <TableCell className="whitespace-nowrap">
                                 <Badge variant="outline" className="capitalize">{r.target_type}</Badge>
                                 <span className="ml-2 font-mono text-xs text-gray-500">
                                   {String(r.target_id).slice(0, 10)}{String(r.target_id).length > 10 ? "…" : ""}
                                 </span>
                               </TableCell>
-                              <TableCell className="text-xs">{r.reason?.replace(/_/g, " ")}</TableCell>
-                              <TableCell className="font-mono text-[10px] text-gray-500">
-                                {r.reporter_auth_id?.slice(0, 8)}…
-                              </TableCell>
+                              <TableCell className="text-xs whitespace-nowrap capitalize">{r.reason?.replace(/_/g, " ")}</TableCell>
                               <TableCell>{statusBadge(r.status)}</TableCell>
-                              <TableCell className="text-xs text-gray-500">
+                              <TableCell className="text-xs text-gray-500 whitespace-nowrap">
                                 {r.created_at ? new Date(r.created_at).toLocaleString() : "—"}
                               </TableCell>
                               <TableCell className="text-right">
                                 <Button size="sm" variant="outline" onClick={() => openReport(r)} data-testid={`view-report-${r.id}`}>
-                                  <Eye className="h-4 w-4 mr-1" /> Review
+                                  <Eye className="h-4 w-4 mr-1" /> View
                                 </Button>
                               </TableCell>
                             </TableRow>
@@ -237,7 +305,7 @@ export default function AdminReportsScreen() {
       </main>
 
       <Dialog open={!!viewing} onOpenChange={(o) => !updating && !o && setViewing(null)}>
-        <DialogContent data-testid="report-detail-dialog">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="report-detail-dialog">
           {viewing && (
             <>
               <DialogHeader>
@@ -259,10 +327,18 @@ export default function AdminReportsScreen() {
                     {viewing.description}
                   </div>
                 )}
-                <div>
-                  <span className="text-gray-500">Reporter: </span>
-                  <span className="font-mono text-xs">{viewing.reporter_auth_id}</span>
-                </div>
+                {detailsLoading && <div className="py-6 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-purple-600" /></div>}
+                {details && (
+                  <>
+                    <PersonBlock title="Reported by" p={details.reporter} />
+                    {renderTarget(details.target)}
+                    {details.other_reports_on_target?.length > 0 && (
+                      <Section title={`Other reports on this (${details.other_reports_on_target.length})`}>
+                        {details.other_reports_on_target.map((o) => <KV key={o.id} label={`#${o.id}`}>{o.reason?.replace(/_/g, " ")} · {o.status}</KV>)}
+                      </Section>
+                    )}
+                  </>
+                )}
                 <div>
                   <Label htmlFor="admin-notes">Admin notes</Label>
                   <Textarea

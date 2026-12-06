@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Photos, KV } from "@/components/AdminDetailBits";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,6 +26,15 @@ function statusBadge(isActive) {
       {isActive ? "Active" : "Inactive"}
     </Badge>
   );
+}
+
+function postPhotos(p) {
+  const list = [];
+  [p.image_urls, p.images, p.media_urls].forEach((v) => {
+    if (Array.isArray(v)) v.forEach((x) => list.push(typeof x === "string" ? x : x?.url));
+  });
+  if (p.image_url) list.unshift(p.image_url);
+  return [...new Set(list.filter(Boolean))];
 }
 
 export default function AdminFeedModerationScreen() {
@@ -216,7 +226,7 @@ export default function AdminFeedModerationScreen() {
       </main>
 
       <Dialog open={!!viewing} onOpenChange={(open) => { if (!open && !updating) setViewing(null); }}>
-        <DialogContent>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           {viewing && (
             <>
               <DialogHeader>
@@ -226,6 +236,14 @@ export default function AdminFeedModerationScreen() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
+                <Photos urls={postPhotos(viewing)} />
+                <div className="rounded-md border bg-gray-50 p-3 space-y-1.5">
+                  <KV label="Provider">{viewing.provider?.business_name || viewing.provider_name || viewing.provider?.name}</KV>
+                  <KV label="Posted">{viewing.created_at ? new Date(viewing.created_at).toLocaleString() : null}</KV>
+                  <KV label="Likes">{viewing.likes_count}</KV>
+                  <KV label="Comments">{viewing.comments_count}</KV>
+                  <KV label="Status">{viewing.is_active ? "Active" : "Hidden"}</KV>
+                </div>
                 <div>
                   <Label htmlFor="post-caption">Caption</Label>
                   <Textarea
