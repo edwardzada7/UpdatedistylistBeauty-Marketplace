@@ -24,6 +24,11 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
+class AssignBody(BaseModel):
+    user_id: int
+    area_id: int
+
+
 class ResolveInput(BaseModel):
     latitude: float = Field(..., ge=-90, le=90)
     longitude: float = Field(..., ge=-180, le=180)
@@ -95,10 +100,6 @@ def register_location_routes(api_router: APIRouter, supabase: Any) -> None:
                     update.update({"latitude": area["latitude"], "longitude": area["longitude"]})
                 supabase.table("users").update(update).eq("id", u["id"]).execute()
         return {"applied": apply, "matched": len(matched), "unmatched": len(unmatched), "matched_rows": matched[:200], "unmatched_rows": unmatched[:200]}
-
-    class AssignBody(BaseModel):
-        user_id: int
-        area_id: int
 
     @api_router.post("/admin/locations/assign", dependencies=[Depends(_admin_key)])
     def assign_area(body: AssignBody):
