@@ -10,6 +10,7 @@ import SeasonEffects from "@/components/SeasonEffects";
 import { CartProvider } from "@/contexts/CartContext";
 
 // Auth Screens
+import VerifyEmailScreen from "@/screens/VerifyEmailScreen";
 import SignUpScreen from "@/screens/SignUpScreen";
 import LoginScreen from "@/screens/LoginScreen";
 import ForgotPasswordScreen from "@/screens/ForgotPasswordScreen";
@@ -174,6 +175,7 @@ function AppRoutes() {
   return (
     <Routes>
       {/* Public Routes - Only accessible when NOT logged in */}
+      <Route path="/verify-email" element={<PublicRoute><VerifyEmailScreen /></PublicRoute>} />
       <Route
         path="/signup"
         element={

@@ -34,8 +34,8 @@ export default function SignUpScreen() {
     try {
       setLoading(true);
       await signUpWithEmail({ email, password, phone, fullName, role, accountType: role === "provider" ? accountType : "individual" });
-      toast.success("Account created! Please check your email to verify.");
-      navigate("/login");
+      toast.success("Account created! Enter the code we emailed you.");
+      navigate(`/verify-email?email=${encodeURIComponent(email.trim())}`);
     } catch (error) {
       console.error("SignUp error:", error);
       toast.error(error.message || "Failed to sign up. Try again.");

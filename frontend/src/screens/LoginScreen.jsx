@@ -56,7 +56,12 @@ export default function LoginScreen() {
       } catch (e) {
         // Use default message
       }
-      toast.error(errorMessage);
+      if (/not confirmed|not verified/i.test(errorMessage)) {
+        toast.error("Please confirm your email first. Enter the code we sent you.");
+        navigate(`/verify-email?email=${encodeURIComponent(email.trim())}`);
+      } else {
+        toast.error(errorMessage);
+      }
     } finally {
       setLoading(false);
     }
