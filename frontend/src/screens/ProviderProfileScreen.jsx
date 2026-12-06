@@ -1,3 +1,4 @@
+import CreatorKitCard from "@/components/CreatorKitCard";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -977,6 +978,7 @@ const ProviderProfileScreen = () => {
                       Content Creator
                     </Badge>
                   )}
+                  {provider.provider_type === "creator" && <CreatorKitCard authId={provider.auth_id} />}
                   {provider.provider_type === "business" && (
                     <Badge variant="outline" className="mb-2 bg-blue-50 text-blue-700 border-blue-200">
                       Business

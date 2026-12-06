@@ -11962,6 +11962,13 @@ try:
         logging.warning("[startup] earnings routes NOT registered: %s", _ee)
 
     try:
+        from creator_routes import register_creator_routes
+        register_creator_routes(api_router, supabase, create_notification, customer_confirm_completion, CustomerConfirmBody, _confirmer_of)
+        logging.info("[startup] creator routes registered")
+    except Exception as _ce:
+        logging.warning("[startup] creator routes NOT registered: %s", _ce)
+
+    try:
         from group_routes import register_group_routes
         register_group_routes(api_router, supabase, create_booking, pay_booking_with_wallet, BookingCreate, create_notification, _get_available_slots_internal)
         logging.info("[startup] group routes registered")
