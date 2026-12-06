@@ -410,6 +410,77 @@ export const SERVICE_CATALOG = {
           { id: "snacks-drinks", name: "Snacks & Drinks", defaultDuration: 180, defaultPrice: 30000 },
         ]
       },
+      "dancers": {
+        id: "dancers",
+        name: "Dancers",
+        icon: "💃",
+        subServices: [
+          { id: "dance-event-performance", name: "Event Performance", defaultDuration: 60, defaultPrice: 50000 },
+          { id: "dance-choreography", name: "Choreography for an Event", defaultDuration: 120, defaultPrice: 60000 },
+          { id: "dance-private-lesson", name: "Private Dance Lesson", defaultDuration: 60, defaultPrice: 15000 },
+        ],
+      },
+    }
+  },
+  "content-creators": {
+    id: "content-creators",
+    name: "Content Creators",
+    icon: "🎬",
+    color: "from-fuchsia-500 to-pink-500",
+    services: {
+      "video-production": {
+        id: "video-production",
+        name: "Video Production",
+        icon: "🎬",
+        subServices: [
+          { id: "video-1", name: "1 Video", defaultDuration: 180, defaultPrice: 50000 },
+          { id: "video-3", name: "3 Videos", defaultDuration: 480, defaultPrice: 130000 },
+          { id: "video-5", name: "5 Videos", defaultDuration: 720, defaultPrice: 200000 },
+        ],
+      },
+      "product-photography": {
+        id: "product-photography",
+        name: "Product Photography",
+        icon: "📷",
+        subServices: [
+          { id: "product-photos-5", name: "5 Edited Photos", defaultDuration: 120, defaultPrice: 25000 },
+          { id: "product-photos-10", name: "10 Edited Photos", defaultDuration: 180, defaultPrice: 45000 },
+          { id: "product-photos-20", name: "20 Edited Photos", defaultDuration: 300, defaultPrice: 80000 },
+        ],
+      },
+      "event-coverage": {
+        id: "event-coverage",
+        name: "Event Coverage",
+        icon: "🎥",
+        subServices: [
+          { id: "coverage-2h", name: "2-Hour Coverage", defaultDuration: 120, defaultPrice: 60000 },
+          { id: "coverage-5h", name: "5-Hour Coverage", defaultDuration: 300, defaultPrice: 130000 },
+        ],
+      },
+      "brand-promotion": {
+        id: "brand-promotion",
+        name: "Brand Promotion",
+        icon: "📣",
+        subServices: [
+          { id: "promo-campaign", name: "One Promotional Campaign", defaultDuration: 240, defaultPrice: 100000 },
+        ],
+      },
+      "video-editing": {
+        id: "video-editing",
+        name: "Video Editing",
+        icon: "✂️",
+        subServices: [
+          { id: "edit-per-video", name: "Video Editing (per video)", defaultDuration: 180, defaultPrice: 20000 },
+        ],
+      },
+      "social-media-content": {
+        id: "social-media-content",
+        name: "Social Media Content",
+        icon: "📱",
+        subServices: [
+          { id: "monthly-content", name: "Monthly Content Package", defaultDuration: 600, defaultPrice: 150000 },
+        ],
+      },
     }
   },
   "classes-learning": {

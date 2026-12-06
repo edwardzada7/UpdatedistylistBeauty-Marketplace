@@ -41,7 +41,7 @@ const ProvidersListScreen = () => {
   const [aiSummary, setAiSummary] = useState("");
   const [aiMaxPrice, setAiMaxPrice] = useState(null);
   const [filterVerified, setFilterVerified] = useState(FILTER_OPTIONS.ALL);
-  const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business
+  const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business | creator
   const [genderFilter, setGenderFilter] = useState("all"); // all | male | female
   const [sortBy, setSortBy] = useState(SORT_OPTIONS.RECOMMENDED);
   const { userData } = useAuth();
@@ -206,7 +206,7 @@ const ProvidersListScreen = () => {
       filtered = filtered.filter((p) => (p.available_genders || []).includes(genderFilter));
     }
     if (typeFilter !== "all") {
-      filtered = filtered.filter((p) => ((p.provider_type === "business" || p.account_type === "business") ? "business" : "individual") === typeFilter);
+      filtered = filtered.filter((p) => (p.provider_type === "creator" ? "creator" : (p.provider_type === "business" || p.account_type === "business") ? "business" : "individual") === typeFilter);
     }
     setFilteredProviders(filtered);
   }, [providers, searchQuery, filterVerified, sortBy, typeFilter, genderFilter, aiMaxPrice]);
@@ -258,7 +258,7 @@ const ProvidersListScreen = () => {
           </div>
 
           <div className="flex gap-2" data-testid="provider-type-tabs">
-            {[["all", "All"], ["individual", "Individual"], ["business", "Business"]].map(([k, label]) => (
+            {[["all", "All"], ["individual", "Individual"], ["business", "Business"], ["creator", "Creators"]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setTypeFilter(k)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-medium ${typeFilter === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
                 {label}
@@ -417,6 +417,11 @@ const ProvidersListScreen = () => {
                             {provider.provider_type === "business" && (
                               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
                                 Business
+                              </Badge>
+                            )}
+                            {provider.provider_type === "creator" && (
+                              <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200">
+                                Creator
                               </Badge>
                             )}
                             {provider.is_premium && (

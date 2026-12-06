@@ -253,7 +253,12 @@ const StylistDashboard = () => {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <h1 className="text-lg font-semibold">Stylist Dashboard</h1>
+          <h1 className="text-lg font-semibold flex items-center gap-2">
+            {providerData?.provider_type === "creator" ? "Creator Dashboard" : "Stylist Dashboard"}
+            <span className="text-[10px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 bg-white/25">
+              {providerData?.provider_type === "creator" ? "Creator" : (providerData?.provider_type === "business" || userData?.account_type === "business") ? "Business" : "Individual"}
+            </span>
+          </h1>
           <div className="flex items-center gap-1">
             <NotificationBell className="text-white hover:bg-white/20" />
             <Button 

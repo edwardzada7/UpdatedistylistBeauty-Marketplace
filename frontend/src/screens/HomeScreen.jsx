@@ -36,7 +36,7 @@ const HomeScreen = () => {
   const [recentProviders, setRecentProviders] = useState([]);
   const [providerTab, setProviderTab] = useState("all"); // all | individual | business
   const isBiz = (p) => p.provider_type === "business" || p.account_type === "business";
-  const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "business" ? isBiz(p) : !isBiz(p)))).slice(0, providerTab === "all" ? 3 : 6);
+  const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "creator" ? p.provider_type === "creator" : providerTab === "business" ? isBiz(p) : (!isBiz(p) && p.provider_type !== "creator")))).slice(0, providerTab === "all" ? 3 : 6);
   const [loading, setLoading] = useState(true);
   const [feedPreview, setFeedPreview] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
@@ -351,7 +351,7 @@ const HomeScreen = () => {
           </div>
 
           <div className="flex gap-2 mb-4" data-testid="home-provider-tabs">
-            {[["all", "All"], ["individual", "Individual"], ["business", "Business"]].map(([k, label]) => (
+            {[["all", "All"], ["individual", "Individual"], ["business", "Business"], ["creator", "Creators"]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setProviderTab(k)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-medium ${providerTab === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
                 {label}
@@ -392,6 +392,7 @@ const HomeScreen = () => {
                   )}
                   <CardContent className="p-4 sm:p-6">
                     {isBiz(provider) && <span className="inline-block mb-2 text-[10px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-blue-50 text-blue-700">Business</span>}
+                    {provider.provider_type === "creator" && <span className="inline-block mb-2 text-[10px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-pink-50 text-pink-700">Creator</span>}
                     <div className="flex items-center gap-3 mb-3">
                       <PersonAvatar
                         id={provider.user_id}

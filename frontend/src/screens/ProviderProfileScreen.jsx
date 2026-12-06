@@ -972,6 +972,11 @@ const ProviderProfileScreen = () => {
                       {locationOf(provider)}
                     </p>
                   )}
+                  {provider.provider_type === "creator" && (
+                    <Badge variant="outline" className="mb-2 bg-pink-50 text-pink-700 border-pink-200">
+                      Content Creator
+                    </Badge>
+                  )}
                   {provider.provider_type === "business" && (
                     <Badge variant="outline" className="mb-2 bg-blue-50 text-blue-700 border-blue-200">
                       Business
