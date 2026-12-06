@@ -70,7 +70,7 @@ const ProvidersListScreen = () => {
   const fetchProviders = useCallback(async () => {
     try {
       // First try to get providers with services (Phase 1.4)
-      const filters = {};
+      const filters = { include_new: true }; // "All" lists every provider, including those who have not added a service yet
       if (serviceFilter) filters.serviceId = serviceFilter;
       if (categoryFilter) filters.categoryId = categoryFilter;
       if (coords) { filters.lat = coords.lat; filters.lng = coords.lng; }
@@ -429,6 +429,9 @@ const ProvidersListScreen = () => {
                                 <Star className="h-3 w-3 mr-1 fill-amber-700" />
                                 Premium
                               </Badge>
+                            )}
+                            {provider.active_service_count === 0 && (
+                              <Badge variant="secondary" className="bg-gray-100 text-gray-600">New · no services yet</Badge>
                             )}
                             {provider.active_service_count > 0 && (
                               <Badge variant="secondary" className="bg-purple-50 text-purple-700 border-purple-200">

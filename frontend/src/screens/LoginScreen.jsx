@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import React, { useState, useEffect } from "react";
 import { rememberGuestChoice } from "@/utils/guestShop";
 import { loginWithEmail } from "@/services/authService";
@@ -101,8 +102,7 @@ export default function LoginScreen() {
           </div>
           
           <div>
-            <Input
-              type="password"
+            <PasswordInput
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

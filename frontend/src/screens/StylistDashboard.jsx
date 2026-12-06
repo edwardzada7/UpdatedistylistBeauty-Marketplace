@@ -640,6 +640,21 @@ const StylistDashboard = () => {
 
         </Block>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="verification-cards">
+          <Card className="cursor-pointer hover:shadow-md transition-all" onClick={() => navigate("/profile/kyc")} data-testid="kyc-card">
+            <CardContent className="p-4">
+              <h3 className="font-semibold text-gray-900">Identity verification (KYC)</h3>
+              <p className="text-sm text-gray-500">Verify who you are to get the Verified badge and withdraw earnings.</p>
+            </CardContent>
+          </Card>
+          <Card className="cursor-pointer hover:shadow-md transition-all" onClick={() => navigate("/provider/certificate")} data-testid="certificate-card">
+            <CardContent className="p-4">
+              <h3 className="font-semibold text-gray-900">Professional certificate</h3>
+              <p className="text-sm text-gray-500">Upload a certificate to get the Certified badge and offer consultations.</p>
+            </CardContent>
+          </Card>
+        </div>
+
         <Block id="staff">
         {/* Manage Staff Section - Phase 4 (Multi-Staff) */}
         {(providerData?.provider_type === "business" || userData?.account_type === "business") && (

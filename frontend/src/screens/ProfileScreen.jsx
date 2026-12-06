@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { useState, useEffect } from "react";
 import LocationPicker from "@/components/LocationPicker";
 import { useNavigate } from "react-router-dom";
@@ -828,9 +829,8 @@ const ProfileScreen = () => {
                 </div>
                 <div>
                   <Label htmlFor="delete-password">Re-enter your password</Label>
-                  <Input
+                  <PasswordInput
                     id="delete-password"
-                    type="password"
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
                     placeholder="••••••••"

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CUSTOMER_TOUR, PROVIDER_TOUR, CREATOR_TOUR } from "@/content/helpTopics";
-import { markTipSeen, tipSeen } from "@/utils/tips";
+import { markTipSeen, tipSeen, snoozeTip, snoozedThisSession } from "@/utils/tips";
 
 /** A short welcome tour, shown once per account on the home page or dashboard. */
 export default function AppTour({ authId, isProvider, isCreator = false }) {
@@ -11,13 +11,16 @@ export default function AppTour({ authId, isProvider, isCreator = false }) {
   const id = isCreator ? "tour_creator" : isProvider ? "tour_provider" : "tour_customer";
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
+  const [never, setNever] = useState(false);
 
   useEffect(() => {
-    if (authId && !tipSeen(authId, id)) setOpen(true);
+    if (authId && !tipSeen(authId, id) && !snoozedThisSession(authId, id)) setOpen(true);
   }, [authId, id]);
 
-  const close = () => {
-    markTipSeen(authId, id);
+  // Finishing the tour or ticking "Don't show again" hides it for good. Skip alone only hides it for this visit.
+  const close = (forever = false) => {
+    if (forever || never) markTipSeen(authId, id);
+    else snoozeTip(authId, id);
     setOpen(false);
   };
   const s = steps[i];
@@ -35,12 +38,16 @@ export default function AppTour({ authId, isProvider, isCreator = false }) {
             <span key={x.title} className={`h-2 w-2 rounded-full ${n === i ? "bg-pink-600" : "bg-gray-300"}`} />
           ))}
         </div>
+        <label className="flex items-center justify-center gap-2 text-sm text-gray-600 cursor-pointer">
+          <input type="checkbox" checked={never} onChange={(e) => setNever(e.target.checked)} className="h-4 w-4" />
+          Don&apos;t show this again
+        </label>
         <DialogFooter className="gap-2">
           <Button variant="ghost" asChild>
-            <Link to="/help" onClick={close}>Help Center</Link>
+            <Link to="/help" onClick={() => close()}>Help Center</Link>
           </Button>
-          <Button variant="outline" onClick={close}>Skip</Button>
-          <Button onClick={() => (last ? close() : setI(i + 1))}>{last ? "Got it" : "Next"}</Button>
+          <Button variant="outline" onClick={() => close()}>Skip</Button>
+          <Button onClick={() => (last ? close(true) : setI(i + 1))}>{last ? "Got it" : "Next"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
