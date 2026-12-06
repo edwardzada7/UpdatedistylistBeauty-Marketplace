@@ -230,7 +230,11 @@ def register_creator_routes(api_router: APIRouter, supabase: Any, notify: Callab
         uid = _current_auth_id(authorization)
         if not is_creator(uid):
             raise HTTPException(status_code=403, detail="Creators only")
-        rows = supabase.table("bookings").select("id, status, total_amount, booking_date").eq("provider_id", uid).limit(1000).execute().data or []
+        try:
+            rows = supabase.table("bookings").select("*").eq("provider_id", uid).limit(1000).execute().data or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("creator summary: bookings unreadable: %s", exc)
+            rows = []
         by = {}
         for r in rows:
             by[r.get("status")] = by.get(r.get("status"), 0) + 1
@@ -249,5 +253,5 @@ def register_creator_routes(api_router: APIRouter, supabase: Any, notify: Callab
         return {
             "requests": by.get("pending", 0), "awaiting_work": awaiting_work, "in_review": in_review,
             "completed": by.get("completed", 0),
-            "earned": round(sum(float(r.get("total_amount") or 0) for r in rows if r.get("status") == "completed"), 2),
+            "earned": round(sum(float(r.get("total_amount") or r.get("total_price") or r.get("amount") or 0) for r in rows if r.get("status") == "completed"), 2),
         }

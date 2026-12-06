@@ -4,7 +4,7 @@
   SAFETY_ALERT_EMAILS, shown in Admin > Safety) and to the person's emergency contact by email. It deliberately does NOT
   notify the other party in the booking (that could escalate a dangerous situation).
 - Check-in: provider taps "I've arrived" (customer is told) and "I'm safe" during the session.
-- Safety check: for home-service bookings, 10 minutes after the start the provider is asked to tap "I'm safe". If there is no
+- Safety check: for home-service bookings, 15 minutes after the start the provider is asked to tap "I'm safe". If there is no
   check-in of any kind 20 minutes later, an alert is raised for the safety team to call them.
 """
 import logging
@@ -19,7 +19,7 @@ from email_templates import esc, safety_alert_email
 
 logger = logging.getLogger(__name__)
 EMERGENCY_NUMBER = os.environ.get("EMERGENCY_NUMBER", "112")
-SAFETY_CHECK_AFTER_MIN = int(os.environ.get("SAFETY_CHECK_AFTER_MIN", "10"))
+SAFETY_CHECK_AFTER_MIN = int(os.environ.get("SAFETY_CHECK_AFTER_MIN", "15"))
 SAFETY_ESCALATE_AFTER_MIN = int(os.environ.get("SAFETY_ESCALATE_AFTER_MIN", "20"))
 
 

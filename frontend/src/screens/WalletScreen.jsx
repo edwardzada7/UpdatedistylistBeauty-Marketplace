@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -900,9 +901,8 @@ export default function WalletScreen() {
               {/* Password confirmation */}
               <div className="space-y-2">
                 <Label htmlFor="withdraw-password">Account password</Label>
-                <Input
+                <PasswordInput
                   id="withdraw-password"
-                  type="password"
                   autoComplete="current-password"
                   placeholder="Enter your password to confirm"
                   value={withdrawPassword}

@@ -1,8 +1,8 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Shield, KeyRound, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -83,9 +83,8 @@ export default function AdminLoginScreen() {
               <Label htmlFor="admin-key">Admin Key</Label>
               <div className="relative">
                 <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
+                <PasswordInput
                   id="admin-key"
-                  type="password"
                   placeholder="Enter admin key"
                   value={adminKey}
                   onChange={(e) => setAdminKey(e.target.value)}
