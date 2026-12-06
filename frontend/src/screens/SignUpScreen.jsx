@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/ui/password-input";
 import React, { useState } from "react";
 import { signUpWithEmail } from "@/services/authService";
 import { Button } from "@/components/ui/button";
@@ -85,8 +86,7 @@ export default function SignUpScreen() {
             required
           />
           
-          <Input
-            type="password"
+          <PasswordInput
             placeholder="Password (min 6 characters) *"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

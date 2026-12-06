@@ -16,3 +16,20 @@ export const markTipSeen = (authId, id) => {
     /* storage unavailable: the tip may show again, which is harmless */
   }
 };
+
+// "Not now": hide for the rest of this browser session only. It comes back next time unless "Don't show again" was ticked.
+export const snoozedThisSession = (authId, id) => {
+  try {
+    return sessionStorage.getItem(key(authId, id) + "_snooze") === "1";
+  } catch {
+    return false;
+  }
+};
+
+export const snoozeTip = (authId, id) => {
+  try {
+    sessionStorage.setItem(key(authId, id) + "_snooze", "1");
+  } catch {
+    /* ignore */
+  }
+};
