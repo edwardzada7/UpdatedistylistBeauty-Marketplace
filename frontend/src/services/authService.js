@@ -226,6 +226,23 @@ export async function verifyPhoneOTP(phone, token) {
 }
 
 /**
+ * Confirm a new account with the code emailed at sign up (creates the session on success).
+ */
+export async function verifySignupCode(email, token) {
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: String(token).trim(), type: "signup" });
+  if (error) throw new Error(getErrorMessage(error, "That code is wrong or has expired"));
+  return data;
+}
+
+/**
+ * Email a fresh sign-up code.
+ */
+export async function resendSignupCode(email) {
+  const { error } = await supabase.auth.resend({ type: "signup", email });
+  if (error) throw new Error(getErrorMessage(error, "Could not send a new code"));
+}
+
+/**
  * Send password reset email
  */
 export async function resetPassword(email) {
