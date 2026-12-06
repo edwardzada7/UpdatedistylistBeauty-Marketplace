@@ -64,6 +64,22 @@ export const HELP_TOPICS = [
     "If you agree, pay the buyer back yourself, then set the order to Refunded and enter the transfer reference. Refunds are manual.",
     "If you do not agree, decline with a short reason. The buyer is told and can ask the platform to review it.",
   ] },
+  { id: "events", audience: "customer", title: "How do I find and buy event tickets?", steps: [
+    "Open Events from the menu to see upcoming beauty and lifestyle events.",
+    "Tap an event to see the date, venue and ticket types, then choose how many tickets you want.",
+    "Pay with your card or wallet. Your ticket appears under My Tickets and is emailed to you.",
+    "Show the ticket QR code at the entrance. Report an event from its page if something looks wrong.",
+  ] },
+  { id: "provider-events", audience: "provider", title: "How do I use Events?", steps: [
+    "Open Events from your dashboard to see what is coming up and to promote yourself at them.",
+    "Check ticket sales and attendees from the Events page.",
+    "Keep your profile and photos fresh so people attending events can find and book you.",
+  ] },
+  { id: "tour", audience: "both", title: "What does the app tour show me?", steps: [
+    "The welcome tour covers finding or setting up your profile, booking, getting paid, group bookings, shop and events.",
+    "It shows once when you first sign in. Everything it mentions is also explained in these Help topics.",
+    "Need a refresher? Come back to this page any time.",
+  ] },
   { id: "safety", audience: "both", title: "How do I stay safe?", steps: [
     "Keep chats and payments inside iStylist so you are protected.",
     "Do not share phone numbers or bank details in chat.",
@@ -76,6 +92,7 @@ export const CUSTOMER_TOUR = [
   { title: "Book a time", body: "Pick a service and a free time. Some providers can come to you for a home visit." },
   { title: "Your money is safe", body: "Top up your wallet and pay. We hold the money until your session is done, then release it to the provider." },
   { title: "Book for a group", body: "Family, friends or colleagues? Use Group booking on the home page to book several people at once." },
+  { title: "Events", body: "Browse upcoming beauty and lifestyle events from the Events page and buy tickets in a few taps. Your tickets live under My Tickets." },
   { title: "Need help?", body: "Open the Help Center any time from the Help link, or message your provider from Messages." },
 ];
 
@@ -84,5 +101,6 @@ export const PROVIDER_TOUR = [
   { title: "Get bookings", body: "Confirm or decline new requests quickly. Customers pick providers who reply fast." },
   { title: "Get paid", body: "After the session, mark it completed (allowed 15 minutes after it starts). Your money is released to your wallet, and you can withdraw to your bank." },
   { title: "Staff and shop", body: "Business accounts can add staff members. You can also sell products in your shop and buy stock from other providers." },
+  { title: "Events", body: "See upcoming events from the Events page. They are a great place to be seen: keep your profile and photos fresh." },
   { title: "Stay safe", body: "Keep chats and payments inside iStylist so you are protected. Use Report if anything feels wrong." },
 ];

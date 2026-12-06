@@ -124,6 +124,11 @@ export default function AdminKYCScreen() {
                               <span className="font-medium">
                                 {s.account_type === "business" ? s.business_name : s.full_name}
                               </span>
+                              {s.account_kind && (
+                                <span className={`text-xs px-2 py-0.5 rounded-full capitalize ${s.account_kind === "provider" ? "bg-purple-100 text-purple-800" : "bg-sky-100 text-sky-800"}`}>
+                                  {s.account_kind}
+                                </span>
+                              )}
                               <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 capitalize">
                                 {s.account_type}
                               </span>
@@ -170,7 +175,7 @@ export default function AdminKYCScreen() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>KYC #{viewing.id} ({viewing.account_type})</CardTitle>
+              <CardTitle>KYC #{viewing.id} ({viewing.account_kind ? `${viewing.account_kind} · ` : ""}{viewing.account_type})</CardTitle>
               <KYCStatusBadge status={viewing.status} />
             </CardHeader>
             <CardContent className="space-y-2 text-sm">

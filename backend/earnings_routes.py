@@ -79,16 +79,20 @@ def register_earnings_routes(api_router: APIRouter, supabase: Any, table_exists:
             if streams["booking_commission"]["all_time"] == 0 and any(b.get("status") in BOOKING_RELEASED for b in bookings):
                 notes.append("Completed bookings exist but no booking commission has been recorded. Set the booking commission % in Financial Settings (only bookings completed after that are charged).")
 
-        # Shop commission: recorded on confirmed orders
-        orders = safe("shop_orders")
+        # Shop commission: earned when a seller payout is released (see shop_payouts). Orders themselves store no fee.
+        orders = safe("shop_orders", "id, status, total_amount, created_at")
         shop_sales = 0.0
         if orders is not None:
             for o in orders:
                 if (o.get("status") or "") in SHOP_REVENUE_STATUSES:
-                    shop_sales += num(o.get("total_amount") or o.get("amount"))
-                    add("shop_commission", num(o.get("platform_fee_amount") or o.get("commission_amount") or o.get("shop_commission_amount")), o)
-            if streams["shop_commission"]["all_time"] == 0 and shop_sales > 0:
-                notes.append("Shop sales exist but no shop commission is being recorded on orders yet.")
+                    shop_sales += num(o.get("total_amount"))
+        payouts = safe("shop_payouts", "commission, status, released_at, created_at")
+        if payouts is not None:
+            for p in payouts:
+                if p.get("status") == "released":
+                    add("shop_commission", num(p.get("commission")), {"created_at": p.get("released_at") or p.get("created_at")})
+        elif shop_sales > 0:
+            notes.append("Shop payouts table is missing (run the shop payouts SQL), so shop commission cannot be shown.")
 
         # Withdrawal fees: only once the payout is approved (pending/rejected requests are not revenue)
         withdrawals = safe("withdrawal_requests", "gross_amount, fee_amount, net_amount, status, created_at") or []

@@ -11064,7 +11064,7 @@ REPORT_REASONS = {
     "spam", "scam_fraud", "harassment", "impersonation", "hate_speech",
     "inappropriate_content", "copyright_violation", "fake_profile", "other",
 }
-REPORT_TARGET_TYPES = {"provider", "customer", "post", "review", "chat", "event"}
+REPORT_TARGET_TYPES = {"provider", "customer", "post", "review", "chat", "event", "product", "shop"}
 REPORT_STATUSES = {"pending", "under_review", "resolved", "dismissed"}
 SUPPORT_CATEGORIES = {
     "account", "booking", "payment", "provider", "technical_issue",
@@ -11946,6 +11946,13 @@ try:
         logging.info("[startup] promotion routes registered")
     except Exception as _me:
         logging.warning("[startup] promotion routes NOT registered: %s", _me)
+
+    try:
+        from admin_details_routes import register_admin_detail_routes
+        register_admin_detail_routes(api_router, supabase)
+        logging.info("[startup] admin detail routes registered")
+    except Exception as _ad:
+        logging.warning("[startup] admin detail routes NOT registered: %s", _ad)
 
     try:
         from earnings_routes import register_earnings_routes

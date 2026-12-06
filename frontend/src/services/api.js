@@ -649,9 +649,15 @@ export const reportsAPI = {
   // Admin: update status / notes
   adminUpdate: (adminKey, id, payload) =>
     api.put(`/admin/reports/${id}`, payload, { headers: { "X-ADMIN-KEY": adminKey } }),
+  adminDetails: (adminKey, id) => api.get(`/admin/reports/${id}/details`, { headers: { "X-ADMIN-KEY": adminKey } }),
+};
+
+export const adminPendingAPI = {
+  summary: (adminKey) => api.get(`/admin/pending-summary`, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
 
 export const supportAPI = {
+  adminDetails: (adminKey, id) => api.get(`/admin/support/tickets/${id}/details`, { headers: { "X-ADMIN-KEY": adminKey } }),
   create: (payload) => api.post(`/support/tickets`, payload),
   // Admin endpoints
   adminList: (adminKey, status) => {
