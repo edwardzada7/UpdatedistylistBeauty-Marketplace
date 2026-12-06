@@ -64,6 +64,21 @@ def parse_ts(value: Optional[str]) -> Optional[datetime]:
         return None
 
 
+def confirmer_of(supabase, booking: Dict[str, Any]) -> Optional[str]:
+    """Who answers 'Was your service completed?': the linked group member the session is for,
+    otherwise the booking's customer (the organiser for guests/unlinked people, or a normal customer)."""
+    cust = booking.get("customer_auth_id")
+    mid = booking.get("member_id")
+    if mid:
+        try:
+            m = supabase.table("booking_group_members").select("member_auth_id, invite_status").eq("id", mid).limit(1).execute().data or []
+            if m and m[0].get("member_auth_id") and m[0].get("invite_status") == "accepted":
+                return m[0]["member_auth_id"]
+        except Exception as e:  # noqa: BLE001
+            logging.warning(f"confirmer lookup failed for booking {booking.get('id')}: {e}")
+    return cust
+
+
 def appointment_start(booking: Dict[str, Any]) -> Optional[datetime]:
     return _parse_appointment_datetime(booking)
 
@@ -334,9 +349,10 @@ async def run_lifecycle(supabase, create_notification, release_escrow, refund_if
                     "auto_complete_at": _utc_iso(auto_at),
                 }).eq("id", b["id"]).is_("completion_prompt_sent_at", "null").execute()
                 if upd.data:
-                    if cust:
+                    confirmer = confirmer_of(supabase, b)
+                    if confirmer:
                         await create_notification(
-                            recipient_auth_id=cust, notification_type="booking_completion_prompt",
+                            recipient_auth_id=confirmer, notification_type="booking_completion_prompt",
                             title="Your session has ended: was it completed?",
                             message=(f"Your session for {when} has ended. Tap Yes to confirm and release payment to your provider. "
                                      f"Tap No if the service did not happen and you can file a no-show. "
@@ -365,7 +381,7 @@ async def run_lifecycle(supabase, create_notification, release_escrow, refund_if
                 continue
             if prov and cust:
                 await release_escrow(b["id"], prov, cust)
-            await notify_completed(create_notification, b, auto=True)
+            await notify_completed(create_notification, b, auto=True, supabase=supabase)
             stats["auto_completed"] += 1
         except Exception as ex:
             stats["errors"] += 1
@@ -416,10 +432,24 @@ async def _notify_started(create_notification, supabase, b, cust, prov, when, en
                      {"role": "provider"})
 
 
-async def notify_completed(create_notification, booking: Dict[str, Any], auto: bool = False):
-    """Completion notices + review prompt."""
+async def notify_completed(create_notification, booking: Dict[str, Any], auto: bool = False, supabase=None):
+    """Completion notices + review prompt. The review prompt goes to whoever received the service."""
     cust, prov = booking.get("customer_auth_id"), booking.get("provider_id")
     when = f"{booking.get('booking_date')} at {str(booking.get('booking_time'))[:5]}"
+    receiver = confirmer_of(supabase, booking) if supabase is not None else cust
+    if cust and receiver and receiver != cust:
+        # Group booking paid by the organiser for someone else: tell the organiser, ask the receiver to review
+        await create_notification(
+            recipient_auth_id=cust, notification_type="booking_completed",
+            title="Group session completed",
+            message=f"A session you booked for {when} was completed ({'automatically' if auto else 'confirmed by the person it was for'}). Payment was released to the provider.",
+            metadata={"booking_id": booking["id"]})
+        await create_notification(
+            recipient_auth_id=receiver, notification_type="review_prompt",
+            title="How was your service?",
+            message="Please leave a quick review. It helps other customers and rewards good providers.",
+            metadata={"booking_id": booking["id"], "provider_id": prov})
+        cust = None
     if cust:
         await create_notification(
             recipient_auth_id=cust, notification_type="booking_completed",
