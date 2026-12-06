@@ -6012,6 +6012,9 @@ async def _get_available_slots_internal(
         bookings_response = bq.execute()
         existing_bookings = bookings_response.data or []
     
+    # Bookings with no time (creator projects) take no calendar time and don't count towards the daily session limit
+    existing_bookings = [b for b in existing_bookings if b.get("booking_time")]
+
     # Check max sessions limit
     if len(existing_bookings) >= max_sessions:
         return {"date": requested_date, "slots": [], "timezone": "UTC"}
@@ -6293,6 +6296,33 @@ async def create_booking(booking: BookingCreate):
             user_response = supabase.table("users").select("auth_id").eq("id", booking.customer_id).execute()
             if user_response.data:
                 customer_auth_id = user_response.data[0].get("auth_id")
+
+        # Content Creator deliverable packages (videos, photos, editing...) take days, not a time slot: no slot check, no
+        # calendar time blocked. The date sent is the client's "needed by" date. Event coverage still books a real time.
+        is_project = False
+        if booking.service_ids:
+            try:
+                from creator_routes import category_kind, creator_limits, active_project_count
+                cats = supabase.table("services").select("category").in_("id", booking.service_ids).execute().data or []
+                kinds = {category_kind(c.get("category")) for c in cats}
+                is_project = bool(kinds) and kinds == {"project"}
+                if "project" in kinds and "event" in kinds:
+                    raise HTTPException(status_code=400, detail="Book event coverage separately from content packages.")
+                if is_project:
+                    lim = creator_limits(supabase, provider_uuid)
+                    if active_project_count(supabase, provider_uuid) >= lim["max_active_projects"]:
+                        raise HTTPException(status_code=409, detail="This creator is fully booked with projects right now. Please check back soon.")
+                    if booking.booking_date:
+                        from datetime import date as _d, timedelta as _td
+                        earliest = _d.today() + _td(days=lim["turnaround_days"])
+                        if booking.booking_date < earliest.isoformat():
+                            raise HTTPException(status_code=400, detail=f"This package takes about {lim['turnaround_days']} days. Choose a date on or after {earliest.isoformat()}.")
+            except HTTPException:
+                raise
+            except Exception as exc:
+                logging.info(f"[creator] project check skipped: {exc}")
+        if is_project:
+            booking.booking_time = None
 
         # If booking_date and booking_time are provided, validate availability
         if booking.booking_date and booking.booking_time:

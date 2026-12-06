@@ -36,6 +36,8 @@ class CreatorProfileIn(BaseModel):
     followers_youtube: Optional[int] = Field(None, ge=0, le=1_000_000_000)
     portfolio_links: Optional[List[str]] = None
     equipment: Optional[str] = Field(None, max_length=300)
+    turnaround_days: Optional[int] = Field(None, ge=1, le=90)       # how long a deliverable package takes
+    max_active_projects: Optional[int] = Field(None, ge=1, le=50)   # new project bookings pause above this
 
 
 class BriefIn(BaseModel):
@@ -64,6 +66,58 @@ def _clean_links(links: Optional[List[str]]) -> List[str]:
             raise HTTPException(status_code=400, detail=f"'{u[:40]}' is not a link. Links must start with https://")
         out.append(u[:500])
     return out[:MAX_LINKS]
+
+
+DEFAULT_TURNAROUND_DAYS = 7
+DEFAULT_MAX_ACTIVE = 5
+
+
+def category_kind(category_field: Optional[str]) -> str:
+    """'project' (deliverable package, no calendar time), 'event' (event coverage, needs a time) or 'other'."""
+    parts = (category_field or "").split("|")
+    if not parts or parts[0] != "content-creators":
+        return "other"
+    return "event" if len(parts) > 1 and parts[1] == "event-coverage" else "project"
+
+
+def booking_kinds(supabase: Any, booking_ids: List[Any]) -> dict:
+    """booking id -> 'project' | 'event' | 'other', worked out from the booked services."""
+    out: dict = {}
+    if not booking_ids:
+        return out
+    try:
+        links = supabase.table("booking_services").select("booking_id, service_id").in_("booking_id", booking_ids).execute().data or []
+        sids = list({l["service_id"] for l in links if l.get("service_id") is not None})
+        cats = {}
+        if sids:
+            for r in supabase.table("services").select("id, category").in_("id", sids).execute().data or []:
+                cats[r["id"]] = r.get("category")
+        for l in links:
+            k = category_kind(cats.get(l.get("service_id")))
+            prev = out.get(l["booking_id"])
+            # event coverage wins: it needs a real time
+            out[l["booking_id"]] = "event" if "event" in (prev, k) else ("project" if "project" in (prev, k) else "other")
+    except Exception as exc:  # noqa: BLE001
+        logger.info("creator: could not classify bookings: %s", exc)
+    return out
+
+
+def creator_limits(supabase: Any, auth_id: Any) -> dict:
+    try:
+        rows = supabase.table("creator_profiles").select("turnaround_days, max_active_projects").eq("auth_id", str(auth_id)).limit(1).execute().data or []
+    except Exception:  # noqa: BLE001
+        rows = []
+    r = rows[0] if rows else {}
+    return {"turnaround_days": r.get("turnaround_days") or DEFAULT_TURNAROUND_DAYS, "max_active_projects": r.get("max_active_projects") or DEFAULT_MAX_ACTIVE}
+
+
+def active_project_count(supabase: Any, auth_id: Any) -> int:
+    try:
+        rows = supabase.table("bookings").select("id").eq("provider_id", str(auth_id)).in_("status", ["pending", "confirmed"]).limit(1000).execute().data or []
+    except Exception:  # noqa: BLE001
+        return 0
+    kinds = booking_kinds(supabase, [r["id"] for r in rows])
+    return sum(1 for v in kinds.values() if v == "project")
 
 
 def register_creator_routes(api_router: APIRouter, supabase: Any, notify: Callable, customer_confirm: Callable, ConfirmBody: Any, confirmer_of: Callable) -> None:
@@ -224,6 +278,45 @@ def register_creator_routes(api_router: APIRouter, supabase: Any, notify: Callab
         out = project_view(one("bookings", "id", booking_id) or b, uid)
         out["message"] = (result or {}).get("message") or "Approved. Payment released."
         return out
+
+    @api_router.get("/creator/limits/{auth_id}")
+    def limits(auth_id: str):
+        """Public: turnaround time and whether this creator can take another project right now."""
+        lim = creator_limits(supabase, auth_id)
+        active = active_project_count(supabase, auth_id)
+        return {**lim, "active_projects": active, "accepting_projects": active < lim["max_active_projects"]}
+
+    @api_router.get("/creator/calendar")
+    def calendar(month: Optional[str] = None, authorization: Optional[str] = Header(None)):
+        """Booked days (event coverage) and project due dates for one month, for the dashboard calendar."""
+        uid = _current_auth_id(authorization)
+        if not is_creator(uid):
+            raise HTTPException(status_code=403, detail="Creators only")
+        today = datetime.now(timezone.utc).date()
+        try:
+            y, m = (int(x) for x in (month or today.strftime("%Y-%m")).split("-"))
+            first = datetime(y, m, 1).date()
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="month must look like 2026-12")
+        nxt = datetime(y + (m // 12), (m % 12) + 1, 1).date()
+        try:
+            rows = (supabase.table("bookings").select("id, booking_date, booking_time, status, service_duration_minutes")
+                    .eq("provider_id", str(uid)).in_("status", ["pending", "confirmed"])
+                    .gte("booking_date", first.isoformat()).lt("booking_date", nxt.isoformat()).limit(500).execute().data or [])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("creator calendar failed: %s", exc)
+            rows = []
+        kinds = booking_kinds(supabase, [r["id"] for r in rows])
+        days: dict = {}
+        for r in rows:
+            d = days.setdefault(r["booking_date"], {"date": r["booking_date"], "events": [], "due": 0})
+            if kinds.get(r["id"]) == "project":
+                d["due"] += 1
+            else:
+                d["events"].append({"id": r["id"], "time": (r.get("booking_time") or "")[:5], "minutes": r.get("service_duration_minutes"), "status": r["status"]})
+        lim = creator_limits(supabase, uid)
+        return {"month": first.strftime("%Y-%m"), "days": sorted(days.values(), key=lambda x: x["date"]),
+                "active_projects": active_project_count(supabase, uid), **lim}
 
     @api_router.get("/creator/summary")
     def creator_summary(authorization: Optional[str] = Header(None)):

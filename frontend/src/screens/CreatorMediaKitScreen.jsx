@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import api from "@/services/api";
 
-const EMPTY = { niche: "", instagram: "", tiktok: "", youtube: "", website: "", followers_instagram: "", followers_tiktok: "", followers_youtube: "", portfolio: "", equipment: "" };
+const EMPTY = { niche: "", instagram: "", tiktok: "", youtube: "", website: "", followers_instagram: "", followers_tiktok: "", followers_youtube: "", portfolio: "", equipment: "", turnaround_days: "7", max_active_projects: "5" };
 
 /** A creator edits their media kit: niche, social links, followers, portfolio links, equipment. */
 export default function CreatorMediaKitScreen() {
@@ -25,6 +25,7 @@ export default function CreatorMediaKitScreen() {
         niche: p.niche || "", instagram: p.instagram || "", tiktok: p.tiktok || "", youtube: p.youtube || "", website: p.website || "",
         followers_instagram: p.followers_instagram ?? "", followers_tiktok: p.followers_tiktok ?? "", followers_youtube: p.followers_youtube ?? "",
         portfolio: (p.portfolio_links || []).join("\n"), equipment: p.equipment || "",
+        turnaround_days: String(p.turnaround_days ?? 7), max_active_projects: String(p.max_active_projects ?? 5),
       });
     }).catch(() => undefined);
   }, []);
@@ -37,6 +38,8 @@ export default function CreatorMediaKitScreen() {
         niche: f.niche || null, instagram: f.instagram || null, tiktok: f.tiktok || null, youtube: f.youtube || null, website: f.website || null,
         followers_instagram: num(f.followers_instagram), followers_tiktok: num(f.followers_tiktok), followers_youtube: num(f.followers_youtube),
         portfolio_links: f.portfolio.split(/\s+/).map((x) => x.trim()).filter(Boolean), equipment: f.equipment || null,
+        turnaround_days: Math.min(90, Math.max(1, parseInt(f.turnaround_days, 10) || 7)),
+        max_active_projects: Math.min(50, Math.max(1, parseInt(f.max_active_projects, 10) || 5)),
       });
       toast.success("Media kit saved");
     } catch (e) {
@@ -66,6 +69,13 @@ export default function CreatorMediaKitScreen() {
         {field("Website", "website", "https://")}
         <div className="space-y-1"><Label>Portfolio links (one per line)</Label><Textarea rows={4} value={f.portfolio} onChange={set("portfolio")} placeholder="Links to your best work" /></div>
         {field("Equipment", "equipment", "e.g. Sony A7 IV, DJI gimbal, studio lights")}
+        <div className="rounded-lg border bg-white p-3 space-y-3">
+          <p className="font-semibold text-sm">Your workload</p>
+          {field("Turnaround time for packages (days)", "turnaround_days", "7", "number")}
+          <p className="text-xs text-gray-500">Videos, photos and editing do not block your calendar. Clients must choose a date at least this many days away.</p>
+          {field("Most projects open at once", "max_active_projects", "5", "number")}
+          <p className="text-xs text-gray-500">When you reach this number, new package bookings pause until you finish one. Event coverage is not affected.</p>
+        </div>
         <Button className="w-full" onClick={save} disabled={saving}>{saving ? "Saving..." : "Save media kit"}</Button>
       </div>
     </div>
