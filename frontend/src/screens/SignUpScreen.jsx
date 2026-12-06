@@ -33,7 +33,7 @@ export default function SignUpScreen() {
 
     try {
       setLoading(true);
-      await signUpWithEmail({ email, password, phone, fullName, role, accountType });
+      await signUpWithEmail({ email, password, phone, fullName, role, accountType: role === "provider" ? accountType : "individual" });
       toast.success("Account created! Please check your email to verify.");
       navigate("/login");
     } catch (error) {
@@ -138,8 +138,9 @@ export default function SignUpScreen() {
           </div>
 
           {/* Phase 5 - Account Type Selection */}
+          {role === "provider" && (
           <div className="pt-2">
-            <p className="text-sm text-gray-600 mb-3">Account type:</p>
+            <p className="text-sm text-gray-600 mb-3">What kind of provider are you?</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
@@ -205,6 +206,7 @@ export default function SignUpScreen() {
               </button>
             </div>
           </div>
+          )}
 
           <Button 
             type="submit"
