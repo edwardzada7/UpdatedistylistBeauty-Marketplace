@@ -11989,6 +11989,13 @@ try:
         logging.warning("[startup] promotion routes NOT registered: %s", _me)
 
     try:
+        from email_check_routes import register_email_check_routes
+        register_email_check_routes(api_router, supabase)
+        logging.info("[startup] email check routes registered")
+    except Exception as _ec:
+        logging.warning(f"[startup] email check routes NOT registered: {_ec}")
+
+    try:
         from admin_details_routes import register_admin_detail_routes
         register_admin_detail_routes(api_router, supabase)
         logging.info("[startup] admin detail routes registered")

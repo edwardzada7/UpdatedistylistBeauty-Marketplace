@@ -656,6 +656,11 @@ export const adminPendingAPI = {
   summary: (adminKey) => api.get(`/admin/pending-summary`, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
 
+export const adminEmailAPI = {
+  status: (adminKey) => api.get(`/admin/email/status`, { headers: { "X-ADMIN-KEY": adminKey } }),
+  test: (adminKey, to) => api.post(`/admin/email/test`, { to }, { headers: { "X-ADMIN-KEY": adminKey } }),
+};
+
 export const supportAPI = {
   adminDetails: (adminKey, id) => api.get(`/admin/support/tickets/${id}/details`, { headers: { "X-ADMIN-KEY": adminKey } }),
   create: (payload) => api.post(`/support/tickets`, payload),

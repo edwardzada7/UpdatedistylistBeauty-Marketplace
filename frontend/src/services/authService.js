@@ -262,6 +262,17 @@ export async function resetPassword(email) {
 }
 
 /**
+ * Finish a password reset: check the code from the email, then set the new password.
+ */
+export async function confirmPasswordReset(email, code, newPassword) {
+  const { error } = await supabase.auth.verifyOtp({ email, token: code, type: "recovery" });
+  if (error) throw new Error(getErrorMessage(error, "That code is wrong or has expired"));
+  const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+  if (updateError) throw new Error(getErrorMessage(updateError, "Could not set the new password"));
+  return true;
+}
+
+/**
  * Get current authenticated user and their profile data
  */
 export async function getCurrentUser() {
