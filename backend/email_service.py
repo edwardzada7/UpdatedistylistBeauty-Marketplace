@@ -29,10 +29,19 @@ def _mask(addr: str) -> str:
 
 def send_email(to: str, subject: str, html: str, text: str,
                idempotency_key: str | None = None, reply_to: str | None = None) -> bool:
-    """Returns True if the provider accepted the message.
+    """Returns True if the provider accepted the message."""
+    return send_email_detailed(to, subject, html, text, idempotency_key, reply_to)[0]
+
+
+def send_email_detailed(to: str, subject: str, html: str, text: str,
+                        idempotency_key: str | None = None, reply_to: str | None = None) -> tuple[bool, str]:
+    """Returns (accepted, reason). The reason is the provider's own message when it refuses, so a wrong sender
+    domain or key can be seen at once (in the logs and in the admin Email check).
 
     idempotency_key: Resend ignores a repeat send with the same key (24h), so retries can't double-email.
     """
+    if not email_configured():
+        return False, "No email service is set up on the server. Add RESEND_API_KEY (and EMAIL_FROM) in Railway."
     sender = os.environ.get("EMAIL_FROM") or "iStylist <no-reply@istylist.online>"
     try:
         api_key = os.environ.get("RESEND_API_KEY")
@@ -46,9 +55,13 @@ def send_email(to: str, subject: str, html: str, text: str,
                 payload["reply_to"] = reply
             res = requests.post("https://api.resend.com/emails", headers=headers, json=payload, timeout=15)
             if res.status_code >= 300:
-                logger.warning("Resend rejected email to %s: %s", _mask(to), res.status_code)
-                return False
-            return True
+                try:
+                    why = (res.json() or {}).get("message") or res.text[:200]
+                except ValueError:
+                    why = res.text[:200]
+                logger.warning("Resend rejected email to %s (from %s): %s %s", _mask(to), sender, res.status_code, why)
+                return False, f"Resend refused it ({res.status_code}): {why}"
+            return True, "Accepted by Resend"
         host = os.environ.get("SMTP_HOST")
         if host:
             msg = EmailMessage()
@@ -60,7 +73,8 @@ def send_email(to: str, subject: str, html: str, text: str,
                 if os.environ.get("SMTP_USER"):
                     smtp.login(os.environ["SMTP_USER"], os.environ.get("SMTP_PASSWORD", ""))
                 smtp.send_message(msg)
-            return True
+            return True, "Accepted by the SMTP server"
     except Exception as exc:  # noqa: BLE001 - never break checkout over email
         logger.warning("Email to %s failed: %s", _mask(to), type(exc).__name__)
-    return False
+        return False, f"Sending failed: {type(exc).__name__}"
+    return False, "Not sent"

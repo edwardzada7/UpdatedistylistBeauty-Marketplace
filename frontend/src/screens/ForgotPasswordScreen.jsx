@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { resetPassword } from '@/services/authService';
+import { resetPassword, confirmPasswordReset } from '@/services/authService';
+import { PasswordInput } from "@/components/ui/password-input";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,27 @@ export default function ForgotPasswordScreen() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+
+  const finish = async (e) => {
+    e?.preventDefault();
+    if (code.trim().length < 6) return toast.error("Enter the code from your email");
+    if (newPassword.length < 8) return toast.error("Password must be at least 8 characters");
+    if (newPassword !== confirm) return toast.error("Passwords do not match");
+    try {
+      setLoading(true);
+      await confirmPasswordReset(email.trim(), code.trim(), newPassword);
+      toast.success("Password changed. You are signed in.");
+      navigate("/home", { replace: true });
+    } catch (error) {
+      toast.error(error.message || "That code is wrong or has expired");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleReset = async (e) => {
     e?.preventDefault();
@@ -22,9 +44,9 @@ export default function ForgotPasswordScreen() {
     
     try {
       setLoading(true);
-      await resetPassword(email);
-      toast.success("Password reset link sent! Check your email.");
-      navigate("/login");
+      await resetPassword(email.trim());
+      toast.success("We sent a code to your email.");
+      setSent(true);
     } catch (error) {
       console.error("Reset error:", error);
       toast.error(error.message || "Failed to send reset link");
@@ -52,9 +74,20 @@ export default function ForgotPasswordScreen() {
         </h2>
         
         <p className="text-sm text-gray-600 text-center mb-6">
-          Enter your email address and we'll send you a link to reset your password.
+          {sent ? `Enter the code we sent to ${email.trim()} and choose a new password.` : "Enter your email address and we'll send you a code to reset your password."}
         </p>
 
+        {sent ? (
+          <form onSubmit={finish} className="space-y-4" data-testid="reset-code-form">
+            <Input value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))} placeholder="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={10} className="h-12 text-center text-xl tracking-widest" data-testid="reset-code" />
+            <PasswordInput placeholder="New password (8+ characters)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-12 text-base" autoComplete="new-password" />
+            <PasswordInput placeholder="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-12 text-base" autoComplete="new-password" />
+            <Button type="submit" className="w-full h-12 text-base bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500" disabled={loading}>
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Change password"}
+            </Button>
+            <button type="button" className="block mx-auto text-sm text-purple-600 hover:underline" onClick={handleReset} disabled={loading}>Send a new code</button>
+          </form>
+        ) : (
         <form onSubmit={handleReset} className="space-y-4">
           <Input 
             type="email"
@@ -75,10 +108,11 @@ export default function ForgotPasswordScreen() {
                 Sending...
               </>
             ) : (
-              "Send Reset Link"
+              "Send Code"
             )}
           </Button>
         </form>
+        )}
 
         <p className="text-center mt-6 text-gray-600">
           Remember your password?{" "}
