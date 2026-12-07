@@ -98,19 +98,44 @@ def _notify(auth_id: str, kind: str, title: str, message: str, metadata: Optiona
         logger.warning("notify failed: %s", exc)
 
 
+def _add_logo(svg: str) -> str:
+    """Put a small iStylist mark in the centre so these tickets are easy to tell from other QR codes."""
+    m = re.search(r'viewBox="([\d.\s-]+)"', svg)
+    if not m:
+        return svg
+    try:
+        _, _, w, h = (float(x) for x in m.group(1).split())
+    except ValueError:
+        return svg
+    side = min(w, h) * 0.2          # about 4% of the code's area: well inside what level-H correction can repair
+    cx, cy = w / 2, h / 2
+    pad = side * 0.14
+    r = side / 2
+    logo = (
+        f'<rect x="{cx - r - pad:.2f}" y="{cy - r - pad:.2f}" width="{side + 2 * pad:.2f}" height="{side + 2 * pad:.2f}" rx="{side * 0.2:.2f}" fill="#ffffff"/>'
+        f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="#DB2777"/>'
+        f'<text x="{cx:.2f}" y="{cy + side * 0.17:.2f}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="{side * 0.5:.2f}" fill="#ffffff">iS</text>'
+    )
+    return svg.replace("</svg>", logo + "</svg>", 1)
+
+
 def qr_svg(data: str) -> Optional[str]:
     """Inline SVG for a QR code (pure Python, no image libraries). None if the package is missing."""
     try:
         import qrcode
         import qrcode.image.svg
 
-        img = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+        # High error correction so the iStylist mark in the middle never stops a scan
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=2)
+        qr.add_data(data)
+        qr.make(fit=True)
+        img = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
         buf = io.BytesIO()
         img.save(buf)
         svg = buf.getvalue().decode("utf-8")
         svg = re.sub(r"^<\?xml[^>]*\?>\s*", "", svg)
         svg = re.sub(r'\s(width|height)="[^"]*"', "", svg, count=2)
-        return svg
+        return _add_logo(svg)
     except Exception as exc:  # noqa: BLE001
         logger.warning("QR generation unavailable: %s", exc)
         return None

@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { PlacedAt } from "@/components/LiveClock";
 import {
   ArrowLeft,
   Calendar,
@@ -92,6 +93,7 @@ const BookingCard = ({ booking, onPayNow, isPaying, navigate }) => {
               <PersonVerified id={booking.provider_id} size={16} />
             </div>
             
+            <PlacedAt iso={booking.created_at} className="text-xs text-gray-500 mb-1" />
             <div className="flex items-center gap-4 text-sm text-gray-600 mb-2">
               <span className="flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5" />

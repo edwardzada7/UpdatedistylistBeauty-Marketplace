@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
+import { PlacedAt } from "@/components/LiveClock";
 import {
   ArrowLeft,
   Calendar,
@@ -137,6 +138,7 @@ const ProviderBookingsScreen = () => {
                 <PersonVerified id={booking.customer_id} authId={booking.customer_auth_id} size={16} />
               </div>
               
+              <PlacedAt iso={booking.created_at} label="Requested" className="text-xs text-gray-500 mb-1" />
               <div className="flex items-center gap-4 text-sm text-gray-600 mb-2">
                 <span className="flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5" />

@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import SafetyPanel, { inSafetyWindow } from "@/components/SafetyPanel";
 import SessionProgress from "@/components/SessionProgress";
 import { sessionState, SESSION_BADGE } from "@/utils/sessionStatus";
+import { PlacedAt } from "@/components/LiveClock";
 import {
   ArrowLeft,
   Calendar,
@@ -513,6 +514,7 @@ const BookingDetailsScreen = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
+            <PlacedAt iso={booking.created_at} label="Booking placed" className="text-sm text-gray-500" />
             <div className="flex items-center gap-3">
               <Calendar className="h-5 w-5 text-purple-600" />
               <span className="font-medium">{formatDate(booking.booking_date)}</span>

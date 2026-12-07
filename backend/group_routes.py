@@ -106,22 +106,26 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
     def public_url() -> str:
         return (os.environ.get("PUBLIC_APP_URL") or "https://app.istylist.online").rstrip("/")
 
-    def send_guest_invite(g: dict, member: dict, d: dict) -> None:
+    def send_guest_invite(g: dict, member: dict, d: dict) -> bool:
         """Email the invitation link. Best effort: the organiser can still see and pay for the booking if it fails."""
         try:
             import email_service
             from email_templates import group_invite_email
-            if not member.get("email") or not email_service.email_configured():
-                return
+            if not member.get("email"):
+                return False
+            if not email_service.email_configured():
+                logger.warning("group invite NOT emailed: no email provider configured (set RESEND_API_KEY or SMTP_HOST)")
+                return False
             org = first(supabase.table("users").select("name").eq("auth_id", g["organiser_auth_id"])) or {}
             mine = next((m for m in d["members"] if m["id"] == member["id"]), None) or {"lines": []}
             lines = [f"{ln.get('provider_name') or 'Provider'} on {ln.get('booking_date')} at {str(ln.get('booking_time'))[:5]}" for ln in mine["lines"]]
             subj, html, text = group_invite_email(org.get("name") or "Someone", g.get("title") or "a group booking", member.get("name") or "there", lines, f"{public_url()}/group-invite/{member['invite_token']}")
-            email_service.send_email(member["email"], subj, html, text, idempotency_key=f"group-invite-{member['id']}")
+            return bool(email_service.send_email(member["email"], subj, html, text, idempotency_key=f"group-invite-{member['id']}"))
         except Exception as ee:  # noqa: BLE001
             logger.warning("group invite email failed: %s", type(ee).__name__)
+            return False
 
-    def describe(g: dict) -> dict:
+    def describe(g: dict, links: bool = False) -> dict:
         members = supabase.table("booking_group_members").select("*").eq("group_id", g["id"]).order("id").execute().data or []
         bookings = supabase.table("bookings").select("*").eq("group_id", g["id"]).execute().data or []
         bids = [b["id"] for b in bookings]
@@ -151,7 +155,11 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                     "booking_date": b.get("booking_date"), "booking_time": b.get("booking_time"),
                     "status": b.get("status"), "amount": price, "paid_by_member": bool(b.get("payer_auth_id")),
                 })
-            out_members.append({**{k: v for k, v in m.items() if k != "invite_token"}, "lines": lines})
+            extra = {}
+            # Only the organiser's own views get the private link, so it can be shared by WhatsApp if the email never arrives
+            if links and m.get("invite_token") and not m.get("member_auth_id"):
+                extra["invite_link"] = f"{public_url()}/group-invite/{m['invite_token']}"
+            out_members.append({**{k: v for k, v in m.items() if k != "invite_token"}, **extra, "lines": lines})
         return {**g, "total_amount": total, "members": out_members, "progress": progress_of([b.get("status") for b in bookings])}
 
     def guest_member(token: str) -> tuple:
@@ -343,6 +351,7 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         d = describe(g)
         for gm in guests:
             send_guest_invite(g, gm, d)
+        d = describe(g, links=True)
         supabase.table("booking_groups").update({"total_amount": d["total_amount"], "updated_at": datetime.utcnow().isoformat()}).eq("id", g["id"]).execute()
         return d
 
@@ -420,7 +429,20 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
     @api_router.get("/groups/{group_id}")
     def get_group(group_id: int, authorization: Optional[str] = Header(None)):
         auth_id = need_user(authorization)
-        return describe(load_group(group_id, auth_id))
+        return describe(load_group(group_id, auth_id), links=True)
+
+    @api_router.post("/groups/{group_id}/members/{member_id}/resend-invite")
+    def resend_invite(group_id: int, member_id: int, authorization: Optional[str] = Header(None)):
+        """Organiser: email a guest's invitation again. Always returns the private link so it can be shared by WhatsApp."""
+        auth_id = need_user(authorization)
+        g = load_group(group_id, auth_id)
+        m = first(supabase.table("booking_group_members").select("*").eq("id", member_id).eq("group_id", g["id"]))
+        if not m or m.get("member_auth_id") or not m.get("invite_token"):
+            raise HTTPException(status_code=404, detail="This person has no guest invitation")
+        if m.get("invite_status") in ("accepted", "declined"):
+            raise HTTPException(status_code=400, detail=f"They already {m.get('invite_status')} this invitation")
+        sent = send_guest_invite(g, m, describe(g))
+        return {"status": "success", "email_sent": sent, "invite_link": f"{public_url()}/group-invite/{m['invite_token']}"}
 
     @api_router.post("/groups/{group_id}/pay-with-wallet")
     def pay_group(group_id: int, authorization: Optional[str] = Header(None)):

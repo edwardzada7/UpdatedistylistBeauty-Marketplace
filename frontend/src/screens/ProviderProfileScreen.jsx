@@ -25,6 +25,7 @@ import { avatarOf, locationOf } from "@/utils/profile";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
 import LevelBadge from "@/components/LevelBadge";
+import { joinedLabel } from "@/utils/serverTime";
 
 const ProviderProfileScreen = () => {
   const navigate = useNavigate();
@@ -993,6 +994,7 @@ const ProviderProfileScreen = () => {
                     <CertifiedBadge certified={provider.is_certified} size="md" />
                     <LevelBadge level={growthPub?.level} size="md" />
                   </h2>
+                  {joinedLabel(provider.member_since) && <p className="text-sm text-gray-500 mb-1" data-testid="provider-joined">{joinedLabel(provider.member_since)}</p>}
                   {locationOf(provider) && (
                     <p className="text-sm text-gray-600 mb-2 flex items-start gap-1 break-words" data-testid="provider-location">
                       <MapPin className="h-3.5 w-3.5 mt-0.5 shrink-0" />

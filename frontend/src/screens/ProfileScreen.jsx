@@ -30,6 +30,7 @@ import { avatarOf, isVerifiedProfile } from "@/utils/profile";
 import NotificationBell from "@/components/NotificationBell";
 import ThemePicker from "@/components/ThemePicker";
 import { currencySymbol } from "@/utils/money";
+import { joinedLabel } from "@/utils/serverTime";
 
 const DELETE_CONFIRMATION_PHRASE = "DELETE MY ACCOUNT";
 
@@ -456,6 +457,7 @@ const ProfileScreen = () => {
                       />
                     </div>
                     <p className="text-xs text-gray-500 mt-1">Email cannot be changed here</p>
+                    {joinedLabel(userData?.created_at) && <p className="text-xs text-gray-500 mt-1">{joinedLabel(userData?.created_at)}</p>}
                   </div>
 
                   <div>

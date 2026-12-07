@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import LocationChip from "@/components/LocationChip";
 import EventsStrip from "@/components/EventsStrip";
+import { LiveClock } from "@/components/LiveClock";
 
 const StylistDashboard = () => {
   const navigate = useNavigate();
@@ -255,12 +256,15 @@ const StylistDashboard = () => {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
+          <div className="min-w-0">
           <h1 className="text-lg font-semibold flex items-center gap-2">
             {providerData?.provider_type === "creator" ? "Creator Dashboard" : "Stylist Dashboard"}
             <span className="text-[10px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 bg-white/25">
               {providerData?.provider_type === "creator" ? "Creator" : (providerData?.provider_type === "business" || userData?.account_type === "business") ? "Business" : "Individual"}
             </span>
           </h1>
+          <LiveClock className="block text-[11px] text-white/85" />
+          </div>
           <div className="flex items-center gap-1">
             <NotificationBell className="text-white hover:bg-white/20" />
             <Button 
