@@ -33,7 +33,7 @@ export default function MyTicketsScreen() {
         {tickets && !tickets.length && (
           <div className="text-center py-16 text-gray-500">
             <Ticket className="h-10 w-10 mx-auto mb-2 text-gray-300" />You have no tickets yet.
-            <div><Button className="mt-4" onClick={() => navigate("/events")}>Browse events</Button></div>
+            <div><Button className="bg-purple-600 hover:bg-purple-700 text-white mt-4" onClick={() => navigate("/events")}>Browse events</Button></div>
           </div>
         )}
         {groups.map((g) => (

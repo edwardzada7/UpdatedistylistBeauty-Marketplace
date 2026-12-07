@@ -8,13 +8,14 @@ import { markTipSeen, tipSeen, snoozeTip, snoozedThisSession } from "@/utils/tip
 /** A short welcome tour, shown once per account on the home page or dashboard. */
 export default function AppTour({ authId, isProvider, isCreator = false }) {
   const steps = isCreator ? CREATOR_TOUR : isProvider ? PROVIDER_TOUR : CUSTOMER_TOUR;
-  const id = isCreator ? "tour_creator" : isProvider ? "tour_provider" : "tour_customer";
+  // Providers and creators share one flag, so a changed provider type can't bring the tour back
+  const id = isProvider ? "tour_provider" : "tour_customer";
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
   const [never, setNever] = useState(false);
 
   useEffect(() => {
-    if (authId && !tipSeen(authId, id) && !snoozedThisSession(authId, id)) setOpen(true);
+    if (authId && !tipSeen(authId, id) && !tipSeen(authId, "tour_creator") && !snoozedThisSession(authId, id)) setOpen(true);
   }, [authId, id]);
 
   // Finishing the tour or ticking "Don't show again" hides it for good. Skip alone only hides it for this visit.

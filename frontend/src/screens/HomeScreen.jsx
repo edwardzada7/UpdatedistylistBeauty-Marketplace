@@ -26,6 +26,7 @@ import { timeAgoShort } from "@/utils/timeAgo";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
 import { avatarOf, locationOf } from "@/utils/profile";
 import LocationChip from "@/components/LocationChip";
+import { LiveClock } from "@/components/LiveClock";
 
 const HomeScreen = () => {
   const navigate = useNavigate();
@@ -188,6 +189,7 @@ const HomeScreen = () => {
           <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
             Welcome, {firstName}! 👋
           </h2>
+          <p className="text-sm text-gray-500 mb-1"><LiveClock /></p>
           <p className="text-gray-600 mb-3">
             {APP_TAGLINE}
           </p>

@@ -38,7 +38,7 @@ def _env_num(name: str, default: float) -> float:
         return float(default)
 
 
-ACCEPT_TIMEOUT_MIN = int(_env_num("BOOKING_ACCEPT_TIMEOUT_MIN", 10))
+ACCEPT_TIMEOUT_MIN = int(_env_num("BOOKING_ACCEPT_TIMEOUT_MIN", 30))
 CANCEL_CUTOFF_MIN = int(_env_num("BOOKING_CANCEL_CUTOFF_MIN", 45))
 AUTO_COMPLETE_HOURS = _env_num("BOOKING_AUTO_COMPLETE_HOURS", 24)
 LATE_CANCEL_PENALTY_PCT = _env_num("BOOKING_LATE_CANCEL_PENALTY_PCT", 20)

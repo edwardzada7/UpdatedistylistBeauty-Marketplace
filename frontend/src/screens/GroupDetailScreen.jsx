@@ -58,6 +58,31 @@ const GroupDetailScreen = () => {
     }
   };
 
+  const guestLink = (m) => m.invite_link;
+  const copyLink = async (m) => {
+    try {
+      await navigator.clipboard.writeText(guestLink(m));
+      toast.success("Invitation link copied");
+    } catch {
+      window.prompt("Copy this invitation link", guestLink(m));
+    }
+  };
+  const whatsappLink = (m) => {
+    const num = String(m.whatsapp || "").replace(/\D/g, "");
+    const msg = `Hi ${m.name}, you have been invited to "${group.title || "a group booking"}" on iStylist. Accept or decline here: ${guestLink(m)}`;
+    return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
+  };
+  const resend = async (m) => {
+    try {
+      const r = await api.post(`/groups/${id}/members/${m.id}/resend-invite`);
+      if (r.data?.email_sent) toast.success(`Invitation emailed to ${m.email}`);
+      else toast.error("The email could not be sent. Use Copy link or WhatsApp instead.");
+    } catch (e) {
+      const d = e?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "Could not resend");
+    }
+  };
+
   if (loading) return <LoadingSpinner />;
   if (!group) return <p className="p-4">Group not found.</p>;
 
@@ -86,7 +111,14 @@ const GroupDetailScreen = () => {
               {m.name}
               {!m.member_auth_id && m.email ? (
                 <span className="ml-2 text-xs text-muted-foreground">
-                  {m.email} · {m.whatsapp} · {m.invite_status === "accepted" ? "guest accepted" : m.invite_status === "declined" ? "declined" : "invite emailed"}
+                  {m.email} · {m.whatsapp} · {m.invite_status === "accepted" ? "guest accepted" : m.invite_status === "declined" ? "declined" : "waiting for reply"}
+                </span>
+              ) : null}
+              {!m.member_auth_id && m.invite_link && m.invite_status === "invited" ? (
+                <span className="block mt-1 space-x-2">
+                  <Button size="sm" variant="outline" onClick={() => resend(m)}>Resend email</Button>
+                  <Button size="sm" variant="outline" onClick={() => copyLink(m)}>Copy link</Button>
+                  <Button size="sm" variant="outline" asChild><a href={whatsappLink(m)} target="_blank" rel="noreferrer">WhatsApp</a></Button>
                 </span>
               ) : null}
               {m.member_auth_id ? (

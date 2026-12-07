@@ -5433,6 +5433,13 @@ def conversations_summary(auth_id: str = Query(..., description="User's auth_id 
         raise HTTPException(status_code=500, detail=f"Failed to load conversations: {e}")
 
 
+@api_router.get("/time")
+def server_time():
+    """Accurate UTC time from the server, so clocks in the apps don't depend on a phone clock that is set wrong."""
+    now = datetime.now(timezone.utc)
+    return {"utc": now.isoformat(), "epoch_ms": int(now.timestamp() * 1000)}
+
+
 @api_router.get("/providers/{provider_id}/full-profile")
 def get_provider_full_profile(provider_id: int):
     """Get full provider profile with all services for booking"""
@@ -5471,7 +5478,8 @@ def get_provider_full_profile(provider_id: int):
                 user_extra = {
                     "gender": user_data.get("gender"),
                     "city": user_data.get("city"),
-                    "country": user_data.get("country")
+                    "country": user_data.get("country"),
+                    "created_at": user_data.get("created_at"),
                 }
                 user_extra["_photo"] = (
                     user_data.get("profile_image_url") or user_data.get("avatar_url") or user_data.get("photo_url")
@@ -5503,6 +5511,7 @@ def get_provider_full_profile(provider_id: int):
         return {
             "provider_id": provider_id,
             "auth_id": stylist.get("auth_id"),
+            "member_since": user_extra.get("created_at") or stylist.get("created_at"),
             "name": stylist["users"]["name"] if stylist.get("users") else "Provider",
             # Phase 1.9 - Show business_name if business type
             "display_name": stylist.get("business_name") if stylist.get("provider_type") == "business" and stylist.get("business_name") else (stylist["users"]["name"] if stylist.get("users") else "Provider"),

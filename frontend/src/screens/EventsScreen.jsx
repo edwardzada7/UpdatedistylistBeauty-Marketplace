@@ -99,7 +99,7 @@ export default function EventsScreen() {
           ) : (
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => navigate("/login")}>Sign in</Button>
-              <Button size="sm" onClick={() => navigate("/signup")}>Join</Button>
+              <Button className="bg-purple-600 hover:bg-purple-700 text-white" size="sm" onClick={() => navigate("/signup")}>Join</Button>
             </div>
           )}
         </div>
@@ -147,7 +147,7 @@ export default function EventsScreen() {
           <div className="bg-white border rounded-2xl p-5 text-center space-y-2">
             <p className="font-semibold">Want to book beauty pros too?</p>
             <p className="text-sm text-gray-600">Join {APP_NAME} to find verified stylists, book appointments and shop, all in one place.</p>
-            <Button onClick={() => navigate("/signup")}>Join {APP_NAME}</Button>
+            <Button className="bg-purple-600 hover:bg-purple-700 text-white" onClick={() => navigate("/signup")}>Join {APP_NAME}</Button>
           </div>
         )}
       </main>
