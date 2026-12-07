@@ -31,6 +31,7 @@ import NotificationBell from "@/components/NotificationBell";
 import ThemePicker from "@/components/ThemePicker";
 import { currencySymbol } from "@/utils/money";
 import { joinedLabel } from "@/utils/serverTime";
+import UsernameCard from "@/components/UsernameCard";
 
 const DELETE_CONFIRMATION_PHRASE = "DELETE MY ACCOUNT";
 
@@ -743,6 +744,8 @@ const ProfileScreen = () => {
               </CardContent>
             </Card>
           )}
+
+          <UsernameCard />
 
           {joinedLabel(userData?.created_at || user?.created_at) && (
             <p className="text-center text-sm text-gray-500 mb-3" data-testid="joined-date">{joinedLabel(userData?.created_at || user?.created_at)}</p>
