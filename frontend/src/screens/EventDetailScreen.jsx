@@ -124,7 +124,7 @@ export default function EventDetailScreen() {
     } catch (_) { /* share dismissed */ }
   };
 
-  if (missing) return <div className="min-h-screen flex flex-col items-center justify-center gap-3"><p>This event isn't available.</p><Button onClick={() => navigate("/events")}>Back to events</Button></div>;
+  if (missing) return <div className="min-h-screen flex flex-col items-center justify-center gap-3"><p>This event isn't available.</p><Button className="bg-purple-600 hover:bg-purple-700 text-white" onClick={() => navigate("/events")}>Back to events</Button></div>;
   if (!event) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-purple-600" /></div>;
 
   const canceled = event.status === "canceled";
@@ -227,7 +227,7 @@ export default function EventDetailScreen() {
             {quote && !free && <p className="text-sm text-gray-600">Total to pay: <b>{formatMoney(quote.total)}</b> via Paystack</p>}
           </div>
           <DialogFooter className="flex-col sm:flex-col gap-2">
-            <Button className="w-full" onClick={guestBuy} disabled={busy}>{busy ? "Please wait..." : free ? "Get my ticket" : "Continue to payment"}</Button>
+            <Button className="bg-purple-600 hover:bg-purple-700 text-white w-full" onClick={guestBuy} disabled={busy}>{busy ? "Please wait..." : free ? "Get my ticket" : "Continue to payment"}</Button>
             <p className="text-xs text-center text-gray-500">
               Want more? <button type="button" className="text-purple-700 font-medium underline" onClick={() => goAuth("/signup")}>Sign up</button> or <button type="button" className="text-purple-700 font-medium underline" onClick={() => goAuth("/login")}>sign in</button> to keep your tickets in the app and book stylists.
             </p>
@@ -238,14 +238,14 @@ export default function EventDetailScreen() {
       <Dialog open={!!emailSent} onOpenChange={(o) => !o && setEmailSent("")}>
         <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md p-4 sm:p-6">
           <DialogHeader><DialogTitle>Check your email</DialogTitle><DialogDescription>We sent your ticket(s) to {emailSent}. Open the link in that email to see your QR code and PIN.</DialogDescription></DialogHeader>
-          <DialogFooter><Button onClick={() => setEmailSent("")}>Done</Button></DialogFooter>
+          <DialogFooter><Button className="bg-purple-600 hover:bg-purple-700 text-white" onClick={() => setEmailSent("")}>Done</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
       {!canceled && (
         <div className="fixed bottom-0 inset-x-0 bg-white border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] z-20">
           <div className="container mx-auto max-w-2xl">
-            <Button className="w-full h-12 text-base" disabled={busy || !selected?.on_sale} onClick={buy} data-testid="event-buy-btn">
+            <Button className="bg-purple-600 hover:bg-purple-700 text-white w-full h-12 text-base" disabled={busy || !selected?.on_sale} onClick={buy} data-testid="event-buy-btn">
               {busy ? "Please wait..." : !selected ? (event.ticket_types.some((t) => t.sold_out) ? "Sold out" : "Tickets not available yet") : free ? "I'm attending" : `Buy ${qty > 1 ? `${qty} tickets` : "ticket"}${quote ? ` · ${formatMoney(quote.total)}` : ""}`}
             </Button>
           </div>
