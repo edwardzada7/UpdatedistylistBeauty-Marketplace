@@ -87,7 +87,7 @@ export default function ShopScreen() {
     <div className="min-h-screen bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50">
       <GuestPromptBar />
       <ShopGuestChoice />
-      <ShopHeader title="Shop" subtitle="Beauty and fashion products">
+      <ShopHeader title="Shop" subtitle="Beauty and lifestyle products">
         <div className="relative mt-3">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products..." className="pl-10" data-testid="shop-search" />
