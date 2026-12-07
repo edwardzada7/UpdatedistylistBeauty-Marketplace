@@ -59,7 +59,7 @@ export default function CreatorMediaKitScreen() {
       <header className="bg-white border-b"><div className="container mx-auto px-4 py-3 flex items-center gap-3"><Button variant="ghost" size="sm" onClick={() => navigate(-1)} aria-label="Back"><ArrowLeft className="h-4 w-4" /></Button><h1 className="text-xl font-bold">My media kit</h1></div></header>
       <div className="container mx-auto px-4 py-6 max-w-xl space-y-4">
         <p className="text-sm text-gray-600">This shows on your public profile so clients can judge your work before booking.</p>
-        {field("Niche", "niche", "e.g. Beauty and fashion videos")}
+        {field("Niche", "niche", "e.g. Beauty and lifestyle videos")}
         {field("Instagram link", "instagram", "https://instagram.com/yourname")}
         {field("Instagram followers", "followers_instagram", "0", "number")}
         {field("TikTok link", "tiktok", "https://tiktok.com/@yourname")}

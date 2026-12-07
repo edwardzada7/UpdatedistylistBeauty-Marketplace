@@ -108,7 +108,7 @@ export default function EventsScreen() {
       {!isAuthenticated && (
         <section className="bg-gradient-to-br from-purple-600 to-pink-500 text-white">
           <div className="container mx-auto px-4 py-8 max-w-3xl text-center space-y-3">
-            <h2 className="text-2xl font-extrabold">Beauty &amp; fashion events near you</h2>
+            <h2 className="text-2xl font-extrabold">Beauty &amp; lifestyle events near you</h2>
             <p className="text-white/90">Masterclasses, pop-ups and launches from {APP_NAME}. Browse them all, then create a free account to get your tickets.</p>
             <Button className="bg-white text-purple-700 hover:bg-white/90" onClick={() => navigate("/signup")}>Create a free account</Button>
           </div>

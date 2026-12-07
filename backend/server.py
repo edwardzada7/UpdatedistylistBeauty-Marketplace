@@ -567,7 +567,7 @@ def get_all_users():
             detail=f"Failed to fetch users: {str(e)}"
         )
 
-_PUBLIC_USER_FIELDS = ("id", "auth_id", "name", "role", "account_type", "profile_image_url", "is_verified", "country_code", "city", "created_at")
+_PUBLIC_USER_FIELDS = ("id", "auth_id", "name", "role", "account_type", "profile_image_url", "is_verified", "country_code", "city")
 
 
 def _user_view(row: dict, request: Request):
@@ -5478,8 +5478,7 @@ def get_provider_full_profile(provider_id: int):
                 user_extra = {
                     "gender": user_data.get("gender"),
                     "city": user_data.get("city"),
-                    "country": user_data.get("country"),
-                    "created_at": user_data.get("created_at"),
+                    "country": user_data.get("country")
                 }
                 user_extra["_photo"] = (
                     user_data.get("profile_image_url") or user_data.get("avatar_url") or user_data.get("photo_url")
@@ -5511,7 +5510,6 @@ def get_provider_full_profile(provider_id: int):
         return {
             "provider_id": provider_id,
             "auth_id": stylist.get("auth_id"),
-            "member_since": user_extra.get("created_at") or stylist.get("created_at"),
             "name": stylist["users"]["name"] if stylist.get("users") else "Provider",
             # Phase 1.9 - Show business_name if business type
             "display_name": stylist.get("business_name") if stylist.get("provider_type") == "business" and stylist.get("business_name") else (stylist["users"]["name"] if stylist.get("users") else "Provider"),

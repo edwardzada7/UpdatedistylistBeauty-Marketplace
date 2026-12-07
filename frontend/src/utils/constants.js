@@ -5,7 +5,7 @@ export const API_BASE = `${BACKEND_URL}/api`;
 
 // App Branding
 export const APP_NAME = "iStylist";
-export const APP_TAGLINE = "Book Beauty, Fashion & Event Services";
+export const APP_TAGLINE = "Book Beauty, Lifestyle & Event Services";
 
 // Currency
 export const CURRENCY = currencySymbol();

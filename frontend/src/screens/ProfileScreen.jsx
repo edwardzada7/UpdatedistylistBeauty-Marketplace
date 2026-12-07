@@ -457,7 +457,6 @@ const ProfileScreen = () => {
                       />
                     </div>
                     <p className="text-xs text-gray-500 mt-1">Email cannot be changed here</p>
-                    {joinedLabel(userData?.created_at) && <p className="text-xs text-gray-500 mt-1">{joinedLabel(userData?.created_at)}</p>}
                   </div>
 
                   <div>
@@ -743,6 +742,10 @@ const ProfileScreen = () => {
                 )}
               </CardContent>
             </Card>
+          )}
+
+          {joinedLabel(userData?.created_at || user?.created_at) && (
+            <p className="text-center text-sm text-gray-500 mb-3" data-testid="joined-date">{joinedLabel(userData?.created_at || user?.created_at)}</p>
           )}
 
           {/* Logout Button at Bottom */}
