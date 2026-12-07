@@ -7542,8 +7542,45 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
                 seat_names[m["id"]] = m.get("name") or ""
     except Exception:  # noqa: BLE001
         seat_names = {}
+    kinds: Dict[Any, str] = {}
+    try:
+        from creator_routes import booking_kinds
+        kinds = booking_kinds(supabase, [b["id"] for b in rows])
+    except Exception as ke:  # noqa: BLE001
+        logging.warning(f"pending actions kinds failed: {ke}")
     for b in rows:
         try:
+            kind = kinds.get(b["id"], "other")
+            if kind == "project":
+                # Creator deliverable packages have no appointment time, so no "did they show up" prompts.
+                # Instead: provider is asked to submit the finished work; client is asked to review it.
+                if b.get("status") != "confirmed":
+                    continue
+                dl = supabase.table("booking_deliverables").select("id, status, created_at").eq("booking_id", b["id"]).order("id").execute().data or []
+                latest = dl[-1] if dl else None
+                who = other_names.get(b.get("customer_auth_id") if is_provider else b.get("provider_id")) or ("your client" if is_provider else "your creator")
+                pbase = {"booking_id": b["id"], "when": str(b.get("booking_date") or ""), "provider_id": b.get("provider_id"), "with_name": who, "for_name": None}
+                if is_provider:
+                    if latest and latest.get("status") == "submitted":
+                        age = booking_lifecycle.parse_ts(latest.get("created_at"))
+                        if age and datetime.now(timezone.utc) - age >= timedelta(hours=24):
+                            items.append({**pbase, "type": "project_waiting",
+                                          "title": f"Has {who} viewed your submitted project?",
+                                          "message": f"You submitted the finished work to {who}. They have not reviewed it yet. Payment is released when they approve it.",
+                                          "reason": "You can open the project to check its status or add a note."})
+                    elif not latest or latest.get("status") == "revision_requested":
+                        due = (b.get("booking_date") or "")[:10]
+                        if due and due <= now.strftime("%Y-%m-%d"):
+                            items.append({**pbase, "type": "project_submit",
+                                          "title": f"Have you finished the work for {who}?",
+                                          "message": f"The project for {who} was due on {due}. Submit the finished work (a link to the files) so they can review it and release payment.",
+                                          "reason": "Clients approve or request a revision after you submit. Payment is released on approval."})
+                elif latest and latest.get("status") == "submitted":
+                    items.append({**pbase, "type": "project_review",
+                                  "title": f"{who} has submitted your project",
+                                  "message": f"Your finished work from {who} is ready. Please review it: approve to release payment, or request a revision.",
+                                  "reason": "Approving releases payment to the creator."})
+                continue
             start = booking_lifecycle.appointment_start(b)
             if not start:
                 continue
@@ -7574,8 +7611,9 @@ async def booking_pending_actions(auth_id: str = Query(...), role: str = Query("
                                   "reason": f"If you don't answer within {hrs:g} hours of the session ending, it completes automatically and the provider is paid. Choose No if the service did not happen."})
                 elif not b.get("provider_confirmed_at"):
                     items.append({**base, "type": "provider_mark",
-                                  "title": f"Mark your session with {who}",
-                                  "message": f"The session with {who} on {when} has ended. Was it completed, or did the customer not show up?",
+                                  "title": (f"Mark your coverage for {who}" if kind == "event" else f"Mark your session with {who}"),
+                                  "message": (f"The event coverage for {who} on {when} has ended. Did you complete the coverage, or did the client not show up?" if kind == "event"
+                                              else f"The session with {who} on {when} has ended. Was it completed, or did the customer not show up?"),
                                   "reason": f"Payment is released after the customer confirms, or automatically {hrs:g} hours after the session ends. A no-show report gives the customer a chance to dispute."})
             elif b.get("status") == "completed" and not is_provider and start > cutoff and not b.get("review_prompt_dismissed_at") and not review_item_added:
                 if check_table_exists("reviews"):
@@ -11987,6 +12025,13 @@ try:
         logging.info("[startup] promotion routes registered")
     except Exception as _me:
         logging.warning("[startup] promotion routes NOT registered: %s", _me)
+
+    try:
+        from username_routes import register_username_routes
+        register_username_routes(api_router, supabase)
+        logging.info("[startup] username routes registered")
+    except Exception as _un:
+        logging.warning(f"[startup] username routes NOT registered: {_un}")
 
     try:
         from email_check_routes import register_email_check_routes

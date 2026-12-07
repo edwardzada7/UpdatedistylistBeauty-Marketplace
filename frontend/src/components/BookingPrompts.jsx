@@ -153,6 +153,15 @@ export default function BookingPrompts() {
           </div>
         )}
 
+        {(item.type === "project_submit" || item.type === "project_waiting" || item.type === "project_review") && (
+          <div className="flex flex-col gap-2">
+            <Button onClick={() => { close(true); navigate(`/bookings/${id}`); }}>
+              {item.type === "project_submit" ? "Submit finished work" : item.type === "project_review" ? "Review the work" : "Open project"}
+            </Button>
+            <Button variant="ghost" onClick={() => close(true)}>Later</Button>
+          </div>
+        )}
+
         {item.type === "file_no_show" && mode === "main" && (
           <div className="flex flex-col gap-2">
             <Button onClick={() => { setMode("reason"); setPendingAnswer("noshow"); }} disabled={busy}>File a no-show</Button>
