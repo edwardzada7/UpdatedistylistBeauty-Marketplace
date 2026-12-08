@@ -12027,6 +12027,14 @@ try:
         logging.warning("[startup] promotion routes NOT registered: %s", _me)
 
     try:
+        from staff_gateway import register_staff_routes
+        from consultation_routes import _admin_key as _owner_key_dep
+        register_staff_routes(api_router, supabase, _owner_key_dep)
+        logging.info("[startup] staff routes registered")
+    except Exception as _st:
+        logging.warning(f"[startup] staff routes NOT registered: {_st}")
+
+    try:
         from ad_routes import register_ad_routes
         register_ad_routes(api_router, supabase)
         logging.info("[startup] ad routes registered")
@@ -12262,6 +12270,13 @@ try:
     logging.info("[startup] auth guard active (mode=%s)", os.environ.get("AUTH_GUARD_MODE", "enforce"))
 except Exception as _ag:  # never start without telling the owner
     logging.error("[startup] AUTH GUARD NOT ACTIVE: %s", _ag)
+
+try:
+    from staff_gateway import make_gateway as _make_staff_gateway
+    app.add_middleware(_make_staff_gateway(supabase))
+    logging.info("[startup] staff roles gateway active")
+except Exception as _sg:
+    logging.error("[startup] STAFF GATEWAY NOT ACTIVE: %s", _sg)
 
 app.add_middleware(
     CORSMiddleware,
