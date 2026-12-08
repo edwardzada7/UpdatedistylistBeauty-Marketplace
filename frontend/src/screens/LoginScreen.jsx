@@ -1,4 +1,5 @@
 import { PasswordInput } from "@/components/ui/password-input";
+import BuiltBy from "@/components/BuiltBy";
 import AuthBackdrop from "@/components/AuthBackdrop";
 import React, { useState, useEffect } from "react";
 import { rememberGuestChoice } from "@/utils/guestShop";
@@ -159,6 +160,7 @@ export default function LoginScreen() {
         >
           Continue as guest
         </button>
+        <BuiltBy className="mt-4" />
 
         {/* Phase 8 - compliance links */}
         <div className="mt-6 pt-4 border-t border-gray-100 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-gray-500" data-testid="login-legal-links">
