@@ -1,4 +1,5 @@
 import { PasswordInput } from "@/components/ui/password-input";
+import AuthBackdrop from "@/components/AuthBackdrop";
 import React, { useEffect, useState } from "react";
 import { API_BASE } from "@/utils/constants";
 import { signUpWithEmail } from "@/services/authService";
@@ -64,7 +65,8 @@ export default function SignUpScreen() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50 py-8 px-4">
-      <div className="w-full max-w-md p-8 bg-white rounded-2xl shadow-xl">
+      <AuthBackdrop placement="signup" />
+      <div className="w-full max-w-md p-8 bg-white/95 backdrop-blur rounded-2xl shadow-xl relative z-10">
         
         {/* Logo & Branding */}
         <div className="flex flex-col items-center mb-6">

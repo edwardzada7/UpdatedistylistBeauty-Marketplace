@@ -12027,6 +12027,13 @@ try:
         logging.warning("[startup] promotion routes NOT registered: %s", _me)
 
     try:
+        from ad_routes import register_ad_routes
+        register_ad_routes(api_router, supabase)
+        logging.info("[startup] ad routes registered")
+    except Exception as _ad:
+        logging.warning(f"[startup] ad routes NOT registered: {_ad}")
+
+    try:
         from username_routes import register_username_routes
         register_username_routes(api_router, supabase)
         logging.info("[startup] username routes registered")
