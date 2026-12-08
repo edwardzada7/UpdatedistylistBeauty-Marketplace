@@ -661,6 +661,13 @@ export const adminEmailAPI = {
   test: (adminKey, to) => api.post(`/admin/email/test`, { to }, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
 
+export const adminUsernameAPI = {
+  list: (adminKey) => api.get(`/admin/username/reserved`, { headers: { "X-ADMIN-KEY": adminKey } }),
+  reserve: (adminKey, name, note) => api.post(`/admin/username/reserve`, { name, note }, { headers: { "X-ADMIN-KEY": adminKey } }),
+  remove: (adminKey, name) => api.delete(`/admin/username/reserve/${encodeURIComponent(name)}`, { headers: { "X-ADMIN-KEY": adminKey } }),
+  assign: (adminKey, email, username) => api.post(`/admin/username/assign`, { email, username }, { headers: { "X-ADMIN-KEY": adminKey } }),
+};
+
 export const supportAPI = {
   adminDetails: (adminKey, id) => api.get(`/admin/support/tickets/${id}/details`, { headers: { "X-ADMIN-KEY": adminKey } }),
   create: (payload) => api.post(`/support/tickets`, payload),

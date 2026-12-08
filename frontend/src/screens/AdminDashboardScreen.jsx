@@ -41,6 +41,7 @@ import {
 import { toast } from "sonner";
 import AdminPendingCard from "@/components/AdminPendingCard";
 import AdminEmailCheck from "@/components/AdminEmailCheck";
+import AdminUsernames from "@/components/AdminUsernames";
 import { adminAPI, noShowAPI } from "@/services/api";
 import { timeAgoShort } from "@/utils/timeAgo";
 import { ADMIN_KEY_STORAGE } from "@/constants/adminAuth";
@@ -377,6 +378,7 @@ export default function AdminDashboardScreen() {
 
         <AdminPendingCard adminKey={adminKey} />
         <AdminEmailCheck adminKey={adminKey} />
+        <AdminUsernames adminKey={adminKey} />
 
         {/* Phase 5 - quick admin action: KYC review */}
         <div className="mb-6 grid grid-cols-1 min-[420px]:grid-cols-2 sm:flex sm:flex-wrap gap-2 [&>button]:justify-between [&>button]:text-left">

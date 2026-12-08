@@ -1,4 +1,5 @@
 import { DashboardLayoutProvider, Block, CustomizeBar } from "@/components/DashboardLayout";
+import UsernamePrompt from "@/components/UsernamePrompt";
 import ProviderQueue from "@/components/ProviderQueue";
 import React, { useState, useEffect, useCallback } from "react";
 import ThemePicker from "@/components/ThemePicker";
@@ -359,6 +360,7 @@ const StylistDashboard = () => {
       {/* Main Content */}
       <DashboardLayoutProvider>
       <div className="p-4 flex flex-col gap-4">
+        <UsernamePrompt />
         <CustomizeBar />
         {/* Wallet & Earnings Section - Enhanced */}
         <Block id="queue"><ProviderQueue /></Block>

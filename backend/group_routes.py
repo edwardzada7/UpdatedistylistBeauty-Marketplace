@@ -372,10 +372,16 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         """Find an account to link to a party member. Name only, no contact details, at most 8 results."""
         auth_id = need_user(authorization)
         term = (q or "").strip()
-        if len(term) < 3:
-            return []
-        rows = supabase.table("users").select("auth_id, name").ilike("name", f"%{term}%").limit(8).execute().data or []
-        return [{"auth_id": r["auth_id"], "name": r.get("name")} for r in rows if r.get("auth_id") and r["auth_id"] != auth_id]
+        if term.startswith("@"):
+            handle = term[1:].lower().replace("_", "\\_")
+            if len(handle) < 2:
+                return []
+            rows = supabase.table("users").select("auth_id, name, username").ilike("username", handle + "%").limit(8).execute().data or []
+        else:
+            if len(term) < 3:
+                return []
+            rows = supabase.table("users").select("auth_id, name, username").ilike("name", f"%{term}%").limit(8).execute().data or []
+        return [{"auth_id": r["auth_id"], "name": r.get("name"), "username": r.get("username")} for r in rows if r.get("auth_id") and r["auth_id"] != auth_id]
 
     @api_router.get("/groups/invites")
     def my_invites(authorization: Optional[str] = Header(None)):

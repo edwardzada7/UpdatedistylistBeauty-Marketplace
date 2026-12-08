@@ -232,7 +232,7 @@ const GroupBuilderScreen = () => {
 
       <div className="flex gap-2 mb-1">
         <Input
-          placeholder="Add a person (type a name; pick their account if they have one)"
+          placeholder="Add a person (type a name or @username; pick their account if they have one)"
           value={name}
           onChange={(e) => {
             setName(e.target.value);
@@ -254,7 +254,7 @@ const GroupBuilderScreen = () => {
             setResults([]);
           }}
         >
-          {r.name} (has an account)
+          {r.name}{r.username ? ` @${r.username}` : ""} (has an account)
         </button>
       ))}
       {name.trim().length > 0 && !linked && (
