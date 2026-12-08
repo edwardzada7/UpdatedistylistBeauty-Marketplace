@@ -1,7 +1,8 @@
 """AI helpers: service description writer, smart search, support helper.
 
-Calls the Anthropic Messages API directly with httpx (no extra package).
-Env: ANTHROPIC_API_KEY (required), AI_MODEL (default claude-haiku-5-5),
+Calls OpenAI (Chat Completions) or Anthropic directly with httpx (no extra package).
+Env: OPENAI_API_KEY (preferred; or ANTHROPIC_API_KEY), AI_PROVIDER (optional: openai | anthropic),
+AI_MODEL (default gpt-6-luna for OpenAI, claude-haiku-5-5 for Anthropic),
 AI_HOURLY_LIMIT_USER (default 30), AI_HOURLY_LIMIT_GUEST (default 12).
 """
 import json
@@ -34,20 +35,72 @@ def _limit(key: str, per_hour: int):
             _hits.pop(k, None)
 
 
-async def _ask(system: str, messages: List[Dict[str, str]], max_tokens: int = 400) -> str:
-    key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+def _provider() -> str:
+    """OpenAI when OPENAI_API_KEY is set (unless AI_PROVIDER says otherwise); Anthropic as the fallback."""
+    forced = os.getenv("AI_PROVIDER", "").strip().lower()
+    if forced in ("openai", "anthropic"):
+        return forced
+    return "openai" if os.getenv("OPENAI_API_KEY", "").strip() else "anthropic"
+
+
+def _clean_key(name: str) -> str:
+    return os.getenv(name, "").strip().strip('"').strip("'")
+
+
+async def _post(url: str, headers: Dict[str, str], body: Dict[str, Any]):
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            return await c.post(url, json=body, headers=headers)
+    except Exception as e:
+        logging.warning("[ai] request failed: %s", type(e).__name__)
+        raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
+
+
+async def _ask_openai(system: str, messages: List[Dict[str, str]], max_tokens: int) -> str:
+    key = _clean_key("OPENAI_API_KEY")
+    if not key:
+        raise HTTPException(503, "The AI helper isn't switched on yet.")
+    # AI_MODEL first, then known-good fallbacks if a name is not found on this account
+    models = [m for m in [os.getenv("AI_MODEL", "gpt-6-luna").strip(), "gpt-6-luna", "gpt-6.1-terra"] if m]
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    r = None
+    for model in dict.fromkeys(models):
+        body: Dict[str, Any] = {
+            "model": model,
+            "messages": [{"role": "system", "content": system}] + messages,
+            # reasoning models spend part of this budget thinking, so leave headroom
+            "max_completion_tokens": max(max_tokens * 4, 800),
+            "reasoning_effort": "low",
+        }
+        r = await _post("https://api.openai.com/v1/chat/completions", headers, body)
+        if r.status_code == 400 and "reasoning_effort" in r.text:
+            body.pop("reasoning_effort", None)  # this model does not take that setting
+            r = await _post("https://api.openai.com/v1/chat/completions", headers, body)
+        if r.status_code != 404:
+            break
+    if r.status_code != 200:
+        logging.warning("[ai] openai error %s: %s", r.status_code, r.text[:300])
+        reason = r.text.lower()
+        if r.status_code in (401, 403):
+            raise HTTPException(502, "The AI helper's API key was rejected. Check OPENAI_API_KEY on Railway.")
+        if "insufficient_quota" in reason or "billing" in reason or r.status_code == 402:
+            raise HTTPException(502, "The AI helper's OpenAI account has no credit. Add credit in the OpenAI dashboard.")
+        if r.status_code in (429, 503):
+            raise HTTPException(502, "The AI helper is busy. Please try again in a moment.")
+        raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
+    choices = r.json().get("choices") or []
+    return ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
+
+
+async def _ask_anthropic(system: str, messages: List[Dict[str, str]], max_tokens: int) -> str:
+    key = _clean_key("ANTHROPIC_API_KEY")
     if not key:
         raise HTTPException(503, "The AI helper isn't switched on yet.")
     models = [m for m in [os.getenv("AI_MODEL", "claude-haiku-5-5"), "claude-haiku-4-5"] if m]
     r = None
     for model in dict.fromkeys(models):  # configured model first, then a known-good fallback if it is not found
         body = {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
-        try:
-            async with httpx.AsyncClient(timeout=25) as c:
-                r = await c.post(API_URL, json=body, headers={"x-api-key": key.strip().strip('"').strip("'"), "anthropic-version": "2023-06-01", "content-type": "application/json"})
-        except Exception as e:
-            logging.warning("[ai] request failed: %s", type(e).__name__)
-            raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
+        r = await _post(API_URL, {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, body)
         if r.status_code != 404:
             break
     if r.status_code != 200:
@@ -62,6 +115,12 @@ async def _ask(system: str, messages: List[Dict[str, str]], max_tokens: int = 40
         raise HTTPException(502, "The AI helper is unavailable right now. Please try again.")
     parts = r.json().get("content") or []
     return "".join(p.get("text", "") for p in parts if p.get("type") == "text").strip()
+
+
+async def _ask(system: str, messages: List[Dict[str, str]], max_tokens: int = 400) -> str:
+    if _provider() == "openai":
+        return await _ask_openai(system, messages, max_tokens)
+    return await _ask_anthropic(system, messages, max_tokens)
 
 
 def _json_of(text: str) -> Dict[str, Any]:
@@ -159,6 +218,10 @@ def register_ai_routes(api_router, supabase, current_auth_id):
     async def ai_search(body: SearchIn, request: Request, authorization: Optional[str] = Header(None)):
         key, is_user = who(request, authorization, False)
         _limit("search:" + key, lim(is_user))
+        try:
+            supabase.table("search_events").insert({}).execute()
+        except Exception:  # noqa: BLE001
+            pass
         system = ("You turn a customer's request into filters for a beauty provider search. Reply with ONLY a JSON object with keys: "
                   "category_id (string or null), service_id (string or null), location (a Nigerian area/city/neighbourhood word or null), "
                   "max_price (integer naira or null), provider_type ('individual','business' or null), sort ('price-low','price-high','premium' or null), "

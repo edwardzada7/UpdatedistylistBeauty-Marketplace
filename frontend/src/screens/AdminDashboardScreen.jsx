@@ -44,6 +44,7 @@ import AdminEmailCheck from "@/components/AdminEmailCheck";
 import AdminUsernames from "@/components/AdminUsernames";
 import AdminAds from "@/components/AdminAds";
 import AdminStaff from "@/components/AdminStaff";
+import AdminMetrics from "@/components/AdminMetrics";
 import { adminAPI, noShowAPI } from "@/services/api";
 import { timeAgoShort } from "@/utils/timeAgo";
 import { ADMIN_KEY_STORAGE, ADMIN_ROLE_STORAGE, ADMIN_NAME_STORAGE, ROLE_LABELS } from "@/constants/adminAuth";
@@ -383,6 +384,7 @@ export default function AdminDashboardScreen() {
           />
         </div>
 
+        <AdminMetrics adminKey={adminKey} onUnauthorized={handleUnauthorized} />
         <p className="text-xs text-gray-600 mb-3" data-testid="admin-role-line">
           Signed in as <b>{sessionStorage.getItem(ADMIN_NAME_STORAGE) || "Owner"}</b> ({ROLE_LABELS[sessionStorage.getItem(ADMIN_ROLE_STORAGE) || "owner"] || "Owner"}).
           {(sessionStorage.getItem(ADMIN_ROLE_STORAGE) || "owner") !== "owner" && " You only see the parts your role allows."}

@@ -31,7 +31,7 @@ ROLES = ("finance", "support", "verification", "content")
 ROLE_LABEL = {"owner": "Owner", "finance": "Finance", "support": "Support", "verification": "Verification", "content": "Content / Marketing"}
 
 # Paths are matched after "/api/admin/". Anything not listed is refused for staff (owner only).
-_COMMON = [("GET", r"^(stats|pending-summary|me)$")]
+_COMMON = [("GET", r"^(stats|pending-summary|me|metrics)$")]
 PERMS: Dict[str, list] = {
     "finance": _COMMON + [
         ("*", r"^(earnings|platform-earnings|event-payouts|shop-payouts|withdrawals|recent-payments|wallet/recalculate)(/.*)?$"),
@@ -120,7 +120,9 @@ def make_gateway(supabase):
             if scope["type"] != "http" or scope.get("method") == "OPTIONS" or not scope.get("path", "").startswith("/api/"):
                 return await self.app(scope, receive, send)
             method, path = scope.get("method", "GET"), scope["path"]
-            hdrs = scope.get("headers", [])
+            hdrs = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"x-staff-role"]  # never trust a client-sent role
+            scope = dict(scope)
+            scope["headers"] = hdrs
             given = next((v.decode("utf-8", "ignore") for k, v in hdrs if k.lower() == b"x-admin-key"), "")
             actor, role, staff_id = None, None, None
 
@@ -138,10 +140,10 @@ def make_gateway(supabase):
                     return await self._deny(send, 403, f"Your role ({ROLE_LABEL.get(row['role'], row['role'])}) can't do this.")
                 actor, role, staff_id = row.get("email") or f"staff-{sid}", row["role"], sid
                 real = os.environ.get("ADMIN_DASH_KEY", "").encode()
-                scope = dict(scope)
-                scope["headers"] = [(k, v) for k, v in hdrs if k.lower() != b"x-admin-key"] + [(b"x-admin-key", real)]
+                scope["headers"] = [(k, v) for k, v in hdrs if k.lower() != b"x-admin-key"] + [(b"x-admin-key", real), (b"x-staff-role", role.encode())]
             elif given and _secret() and hmac.compare_digest(given.encode(), _secret()):
                 actor, role = "owner", "owner"
+                scope["headers"] = hdrs + [(b"x-staff-role", b"owner")]
 
             if actor and method != "GET":
                 status_box = {"s": 0}

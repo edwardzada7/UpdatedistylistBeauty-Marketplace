@@ -484,6 +484,7 @@ export const adminAPI = {
     if (statusFilter) qs.append("status", statusFilter);
     return api.get(`/admin/recent-bookings?${qs.toString()}`, withAdminKey(adminKey));
   },
+  metrics: (adminKey, days = 7) => api.get(`/admin/metrics?days=${days}`, withAdminKey(adminKey)),
   recentPayments: (adminKey, limit = 20) =>
     api.get(`/admin/recent-payments?limit=${limit}`, withAdminKey(adminKey)),
   reportedNoShows: (adminKey, limit = 20) =>
