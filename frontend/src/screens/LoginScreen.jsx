@@ -1,4 +1,5 @@
 import { PasswordInput } from "@/components/ui/password-input";
+import AuthBackdrop from "@/components/AuthBackdrop";
 import React, { useState, useEffect } from "react";
 import { rememberGuestChoice } from "@/utils/guestShop";
 import { loginWithEmail } from "@/services/authService";
@@ -70,7 +71,8 @@ export default function LoginScreen() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50">
-      <div className="w-full max-w-md p-8 bg-white rounded-2xl shadow-xl">
+      <AuthBackdrop placement="login" />
+      <div className="w-full max-w-md p-8 bg-white/95 backdrop-blur rounded-2xl shadow-xl relative z-10">
         
         {/* Logo & Branding */}
         <div className="flex flex-col items-center mb-8">

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import AuthBackdrop from "@/components/AuthBackdrop";
 import { resetPassword, confirmPasswordReset } from '@/services/authService';
 import { PasswordInput } from "@/components/ui/password-input";
 import { useNavigate } from "react-router-dom";
@@ -57,7 +58,8 @@ export default function ForgotPasswordScreen() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50">
-      <div className="w-full max-w-md p-8 bg-white rounded-2xl shadow-xl">
+      <AuthBackdrop placement="login" />
+      <div className="w-full max-w-md p-8 bg-white/95 backdrop-blur rounded-2xl shadow-xl relative z-10">
         {/* Logo & Branding */}
         <div className="flex flex-col items-center mb-8">
           <div className="w-20 h-20 bg-gradient-to-br from-pink-500 via-purple-500 to-indigo-500 rounded-2xl flex items-center justify-center text-white text-2xl font-bold shadow-lg mb-4">

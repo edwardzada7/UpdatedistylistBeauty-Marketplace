@@ -668,6 +668,16 @@ export const adminUsernameAPI = {
   assign: (adminKey, email, username) => api.post(`/admin/username/assign`, { email, username }, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
 
+const adminHeaders = (adminKey) => ({ headers: { "X-ADMIN-KEY": adminKey } });
+export const adminAdsAPI = {
+  list: (k) => api.get(`/admin/ads`, adminHeaders(k)),
+  create: (k, body) => api.post(`/admin/ads`, body, adminHeaders(k)),
+  update: (k, id, body) => api.put(`/admin/ads/${id}`, body, adminHeaders(k)),
+  remove: (k, id) => api.delete(`/admin/ads/${id}`, adminHeaders(k)),
+  upload: (k, data, mime) => api.post(`/admin/ads/upload`, { data, mime }, adminHeaders(k)),
+  report: (k) => api.get(`/admin/ads/report.csv`, { ...adminHeaders(k), responseType: "blob" }),
+};
+
 export const supportAPI = {
   adminDetails: (adminKey, id) => api.get(`/admin/support/tickets/${id}/details`, { headers: { "X-ADMIN-KEY": adminKey } }),
   create: (payload) => api.post(`/support/tickets`, payload),
