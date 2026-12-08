@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, status, Query, Request, Header
+from fastapi import FastAPI, APIRouter, HTTPException, status, Query, Request, Header, BackgroundTasks
 from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -5211,8 +5211,16 @@ def get_sub_services_by_service(service_id: str):
 
 # ==================== PROVIDER LISTING ENDPOINTS (Phase 1.4) ====================
 
+def _log_search():
+    try:
+        supabase.table("search_events").insert({}).execute()
+    except Exception:  # noqa: BLE001  (table not created yet: ignore)
+        pass
+
+
 @api_router.get("/providers/with-services")
 def get_providers_with_services(
+    background_tasks: BackgroundTasks,
     category_id: Optional[str] = None,
     service_id: Optional[str] = None,
     city: Optional[str] = None,
@@ -5229,6 +5237,9 @@ def get_providers_with_services(
     """Get providers who have at least one active service (include_new=true also returns providers who have
     not added a service yet, flagged by active_service_count 0, for the Recently joined row). With lat/lng each provider gets distance_km;
     sort=nearest orders by it; area_id limits to one area."""
+    # Count real searches (a category, service, price or city filter), never who searched
+    if (category_id or service_id or city or min_price or max_price):
+        background_tasks.add_task(_log_search)
     try:
         # Get all stylists with their user data (location columns need the phase34 migration)
         try:

@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 
 from consultation_routes import _admin_key
 
@@ -164,3 +164,101 @@ def register_earnings_routes(api_router: APIRouter, supabase: Any, table_exists:
             "shop_sales_total": round(shop_sales, 2),
             "notes": notes,
         }
+
+    # ------------------------------------------------------------------ management metrics
+    def count_rows(table: str, since: Optional[str], until: Optional[str], column: str = "created_at", extra: Optional[Callable[[Any], Any]] = None) -> Optional[int]:
+        """Rows of `table` whose `column` is in [since, until). None when the table cannot be read."""
+        try:
+            if not table_exists(table):
+                return None
+            q = supabase.table(table).select("id", count="exact")
+            if since:
+                q = q.gte(column, since)
+            if until:
+                q = q.lt(column, until)
+            if extra:
+                q = extra(q)
+            res = q.limit(1).execute()
+            return int(res.count or 0)
+        except Exception as exc:  # noqa: BLE001
+            logger.info("metrics: %s.%s not countable: %s", table, column, exc)
+            return None
+
+    def pair(fn: Callable[[Optional[str], Optional[str]], Optional[int]], t0: str, t1: str, t2: str) -> Dict[str, Optional[int]]:
+        """fn(since, until) for the current window [t1,t2) and the one before it [t0,t1)."""
+        return {"current": fn(t1, t2), "previous": fn(t0, t1)}
+
+    @api_router.get("/admin/metrics", dependencies=[Depends(_admin_key)])
+    def admin_metrics(days: int = Query(7, ge=1, le=365), x_staff_role: Optional[str] = Header(None, alias="X-STAFF-ROLE")):
+        now = datetime.now(timezone.utc)
+        t2 = now.isoformat()
+        t1 = (now - timedelta(days=days)).isoformat()
+        t0 = (now - timedelta(days=2 * days)).isoformat()
+        role = (x_staff_role or "owner").lower()
+        see_money = role in ("owner", "finance")
+
+        def done_bookings(since, until):
+            # completion time is not stored separately, so use the last update of a completed booking
+            n = count_rows("bookings", since, until, "updated_at", lambda q: q.eq("status", "completed"))
+            return n if n is not None else count_rows("bookings", since, until, "created_at", lambda q: q.eq("status", "completed"))
+
+        completed = pair(done_bookings, t0, t1, t2)
+        requested = pair(lambda a, b: count_rows("bookings", a, b), t0, t1, t2)
+        cancelled = pair(lambda a, b: count_rows("bookings", a, b, "updated_at", lambda q: q.in_("status", ["cancelled", "canceled", "declined", "expired"])), t0, t1, t2)
+        searches = pair(lambda a, b: count_rows("search_events", a, b), t0, t1, t2)
+        shop = pair(lambda a, b: count_rows("shop_orders", a, b, "created_at", lambda q: q.in_("status", list(SHOP_REVENUE_STATUSES))), t0, t1, t2)
+        tickets = pair(lambda a, b: count_rows("event_tickets", a, b, "created_at", lambda q: q.neq("status", "canceled")), t0, t1, t2)
+        users = pair(lambda a, b: count_rows("users", a, b), t0, t1, t2)
+        providers = pair(lambda a, b: count_rows("stylists", a, b), t0, t1, t2)
+
+        # Creator projects: completed bookings of creator deliverable packages
+        def project_count(since, until):
+            try:
+                from creator_routes import booking_kinds
+                q = supabase.table("bookings").select("id").eq("status", "completed")
+                if since:
+                    q = q.gte("updated_at", since)
+                if until:
+                    q = q.lt("updated_at", until)
+                ids = [r["id"] for r in q.limit(1000).execute().data or []]
+                return sum(1 for k in booking_kinds(supabase, ids).values() if k == "project")
+            except Exception as exc:  # noqa: BLE001
+                logger.info("metrics: creator projects not countable: %s", exc)
+                return None
+
+        projects = pair(project_count, t0, t1, t2)
+
+        def rate(num_v: Optional[int], den_v: Optional[int]) -> Optional[float]:
+            return round(100.0 * num_v / den_v, 1) if num_v is not None and den_v else None
+
+        revenue = None
+        if see_money:
+            try:
+                cur = admin_earnings(days)["revenue"]["period"]
+                both = admin_earnings(2 * days)["revenue"]["period"]
+                revenue = {"current": round(cur, 2), "previous": round(max(both - cur, 0.0), 2)}
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("metrics: revenue failed: %s", exc)
+
+        searches_known = (searches["current"] or 0) + (searches["previous"] or 0) > 0
+        return {
+            "days": days,
+            "role": role,
+            "completed_bookings": completed,
+            "booking_requests": requested,
+            "booking_completion_rate": {"current": rate(completed["current"], requested["current"]), "previous": rate(completed["previous"], requested["previous"])},
+            "searches": searches,
+            "search_to_booking": {
+                "current": rate(completed["current"], searches["current"]) if searches_known else None,
+                "previous": rate(completed["previous"], searches["previous"]) if searches_known else None,
+                "tracking": searches_known,
+            },
+            "cancellations": cancelled,
+            "shop_orders": shop,
+            "creator_projects": projects,
+            "event_tickets": tickets,
+            "new_users": users,
+            "new_providers": providers,
+            "platform_revenue": revenue,
+        }
+
