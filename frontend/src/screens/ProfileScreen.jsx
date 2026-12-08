@@ -1,4 +1,5 @@
 import { PasswordInput } from "@/components/ui/password-input";
+import BuiltBy from "@/components/BuiltBy";
 import { useState, useEffect } from "react";
 import LocationPicker from "@/components/LocationPicker";
 import { useNavigate } from "react-router-dom";
@@ -885,6 +886,7 @@ const ProfileScreen = () => {
         </div>
       </div>
 
+      <BuiltBy className="py-4 mb-20" />
       <BottomNavigation />
     </div>
   );

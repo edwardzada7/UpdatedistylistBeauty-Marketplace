@@ -1,4 +1,5 @@
 import { PasswordInput } from "@/components/ui/password-input";
+import BuiltBy from "@/components/BuiltBy";
 import AuthBackdrop from "@/components/AuthBackdrop";
 import React, { useEffect, useState } from "react";
 import { API_BASE } from "@/utils/constants";
@@ -276,6 +277,7 @@ export default function SignUpScreen() {
           <a href="/safety" className="hover:text-purple-600">Safety</a>
           <a href="/support" className="hover:text-purple-600">Support</a>
         </div>
+        <BuiltBy className="mt-4" />
       </div>
     </div>
   );
