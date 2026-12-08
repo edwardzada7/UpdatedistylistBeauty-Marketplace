@@ -19,6 +19,7 @@ import { viewerCountryFilter } from "@/utils/countries";
 import { useAuth } from "@/contexts/AuthContext";
 import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/constants";
 import BottomNavigation from "@/components/BottomNavigation";
+import UsernamePrompt from "@/components/UsernamePrompt";
 import Footer from "@/components/Footer";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import NotificationBell from "@/components/NotificationBell";
@@ -185,6 +186,7 @@ const HomeScreen = () => {
 
       {/* Hero Section */}
       <div className="container mx-auto px-4 py-8">
+        <UsernamePrompt />
         <div className="text-center mb-8">
           <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
             Welcome, {firstName}! 👋

@@ -11,10 +11,10 @@ import requests
 from datetime import datetime, timezone, timedelta
 from typing import Any, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 
-from consultation_routes import _current_auth_id
+from consultation_routes import _admin_key, _current_auth_id
 
 PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.]{2,19}$")
 CHANGE_DAYS = 30
@@ -45,6 +45,16 @@ GUARDED_EDGES = ("admin", "support", "staff", "official", "moderator", "helpdesk
 
 
 class UsernameBody(BaseModel):
+    username: str
+
+
+class ReserveBody(BaseModel):
+    name: str
+    note: Optional[str] = None
+
+
+class AssignBody(BaseModel):
+    email: str
     username: str
 
 
@@ -155,6 +165,12 @@ def register_username_routes(api_router: APIRouter, supabase: Any) -> None:
         return {"results": [{"auth_id": r["auth_id"], "name": r.get("name"), "username": r.get("username"), "role": r.get("role"), "profile_image_url": r.get("profile_image_url")} for r in rows if r.get("username")]}
 
 
+    @api_router.get("/username/of/{auth_id}")
+    def username_of(auth_id: str):
+        """Public: just the @username of an account (shown on profiles)."""
+        rows = supabase.table("users").select("username").eq("auth_id", auth_id).limit(1).execute().data or []
+        return {"username": rows[0].get("username") if rows else None}
+
     @api_router.get("/username/available")
     def available(name: str = Query(...)):
         """Public (used on the sign-up form before an account exists)."""
@@ -197,3 +213,44 @@ def register_username_routes(api_router: APIRouter, supabase: Any) -> None:
             raise bad
         d = r.json()
         return {"access_token": d.get("access_token"), "refresh_token": d.get("refresh_token")}
+
+
+    # ---- Admin: protect names and hand an official name to an account ----
+    @api_router.get("/admin/username/reserved")
+    def admin_reserved(_: None = Depends(_admin_key)):
+        try:
+            rows = supabase.table("reserved_usernames").select("name, note, created_at").order("name").execute().data or []
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=500, detail="Run phase70_reserved_usernames.sql first")
+        return {"reserved": rows, "built_in_count": len(RESERVED)}
+
+    @api_router.post("/admin/username/reserve")
+    def admin_reserve(body: ReserveBody, _: None = Depends(_admin_key)):
+        n = clean(body.name)
+        if not re.match(r"^[a-z0-9][a-z0-9_.]{1,29}$", n):
+            raise HTTPException(status_code=400, detail="Use letters, numbers, dots or underscores")
+        try:
+            supabase.table("reserved_usernames").upsert({"name": n, "note": (body.note or "")[:120] or None}).execute()
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=500, detail="Run phase70_reserved_usernames.sql first")
+        owner = supabase.table("users").select("email").eq("username", n).limit(1).execute().data or []
+        return {"ok": True, "name": n, "already_used_by": (owner[0].get("email") if owner else None)}
+
+    @api_router.delete("/admin/username/reserve/{name}")
+    def admin_unreserve(name: str, _: None = Depends(_admin_key)):
+        supabase.table("reserved_usernames").delete().eq("name", clean(name)).execute()
+        return {"ok": True}
+
+    @api_router.post("/admin/username/assign")
+    def admin_assign(body: AssignBody, _: None = Depends(_admin_key)):
+        """Give a username (even a reserved one) to an account, e.g. the official support account."""
+        n = clean(body.username)
+        if not PATTERN.match(n) or ".." in n:
+            raise HTTPException(status_code=400, detail="Invalid username format")
+        users = supabase.table("users").select("auth_id, email").ilike("email", body.email.strip()).limit(1).execute().data or []
+        if not users:
+            raise HTTPException(status_code=404, detail="No account with that email")
+        if taken(n, users[0]["auth_id"]):
+            raise HTTPException(status_code=409, detail="That username is already used by someone else")
+        supabase.table("users").update({"username": n, "username_changed_at": datetime.now(timezone.utc).isoformat()}).eq("auth_id", users[0]["auth_id"]).execute()
+        return {"ok": True, "username": n}
