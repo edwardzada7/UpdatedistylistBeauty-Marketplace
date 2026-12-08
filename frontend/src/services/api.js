@@ -678,6 +678,13 @@ export const adminAdsAPI = {
   report: (k) => api.get(`/admin/ads/report.csv`, { ...adminHeaders(k), responseType: "blob" }),
 };
 
+export const adminStaffAPI = {
+  list: (k) => api.get(`/admin/staff`, adminHeaders(k)),
+  add: (k, email, role) => api.post(`/admin/staff`, { email, role }, adminHeaders(k)),
+  update: (k, id, body) => api.put(`/admin/staff/${id}`, body, adminHeaders(k)),
+  audit: (k, limit = 100) => api.get(`/admin/audit`, { ...adminHeaders(k), params: { limit } }),
+};
+
 export const supportAPI = {
   adminDetails: (adminKey, id) => api.get(`/admin/support/tickets/${id}/details`, { headers: { "X-ADMIN-KEY": adminKey } }),
   create: (payload) => api.post(`/support/tickets`, payload),

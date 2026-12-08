@@ -43,9 +43,10 @@ import AdminPendingCard from "@/components/AdminPendingCard";
 import AdminEmailCheck from "@/components/AdminEmailCheck";
 import AdminUsernames from "@/components/AdminUsernames";
 import AdminAds from "@/components/AdminAds";
+import AdminStaff from "@/components/AdminStaff";
 import { adminAPI, noShowAPI } from "@/services/api";
 import { timeAgoShort } from "@/utils/timeAgo";
-import { ADMIN_KEY_STORAGE } from "@/constants/adminAuth";
+import { ADMIN_KEY_STORAGE, ADMIN_ROLE_STORAGE, ADMIN_NAME_STORAGE, ROLE_LABELS } from "@/constants/adminAuth";
 import { currencySymbol } from "@/utils/money";
 
 const CURRENCY = currencySymbol();
@@ -97,6 +98,7 @@ export default function AdminDashboardScreen() {
 
   const handleUnauthorized = useCallback(() => {
     sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+    sessionStorage.removeItem(ADMIN_ROLE_STORAGE);
     toast.error("Session expired — please log in again");
     navigate("/admin", { replace: true });
   }, [navigate]);
@@ -106,13 +108,15 @@ export default function AdminDashboardScreen() {
       if (!key) return;
       try {
         setRefreshing(true);
+        // Staff only see what their role allows: a refused call just leaves that part empty
+        const safe = (call) => call.catch((e) => { if (e?.response?.status === 401) throw e; return { data: null }; });
         const [s, b, p, ns, prov, usr] = await Promise.all([
           adminAPI.stats(key),
-          adminAPI.recentBookings(key, 10),
+          safe(adminAPI.recentBookings(key, 10)),
           adminAPI.recentPayments(key, 10).catch((e) => ({ data: { payments: [] } })),
           adminAPI.reportedNoShows(key, 10).catch((e) => ({ data: { items: [] } })),
-          adminAPI.providers(key, 25, 0, ""),
-          adminAPI.users(key, 25, 0, ""),
+          safe(adminAPI.providers(key, 25, 0, "")),
+          safe(adminAPI.users(key, 25, 0, "")),
         ]);
         setStats(s.data || null);
         setRecentBookings(b.data?.bookings || []);
@@ -140,6 +144,8 @@ export default function AdminDashboardScreen() {
 
   const handleLogout = () => {
     sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+    sessionStorage.removeItem(ADMIN_ROLE_STORAGE);
+    sessionStorage.removeItem(ADMIN_NAME_STORAGE);
     toast.success("Logged out");
     navigate("/admin", { replace: true });
   };
@@ -377,10 +383,15 @@ export default function AdminDashboardScreen() {
           />
         </div>
 
+        <p className="text-xs text-gray-600 mb-3" data-testid="admin-role-line">
+          Signed in as <b>{sessionStorage.getItem(ADMIN_NAME_STORAGE) || "Owner"}</b> ({ROLE_LABELS[sessionStorage.getItem(ADMIN_ROLE_STORAGE) || "owner"] || "Owner"}).
+          {(sessionStorage.getItem(ADMIN_ROLE_STORAGE) || "owner") !== "owner" && " You only see the parts your role allows."}
+        </p>
         <AdminPendingCard adminKey={adminKey} />
         <AdminEmailCheck adminKey={adminKey} />
         <AdminUsernames adminKey={adminKey} />
         <AdminAds adminKey={adminKey} />
+        {(sessionStorage.getItem(ADMIN_ROLE_STORAGE) || "owner") === "owner" && <AdminStaff adminKey={adminKey} />}
 
         {/* Phase 5 - quick admin action: KYC review */}
         <div className="mb-6 grid grid-cols-1 min-[420px]:grid-cols-2 sm:flex sm:flex-wrap gap-2 [&>button]:justify-between [&>button]:text-left">
