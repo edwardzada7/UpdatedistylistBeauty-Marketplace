@@ -1,5 +1,6 @@
 import { PasswordInput } from "@/components/ui/password-input";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { API_BASE } from "@/utils/constants";
 import { signUpWithEmail } from "@/services/authService";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,10 +15,21 @@ export default function SignUpScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
+  const [username, setUsername] = useState("");
+  const [uStatus, setUStatus] = useState(null);
   const [role, setRole] = useState("user");
   // Phase 5 - account type (individual / business)
   const [accountType, setAccountType] = useState("individual");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const n = username.trim().replace(/^@/, "").toLowerCase();
+    if (!n) { setUStatus(null); return undefined; }
+    const t = setTimeout(() => {
+      fetch(`${API_BASE}/username/available?name=${encodeURIComponent(n)}`).then((r) => r.json()).then(setUStatus).catch(() => setUStatus(null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [username]);
 
   const handleSignUp = async (e) => {
     e?.preventDefault();
@@ -32,9 +44,14 @@ export default function SignUpScreen() {
       return;
     }
 
+    if (username.trim() && uStatus && !uStatus.available) {
+      toast.error(uStatus.reason || "Please choose another username");
+      return;
+    }
+
     try {
       setLoading(true);
-      await signUpWithEmail({ email, password, phone, fullName, role, accountType: role === "provider" ? accountType : "individual" });
+      await signUpWithEmail({ username, email, password, phone, fullName, role, accountType: role === "provider" ? accountType : "individual" });
       toast.success("Account created! Enter the code we emailed you.");
       navigate(`/verify-email?email=${encodeURIComponent(email.trim())}`);
     } catch (error) {
@@ -76,6 +93,19 @@ export default function SignUpScreen() {
             required
           />
           
+          <div>
+            <Input
+              type="text"
+              placeholder="@username (optional)"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="h-12 text-base"
+              autoCapitalize="none"
+              maxLength={21}
+            />
+            {uStatus && <p className={`text-xs mt-1 ${uStatus.available ? "text-green-600" : "text-red-600"}`}>{uStatus.available ? "Available" : uStatus.reason}</p>}
+          </div>
+
           <Input
             type="email"
             placeholder="Email Address *"

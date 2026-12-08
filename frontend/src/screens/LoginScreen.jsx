@@ -29,7 +29,7 @@ export default function LoginScreen() {
     e?.preventDefault();
     
     if (!email || !password) {
-      toast.error("Please enter email and password");
+      toast.error("Please enter your email or @username and password");
       return;
     }
     
@@ -92,12 +92,14 @@ export default function LoginScreen() {
         <form onSubmit={handleEmailLogin} className="space-y-4">
           <div>
             <Input
-              type="email"
-              placeholder="Email address"
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              placeholder="Email or @username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="h-12 text-base"
-              autoComplete="email"
+              autoComplete="username"
             />
           </div>
           

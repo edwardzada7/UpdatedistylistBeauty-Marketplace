@@ -98,6 +98,9 @@ export const AuthProvider = ({ children }) => {
         try {
           const createResponse = await usersAPI.create(newUserData);
           console.log("[AuthContext] Created new user:", createResponse.data);
+          // Username chosen on the sign-up form (best effort; they can claim one later from Profile)
+          const wanted = authUser.user_metadata?.username;
+          if (wanted) { try { await api.post("/username/claim", { username: wanted }); } catch (_) { /* taken or reserved: skip */ } }
           return createResponse.data;
         } catch (createError) {
           console.error("[AuthContext] Failed to create user:", createError);
