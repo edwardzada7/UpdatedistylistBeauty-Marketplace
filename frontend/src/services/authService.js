@@ -1,4 +1,5 @@
 import { supabase, createFreshSupabaseClient } from "@/lib/supabaseClient";
+import { API_BASE as API_ROOT } from "@/utils/constants";
 
 /* ===============================
    AUTH HELPERS - Supabase Client
@@ -19,7 +20,7 @@ function getErrorMessage(error, fallback = "An error occurred") {
 /**
  * Sign up with email and password
  */
-export async function signUpWithEmail({ email, password, phone, fullName, role, accountType }) {
+export async function signUpWithEmail({ email, password, phone, fullName, role, accountType, username }) {
   try {
     // Use a fresh client to avoid potential body stream issues
     const freshClient = createFreshSupabaseClient();
@@ -30,6 +31,7 @@ export async function signUpWithEmail({ email, password, phone, fullName, role, 
       options: {
         data: {
           full_name: fullName,
+          ...(username ? { username: username.trim().replace(/^@/, "").toLowerCase() } : {}),
           role,
           phone,
           // Phase 5 - account_type stored in auth metadata, read by ensureUserExists
@@ -61,6 +63,20 @@ export async function signUpWithEmail({ email, password, phone, fullName, role, 
  */
 export async function loginWithEmail(email, password) {
   let freshClient;
+
+  // Signing in with an @username: the server finds the account and returns a session.
+  if (email && (!String(email).includes("@") || String(email).trim().startsWith("@"))) {
+    const res = await fetch(`${API_ROOT}/username/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier: String(email).trim(), password }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.access_token) throw new Error(body.detail || "Invalid username or password");
+    const { data, error } = await supabase.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
+    if (error) throw new Error(error.message || "Could not sign you in");
+    return data;
+  }
   
   try {
     // Use a fresh client to avoid potential body stream issues
