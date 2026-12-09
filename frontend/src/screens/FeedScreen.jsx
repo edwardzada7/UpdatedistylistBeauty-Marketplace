@@ -48,6 +48,32 @@ const PAGE_SIZE = 20;
  * - Anyone authenticated can like/unlike a post.
  * - Tapping a post avatar navigates to the provider profile.
  */
+/** Swipeable photos with a "1/3" counter and dots so people can tell there is more to see. */
+function PostGallery({ post, images, compact }) {
+  const [i, setI] = useState(0);
+  return (
+    <div className="relative" data-testid={`post-gallery-${post.id}`}>
+      <div
+        className="flex overflow-x-auto snap-x snap-mandatory"
+        onScroll={(e) => {
+          const w = e.currentTarget.clientWidth || 1;
+          setI(Math.round(e.currentTarget.scrollLeft / w));
+        }}
+      >
+        {images.map((src, n) => (
+          <img key={src + n} src={src} alt={`${post.caption || "Post"} ${n + 1} of ${images.length}`} className={`w-full flex-shrink-0 snap-center object-cover ${compact ? "max-h-64" : "max-h-[520px]"}`} loading="lazy" />
+        ))}
+      </div>
+      <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-bold text-white" data-testid="post-gallery-count">{i + 1}/{images.length}</span>
+      <div className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-black/35 px-2 py-1">
+        {images.map((_, n) => (
+          <span key={n} className={`h-1.5 w-1.5 rounded-full ${n === i ? "bg-white" : "bg-white/45"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function FeedScreen() {
   const navigate = useNavigate();
   const { postId } = useParams();
@@ -145,6 +171,9 @@ export default function FeedScreen() {
   const handleCreated = (post) => {
     if (!post) return;
     setPosts((prev) => [post, ...prev]);
+    // Show it straight away, then re-read the feed so the list matches the server exactly.
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    load().catch?.(() => {});
   };
 
   const handleLikeToggle = async (post) => {
@@ -471,13 +500,7 @@ export function PostCard({
                 <img src={images[0]} alt={post.caption || "Post"} className={`w-full object-cover ${compact ? "max-h-64" : "max-h-[520px]"}`} loading="lazy" />
               ) : null;
             }
-            return (
-              <div className="flex overflow-x-auto snap-x snap-mandatory" data-testid={`post-gallery-${post.id}`}>
-                {images.map((src, i) => (
-                  <img key={src + i} src={src} alt={`${post.caption || "Post"} ${i + 1} of ${images.length}`} className={`w-full flex-shrink-0 snap-center object-cover ${compact ? "max-h-64" : "max-h-[520px]"}`} loading="lazy" />
-                ))}
-              </div>
-            );
+            return <PostGallery post={post} images={images} compact={compact} />;
           })()
         )}
       </div>

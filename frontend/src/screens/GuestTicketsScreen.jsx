@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import GuestBadge from "@/components/GuestBadge";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarDays, CheckCircle2, Loader2, MapPin, Ticket, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,7 @@ export default function GuestTicketsScreen() {
     <div className="min-h-screen bg-gray-50 pb-20">
       <header className="bg-white border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-2">
-          <h1 className="text-xl font-bold flex items-center gap-2"><Ticket className="h-5 w-5 text-purple-600" /> My Tickets</h1>
+          <h1 className="text-xl font-bold flex items-center gap-2"><Ticket className="h-5 w-5 text-purple-600" /> My Tickets <GuestBadge label="Guest tickets" /></h1>
           <Button size="sm" variant="outline" onClick={() => navigate("/events")}>Events</Button>
         </div>
       </header>

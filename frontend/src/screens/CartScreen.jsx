@@ -1,4 +1,5 @@
 import { useState } from "react";
+import GuestBadge from "@/components/GuestBadge";
 import { useNavigate } from "react-router-dom";
 import { ImageOff, Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
@@ -132,7 +133,7 @@ export default function CartScreen() {
         </div>
 
         <div className="bg-white rounded-xl border p-4 space-y-3">
-          <h2 className="font-semibold">Delivery details</h2>
+          <h2 className="font-semibold flex flex-wrap items-center gap-2">Delivery details{!isAuthenticated && <GuestBadge label="Guest checkout" />}</h2>
           {!isAuthenticated && (
             <>
               <p className="text-xs text-gray-500">Checking out as a guest. <button type="button" className="underline text-pink-600" onClick={() => navigate("/login")}>Sign in</button> or <button type="button" className="underline text-pink-600" onClick={() => navigate("/signup")}>sign up</button> to track orders in your account.</p>

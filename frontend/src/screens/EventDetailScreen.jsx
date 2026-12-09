@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import GuestBadge from "@/components/GuestBadge";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Loader2, MapPin, Minus, Plus, Share2, Ticket } from "lucide-react";
 import { toast } from "sonner";
@@ -217,6 +218,7 @@ export default function EventDetailScreen() {
       <Dialog open={guestOpen} onOpenChange={setGuestOpen}>
         <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md p-4 sm:p-6">
           <DialogHeader>
+            <GuestBadge label="Guest checkout" className="mb-1 w-fit" />
             <DialogTitle>{free ? "Get your free ticket" : "Get your tickets"}</DialogTitle>
             <DialogDescription>No account needed. We'll email your tickets (QR code + PIN) to you.</DialogDescription>
           </DialogHeader>

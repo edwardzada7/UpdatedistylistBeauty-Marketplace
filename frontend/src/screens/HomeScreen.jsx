@@ -21,6 +21,7 @@ import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/con
 import BottomNavigation from "@/components/BottomNavigation";
 import UsernamePrompt from "@/components/UsernamePrompt";
 import TodayQueue from "@/components/TodayQueue";
+import ProviderBadges from "@/components/ProviderBadges";
 import Footer from "@/components/Footer";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import NotificationBell from "@/components/NotificationBell";
@@ -403,8 +404,7 @@ const HomeScreen = () => {
                     </div>
                   )}
                   <CardContent className="p-4 sm:p-6">
-                    {isBiz(provider) && <span className="inline-block mb-2 text-[10px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-blue-50 text-blue-700">Business</span>}
-                    {provider.provider_type === "creator" && <span className="inline-block mb-2 text-[10px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-pink-50 text-pink-700">Creator</span>}
+                    <ProviderBadges provider={provider} className="mb-2" />
                     <div className="flex items-center gap-3 mb-3">
                       <PersonAvatar
                         id={provider.user_id}
