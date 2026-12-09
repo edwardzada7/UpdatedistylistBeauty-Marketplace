@@ -10,8 +10,11 @@ export default function HelpCenterScreen() {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const { isProvider, providerData } = useAuth();
-  const [tab, setTab] = useState(isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer");
   const open = hash ? hash.slice(1) : null;
+  const linked = open ? HELP_TOPICS.find((t) => t.id === open) : null;
+  const [tab, setTab] = useState(
+    linked && linked.audience !== "both" ? linked.audience : isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer"
+  );
   // A creator also sees the general provider topics (payouts, shop, profile), except the staff one.
   const topics = HELP_TOPICS.filter((t) => t.audience === "both" || t.audience === tab || (tab === "creator" && t.audience === "provider" && t.id !== "staff"));
 

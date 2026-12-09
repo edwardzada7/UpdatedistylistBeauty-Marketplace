@@ -11,6 +11,7 @@ import { locationApi, getBrowserPosition } from "@/services/locationApi";
 import { ArrowLeft, Search, Star, CheckCircle2, MapPin, Sparkles, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { providersAPI, stylistsAPI, aiAPI } from "@/services/api";
+import AiAnswer from "@/components/AiAnswer";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
 import { avatarOf, locationOf } from "@/utils/profile";
 import { CURRENCY, FILTER_OPTIONS, SORT_OPTIONS, SERVICE_CATALOG } from "@/utils/constants";
@@ -39,6 +40,7 @@ const ProvidersListScreen = () => {
   const [aiText, setAiText] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiSummary, setAiSummary] = useState("");
+  const [aiHelp, setAiHelp] = useState(null);
   const [aiMaxPrice, setAiMaxPrice] = useState(null);
   const [filterVerified, setFilterVerified] = useState(FILTER_OPTIONS.ALL);
   const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business | creator
@@ -122,6 +124,13 @@ const ProvidersListScreen = () => {
     setAiBusy(true);
     try {
       const { data } = await aiAPI.search(q);
+      if (data.intent === "help") {
+        // A question, not a search: show the answer with buttons instead of changing the filters.
+        setAiHelp({ reply: data.reply, links: data.links || [] });
+        setAiSummary("");
+        return;
+      }
+      setAiHelp(null);
       const next = new URLSearchParams();
       if (data.category_id) next.set("category", data.category_id);
       if (data.service_id) next.set("service", data.service_id);
@@ -159,6 +168,7 @@ const ProvidersListScreen = () => {
     setAiMaxPrice(null);
     setTypeFilter("all");
     setAiSummary("");
+    setAiHelp(null);
     setAiText("");
   };
 
@@ -291,7 +301,7 @@ const ProvidersListScreen = () => {
               <Input
                 value={aiText}
                 onChange={(e) => setAiText(e.target.value)}
-                placeholder='Describe what you need, e.g. "barber in Lekki under 5000"'
+                placeholder='Find a provider ("barber in Lekki under 5000") or ask ("how do I book?")'
                 className="pl-10"
                 maxLength={200}
                 data-testid="ai-search-input"
@@ -301,6 +311,9 @@ const ProvidersListScreen = () => {
               {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ask AI"}
             </button>
           </form>
+          {aiHelp && (
+            <div className="mt-2"><AiAnswer reply={aiHelp.reply} links={aiHelp.links} onClose={() => setAiHelp(null)} /></div>
+          )}
           {aiSummary && (
             <div className="mt-2 flex items-center justify-between rounded-md bg-purple-50 px-3 py-2 text-xs text-purple-800" data-testid="ai-search-summary">
               <span>{aiSummary}{aiMaxPrice ? ` · up to ${CURRENCY}${aiMaxPrice.toLocaleString()}` : ""}</span>

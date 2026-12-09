@@ -207,13 +207,33 @@ const HomeScreen = () => {
                 value={aiQuery}
                 onChange={(e) => setAiQuery(e.target.value)}
                 maxLength={200}
-                placeholder='Ask AI: "barber in Lekki under 5000"'
+                placeholder='Ask AI: "barber in Lekki" or "how do I book?"'
                 className="h-11 w-full rounded-full border border-purple-200 bg-white pl-10 pr-4 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-300"
                 data-testid="home-ai-input"
               />
             </div>
             <button type="submit" disabled={aiQuery.trim().length < 2} className="h-11 rounded-full bg-purple-600 px-5 text-sm font-medium text-white disabled:opacity-60" data-testid="home-ai-btn">Ask AI</button>
           </form>
+        </div>
+
+        {/* Group booking: a full card so it is easy to find */}
+        <div
+          className="max-w-5xl mx-auto mb-6 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-500 p-5 sm:p-6 text-white shadow-md"
+          data-testid="group-booking-card"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="flex items-center gap-4 flex-1">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/20"><Users className="h-7 w-7" /></div>
+              <div>
+                <h3 className="text-xl font-bold">Group booking</h3>
+                <p className="text-sm text-white/90">Bridal party, family or friends? Invite everyone and book beauty together.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={() => navigate("/groups/new")} className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50" data-testid="group-start-btn">Start a group booking</button>
+              <button type="button" onClick={() => navigate("/groups")} className="text-sm font-medium underline">My groups</button>
+            </div>
+          </div>
         </div>
 
         {/* Quick Actions */}
@@ -275,21 +295,6 @@ const HomeScreen = () => {
               <div>
                 <h3 className="font-semibold text-lg">Wallet</h3>
                 <p className="text-sm text-gray-600">Manage balance</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card
-            className="cursor-pointer hover:shadow-lg transition-all hover:scale-105"
-            onClick={() => navigate("/groups")}
-          >
-            <CardContent className="flex items-center gap-4 p-6">
-              <div className="p-3 bg-pink-100 rounded-full">
-                <Users className="h-6 w-6 text-pink-600" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-lg">Group booking</h3>
-                <p className="text-sm text-gray-600">Family, friends, bridal</p>
               </div>
             </CardContent>
           </Card>
