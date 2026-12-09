@@ -21,6 +21,9 @@ import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/con
 import BottomNavigation from "@/components/BottomNavigation";
 import UsernamePrompt from "@/components/UsernamePrompt";
 import TodayQueue from "@/components/TodayQueue";
+import CustomiseHome from "@/components/CustomiseHome";
+import MyUsernameChip from "@/components/MyUsernameChip";
+import { useDashboardPrefs } from "@/hooks/useDashboardPrefs";
 import ProviderBadges from "@/components/ProviderBadges";
 import Footer from "@/components/Footer";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -33,6 +36,8 @@ import { LiveClock } from "@/components/LiveClock";
 
 const HomeScreen = () => {
   const navigate = useNavigate();
+  const { hidden, order, save: savePrefs } = useDashboardPrefs();
+  const orderOf = (k) => (k === "today" ? 0 : 1 + Math.max(0, order.indexOf(k)));
   const [aiQuery, setAiQuery] = useState("");
   const { displayName, isProvider, userData } = useAuth();
   const [rankedProviders, setRankedProviders] = useState([]);
@@ -193,6 +198,7 @@ const HomeScreen = () => {
           <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
             Welcome, {firstName}! 👋
           </h2>
+          {userData?.auth_id && <MyUsernameChip />}
           <p className="text-sm text-gray-500 mb-1"><LiveClock /></p>
           <p className="text-gray-600 mb-3">
             {APP_TAGLINE}
@@ -218,8 +224,13 @@ const HomeScreen = () => {
           </form>
         </div>
 
+        {userData?.auth_id && <CustomiseHome hidden={hidden} order={order} onSave={savePrefs} />}
+        <div className="flex flex-col">
+        <div className={`w-full ${hidden.has("today") ? "hidden" : ""}`} style={{ order: orderOf("today") }}>
         <TodayQueue />
+        </div>
 
+        <div className={`w-full ${hidden.has("group") ? "hidden" : ""}`} style={{ order: orderOf("group") }}>
         {/* Group booking: a full card so it is easy to find */}
         <div
           className="max-w-5xl mx-auto mb-6 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-500 p-5 sm:p-6 text-white shadow-md"
@@ -239,7 +250,9 @@ const HomeScreen = () => {
             </div>
           </div>
         </div>
+        </div>
 
+        <div className={`w-full ${hidden.has("quick") ? "hidden" : ""}`} style={{ order: orderOf("quick") }}>
         {/* Quick Actions */}
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-5xl mx-auto mb-8">
           <Card
@@ -321,7 +334,9 @@ const HomeScreen = () => {
         </div>
 
         <div className="max-w-4xl mx-auto -mx-4"><SponsoredStrip types="profile,service" title="Sponsored" /></div>
+        </div>
 
+        <div className={`w-full ${hidden.has("categories") ? "hidden" : ""}`} style={{ order: orderOf("categories") }}>
         {/* Service Categories Preview */}
         <div className="max-w-4xl mx-auto mb-8">
           <div className="flex items-center justify-between mb-4">
@@ -350,10 +365,17 @@ const HomeScreen = () => {
             ))}
           </div>
         </div>
+        </div>
 
+        <div className={`w-full ${hidden.has("events") ? "hidden" : ""}`} style={{ order: orderOf("events") }}>
         <div className="max-w-4xl mx-auto"><EventsStrip /></div>
-        <DiscoverSections providers={allProviders} recent={recentProviders} areaId={userData?.area_id} />
+        </div>
 
+        <div className={`w-full ${hidden.has("discover") ? "hidden" : ""}`} style={{ order: orderOf("discover") }}>
+        <DiscoverSections providers={allProviders} recent={recentProviders} areaId={userData?.area_id} />
+        </div>
+
+        <div className={`w-full ${hidden.has("featured") ? "hidden" : ""}`} style={{ order: orderOf("featured") }}>
         {/* Top Verified Providers */}
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center justify-between mb-4">
@@ -468,7 +490,9 @@ const HomeScreen = () => {
             </div>
           )}
         </div>
+        </div>
 
+        <div className={`w-full ${hidden.has("feed") ? "hidden" : ""}`} style={{ order: orderOf("feed") }}>
         {/* Phase 4 - Discovery Feed Preview */}
         <div className="max-w-4xl mx-auto mt-8">
           <div className="flex items-center justify-between mb-4">
@@ -525,6 +549,9 @@ const HomeScreen = () => {
               ))}
             </div>
           )}
+        </div>
+        </div>
+
         </div>
       </div>
 

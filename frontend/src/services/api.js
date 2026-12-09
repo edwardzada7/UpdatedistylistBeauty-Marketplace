@@ -818,3 +818,17 @@ export const profileExtrasAPI = {
   myReturnPolicy: () => api.get("/me/return-policy"),
   setReturnPolicy: (body) => api.put("/me/return-policy", body),
 };
+
+export const adminBackgroundsAPI = {
+  list: (k) => api.get(`/admin/backgrounds`, adminHeaders(k)),
+  create: (k, body) => api.post(`/admin/backgrounds`, body, adminHeaders(k)),
+  update: (k, id, body) => api.patch(`/admin/backgrounds/${id}`, body, adminHeaders(k)),
+  remove: (k, id) => api.delete(`/admin/backgrounds/${id}`, adminHeaders(k)),
+  reorder: (k, placement, ids) => api.post(`/admin/backgrounds/reorder`, { placement, ids }, adminHeaders(k)),
+  upload: (k, data, mime) => api.post(`/admin/backgrounds/upload`, { data, mime }, adminHeaders(k)),
+};
+
+export const dashboardPrefsAPI = {
+  get: () => api.get(`/me/dashboard-prefs`),
+  save: (body) => api.put(`/me/dashboard-prefs`, body),
+};
