@@ -165,6 +165,65 @@ Facts you may rely on:
 - Users can contact support by submitting a ticket at /support. Refund decisions, disputes, account bans and payment problems are handled by the support team, not by you."""
 
 
+# Places the helper may point people to. The apps turn each key into a real screen; the model can only
+# choose from this list, so it can never invent a link.
+AI_LINKS: Dict[str, str] = {
+    "guide:book": "How to book a service",
+    "guide:wallet": "Wallet and payments guide",
+    "guide:reschedule": "Change or cancel a booking",
+    "guide:group": "How group booking works",
+    "guide:shop-order": "Shop orders and refunds",
+    "guide:events": "Buying event tickets",
+    "guide:safety": "Staying safe",
+    "guide:setup": "Get your profile ready",
+    "guide:requests": "Handling booking requests",
+    "guide:payouts": "How you get paid",
+    "guide:staff": "Adding staff",
+    "guide:shop": "How your shop works",
+    "guide:shop-refund": "Refund requests from buyers",
+    "guide:creator-start": "Set up as a Content Creator",
+    "guide:creator-project": "How a content project works",
+    "guide:provider-events": "Using Events as a provider",
+    "find": "Find providers",
+    "bookings": "My bookings",
+    "wallet": "Open my wallet",
+    "events": "Browse events",
+    "shop": "Open the shop",
+    "group_new": "Start a group booking",
+    "groups": "My group bookings",
+    "messages": "My messages",
+    "profile": "My profile and @username",
+    "support": "Contact support",
+}
+AI_LINKS_TEXT = "\n".join(f"- {k}: {v}" for k, v in AI_LINKS.items())
+
+ANSWER_RULES = (
+    "Always point the person to the right place in the app. Reply with ONLY a JSON object: "
+    '{"reply": "<short friendly answer>", "links": ["<key>", ...], "ticket": true|false}. '
+    "links: 1 to 3 keys chosen ONLY from the list below, most useful first (a how-to guide plus the screen where they can do it). "
+    'Set "ticket" to true only when you could not answer, or it needs the support team. Never invent a key.\n'
+    "Available links:\n" + AI_LINKS_TEXT
+)
+
+
+def _answer_payload(text: str) -> Dict[str, Any]:
+    """Turn the model output into {reply, links:[{key,label}], suggest_ticket}; plain text still works."""
+    out = _json_of(text)
+    reply = str(out.get("reply") or "").strip() if out else text.strip()
+    keys = [k for k in (out.get("links") or []) if isinstance(k, str) and k in AI_LINKS] if out else []
+    seen, links = set(), []
+    for k in keys:
+        if k not in seen:
+            seen.add(k)
+            links.append({"key": k, "label": AI_LINKS[k]})
+    ticket = bool(out.get("ticket")) if out else False
+    if "[TICKET]" in reply:
+        reply, ticket = reply.replace("[TICKET]", "").strip(), True
+    if ticket and not any(l["key"] == "support" for l in links):
+        links.append({"key": "support", "label": AI_LINKS["support"]})
+    return {"reply": reply[:600], "links": links[:3], "suggest_ticket": ticket}
+
+
 def register_ai_routes(api_router, supabase, current_auth_id):
     from service_catalog import SERVICE_CATALOG
 
@@ -218,16 +277,20 @@ def register_ai_routes(api_router, supabase, current_auth_id):
     async def ai_search(body: SearchIn, request: Request, authorization: Optional[str] = Header(None)):
         key, is_user = who(request, authorization, False)
         _limit("search:" + key, lim(is_user))
+        system = ("You turn a customer's request into filters for a beauty provider search. Reply with ONLY a JSON object with keys: "
+                  "category_id (string or null), service_id (string or null), location (a Nigerian area/city/neighbourhood word or null), "
+                  "max_price (integer naira or null), provider_type ('individual','business' or null), sort ('price-low','price-high','premium' or null), "
+                  "summary (one short friendly sentence describing what you searched for), "
+                  "intent ('search' when they want to find a provider or service; 'help' when they ask HOW to do something, about fees, payments, bookings, the app, or anything that is not a search for a provider). "
+                  "Only use category_id and service_id values from this list, never invent ids:\n" + catalog_text)
+        out = _json_of(await _ask(system, [{"role": "user", "content": body.query}], 250))
+        if out.get("intent") == "help":
+            ans = await _help_answer([{"role": "user", "content": body.query}])
+            return {"intent": "help", **ans}
         try:
             supabase.table("search_events").insert({}).execute()
         except Exception:  # noqa: BLE001
             pass
-        system = ("You turn a customer's request into filters for a beauty provider search. Reply with ONLY a JSON object with keys: "
-                  "category_id (string or null), service_id (string or null), location (a Nigerian area/city/neighbourhood word or null), "
-                  "max_price (integer naira or null), provider_type ('individual','business' or null), sort ('price-low','price-high','premium' or null), "
-                  "summary (one short friendly sentence describing what you searched for). "
-                  "Only use category_id and service_id values from this list, never invent ids:\n" + catalog_text)
-        out = _json_of(await _ask(system, [{"role": "user", "content": body.query}], 250))
         cat = out.get("category_id") if out.get("category_id") in valid_cats else None
         svc = out.get("service_id") if out.get("service_id") in valid_svcs else None
         if svc and not cat:
@@ -238,6 +301,7 @@ def register_ai_routes(api_router, supabase, current_auth_id):
         mp = int(mp) if isinstance(mp, (int, float)) and 0 < mp < 10_000_000 else None
         loc = out.get("location") if isinstance(out.get("location"), str) else None
         return {
+            "intent": "search",
             "category_id": cat, "service_id": svc,
             "location": (loc or "")[:60] or None, "max_price": mp,
             "provider_type": out.get("provider_type") if out.get("provider_type") in ("individual", "business") else None,
@@ -245,19 +309,21 @@ def register_ai_routes(api_router, supabase, current_auth_id):
             "summary": str(out.get("summary") or "")[:160],
         }
 
+    async def _help_answer(msgs: List[Dict[str, str]]) -> Dict[str, Any]:
+        system = ("You are iStylist's helper inside the app. Answer briefly (under 100 words), warmly and plainly. "
+                  "Use ONLY the facts below. If the answer is not covered, or it's about a refund, dispute, missing money, a ban, or anything needing account access, "
+                  "do not guess: say the support team will help and set ticket to true. "
+                  "Never ask for passwords, card numbers or OTP codes. If someone says they are in danger, tell them to call 112 and use the SOS button on their booking.\n\n"
+                  + SUPPORT_FACTS + "\n\n" + ANSWER_RULES)
+        return _answer_payload(await _ask(system, msgs, 400))
+
     @api_router.post("/ai/support")
     async def ai_support(body: SupportIn, request: Request, authorization: Optional[str] = Header(None)):
         key, is_user = who(request, authorization, False)
         _limit("support:" + key, lim(is_user))
-        system = ("You are iStylist's support helper. Answer briefly (under 120 words), warmly and plainly. "
-                  "Use ONLY the facts below. If the answer is not covered, or it's about a refund, dispute, missing money, a ban, or anything needing account access, "
-                  "do not guess: say the support team will help and end your reply with the exact token [TICKET]. "
-                  "Never ask for passwords, card numbers or OTP codes. If someone says they are in danger, tell them to call 112 and use the SOS button on their booking.\n\n" + SUPPORT_FACTS)
         msgs = [{"role": "assistant" if m.role == "assistant" else "user", "content": m.content} for m in body.messages]
         while msgs and msgs[0]["role"] != "user":
             msgs.pop(0)
         if not msgs:
             raise HTTPException(400, "Ask a question first")
-        text = await _ask(system, msgs, 350)
-        ticket = "[TICKET]" in text
-        return {"reply": text.replace("[TICKET]", "").strip(), "suggest_ticket": ticket}
+        return await _help_answer(msgs)

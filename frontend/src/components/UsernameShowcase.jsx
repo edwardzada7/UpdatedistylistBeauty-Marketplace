@@ -9,7 +9,9 @@ export default function UsernameShowcase({ displayName }) {
   useEffect(() => {
     let alive = true;
     api.get("/username/me").then((r) => { if (alive) setName(r.data?.username || null); }).catch(() => {});
-    return () => { alive = false; };
+    const onChange = (e) => { if (alive) setName(e.detail || null); };
+    window.addEventListener("istylist:username", onChange);
+    return () => { alive = false; window.removeEventListener("istylist:username", onChange); };
   }, []);
   if (!name) return null;
   return (

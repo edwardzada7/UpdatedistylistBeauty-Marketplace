@@ -12,8 +12,10 @@ export default function UsernamePrompt() {
   useEffect(() => {
     let dismissed = false;
     try { dismissed = localStorage.getItem(KEY) === "1"; } catch (_) { /* ignore */ }
-    if (dismissed) return;
-    api.get("/username/me").then((r) => setShow(!r.data?.username)).catch(() => {});
+    const onChange = (e) => { if (e.detail) setShow(false); };
+    window.addEventListener("istylist:username", onChange);
+    if (!dismissed) api.get("/username/me").then((r) => setShow(!r.data?.username)).catch(() => {});
+    return () => window.removeEventListener("istylist:username", onChange);
   }, []);
   if (!show) return null;
   const dismiss = () => { try { localStorage.setItem(KEY, "1"); } catch (_) { /* ignore */ } setShow(false); };

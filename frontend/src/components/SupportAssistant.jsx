@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { aiAPI } from "@/services/api";
+import AiAnswer from "@/components/AiAnswer";
 
 const SUGGESTIONS = ["How do I reschedule a booking?", "What fees does iStylist charge?", "When do sellers get paid?"];
 
@@ -24,7 +25,7 @@ export default function SupportAssistant({ onTicket }) {
     setBusy(true);
     try {
       const r = await aiAPI.support(next.slice(-10));
-      setMsgs([...next, { role: "assistant", content: r.data.reply || "Sorry, I couldn't answer that." }]);
+      setMsgs([...next, { role: "assistant", content: r.data.reply || "Sorry, I couldn't answer that.", links: r.data.links || [] }]);
       if (r.data.suggest_ticket) setTicket(true);
     } catch (e) {
       const d = e?.response?.data?.detail;
@@ -53,7 +54,11 @@ export default function SupportAssistant({ onTicket }) {
         {msgs.length > 0 && (
           <div className="max-h-72 overflow-y-auto space-y-2">
             {msgs.map((m, i) => (
-              <div key={i} className={`text-sm rounded-lg px-3 py-2 whitespace-pre-wrap ${m.role === "user" ? "bg-purple-600 text-white ml-8" : "bg-gray-100 text-gray-800 mr-8"}`}>{m.content}</div>
+              m.role === "assistant" && m.links?.length ? (
+                <AiAnswer key={i} reply={m.content} links={m.links.filter((l) => l.key !== "support")} />
+              ) : (
+                <div key={i} className={`text-sm rounded-lg px-3 py-2 whitespace-pre-wrap ${m.role === "user" ? "bg-purple-600 text-white ml-8" : "bg-gray-100 text-gray-800 mr-8"}`}>{m.content}</div>
+              )
             ))}
             {busy && <div className="text-xs text-gray-500 flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Thinking...</div>}
             <div ref={end} />
