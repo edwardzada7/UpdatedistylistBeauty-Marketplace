@@ -34,7 +34,9 @@ const UsernameCard = () => {
     try {
       const r = await api.post("/username/claim", { username: value });
       setCurrent(r.data.username);
-      setAfter(null);
+      // Tell the prompt / dashboard card on the page so they update at once.
+      try { window.dispatchEvent(new CustomEvent("istylist:username", { detail: r.data.username })); } catch (_) { /* ignore */ }
+      api.get("/username/me").then((m) => setAfter(m.data?.can_change_after || null)).catch(() => setAfter(null));
       toast.success(`You are now @${r.data.username}`);
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Could not save your username");

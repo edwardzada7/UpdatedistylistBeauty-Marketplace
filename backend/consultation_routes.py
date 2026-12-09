@@ -526,8 +526,18 @@ def register_consultation_routes(api_router: APIRouter, supabase: Any) -> None:
     @api_router.get("/conversations/unread-count")
     def unread_count(authorization: Optional[str] = Header(None)):
         auth_id = _current_auth_id(authorization)
-        rows = _request("GET", "chats", params={"receiver_auth_id": f"eq.{auth_id}", "read": "eq.false", "select": "id"})
-        return {"unreadCount": len(rows)}
+        rows = _request("GET", "chats", params={"receiver_auth_id": f"eq.{auth_id}", "read": "eq.false", "select": "id,booking_id,sender_auth_id", "limit": "2000"})
+        # Same rules as the Messages screen: not my own messages, and not chats of
+        # cancelled/declined bookings (those are hidden there and left a badge with nothing to open).
+        rows = [r for r in rows if r.get("sender_auth_id") != auth_id]
+        booking_ids = sorted({r["booking_id"] for r in rows if r.get("booking_id") is not None})
+        dead = set()
+        if booking_ids:
+            ids = ",".join(str(i) for i in booking_ids)
+            for b in _request("GET", "bookings", params={"id": f"in.({ids})", "select": "id,status"}):
+                if b.get("status") in ("canceled", "declined"):
+                    dead.add(b["id"])
+        return {"unreadCount": sum(1 for r in rows if r.get("booking_id") not in dead)}
 
     @api_router.post("/conversations/{conversation_id}/mark-read")
     def mark_read(conversation_id: int, conversation_type: Optional[str] = None, authorization: Optional[str] = Header(None)):

@@ -4784,11 +4784,22 @@ def get_chat_unread_count(
         if not check_table_exists("chats"):
             return {"unread_count": 0}
         
-        response = supabase.table("chats").select("id", count="exact").eq(
+        # Count only what the Messages screen can show: unread messages sent TO this user by
+        # someone else, inside bookings that are still live (the list hides cancelled/declined
+        # ones, which used to leave a badge of 1 with nothing to open).
+        rows = supabase.table("chats").select("id, booking_id, sender_auth_id").eq(
             "receiver_auth_id", auth_id
-        ).eq("read", False).execute()
-        
-        return {"unread_count": response.count or 0}
+        ).eq("read", False).limit(2000).execute().data or []
+        rows = [r for r in rows if r.get("sender_auth_id") != auth_id]
+        if not rows:
+            return {"unread_count": 0}
+        ids = list({r["booking_id"] for r in rows if r.get("booking_id") is not None})
+        live = set()
+        if ids:
+            for b in supabase.table("bookings").select("id, status").in_("id", ids).execute().data or []:
+                if b.get("status") not in ("canceled", "declined"):
+                    live.add(b["id"])
+        return {"unread_count": sum(1 for r in rows if r.get("booking_id") in live)}
         
     except Exception as e:
         logging.error(f"Failed to get chat unread count: {str(e)}")
