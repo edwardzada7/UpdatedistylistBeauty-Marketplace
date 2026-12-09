@@ -11728,7 +11728,7 @@ def admin_update_support_ticket(
     ticket_id: int,
     body: SupportTicketUpdate,
     x_admin_key: str = Header(None, alias="X-ADMIN-KEY"),
-    auth_id: str = Query(..., description="Admin auth_id"),
+    auth_id: Optional[str] = Query(None, description="Admin auth_id (optional: admins sign in with the admin key, not an account)"),
 ):
     """
     Admin updates support ticket (status, reply, notes).
@@ -11754,7 +11754,8 @@ def admin_update_support_ticket(
     if body.status:
         update_data["status"] = body.status
         if body.status == "resolved":
-            update_data["resolved_by"] = auth_id
+            if auth_id:
+                update_data["resolved_by"] = auth_id
             update_data["resolved_at"] = datetime.now(timezone.utc).isoformat()
     
     if body.admin_notes:
@@ -11762,7 +11763,8 @@ def admin_update_support_ticket(
     
     if body.admin_reply:
         update_data["admin_reply"] = body.admin_reply
-        update_data["replied_by"] = auth_id
+        if auth_id:
+            update_data["replied_by"] = auth_id
         update_data["replied_at"] = datetime.now(timezone.utc).isoformat()
 
     # Update ticket

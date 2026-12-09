@@ -696,7 +696,7 @@ export const supportAPI = {
     return api.get(`/admin/support/tickets?${qs.toString()}`, { headers: { "X-ADMIN-KEY": adminKey } });
   },
   adminUpdate: (adminKey, ticketId, authId, payload) =>
-    api.put(`/admin/support/tickets/${ticketId}?auth_id=${authId}`, payload, { headers: { "X-ADMIN-KEY": adminKey } }),
+    api.put(`/admin/support/tickets/${ticketId}${authId ? `?auth_id=${authId}` : ""}`, payload, { headers: { "X-ADMIN-KEY": adminKey } }),
 };
 
 // Phase 9 - Platform Earnings
