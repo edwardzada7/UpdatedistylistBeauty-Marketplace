@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import os
-import time
+import time as _clock  # module; plain `time` is the datetime.time class further down
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import logging
@@ -1671,7 +1671,7 @@ def _repair_missing_earnings_rows(auth_id: str, force: bool = False) -> int:
     try:
         if not auth_id or not check_table_exists("wallet_transactions") or not check_table_exists("payments"):
             return 0
-        now_ts = time.time()
+        now_ts = _clock.time()
         if not force and now_ts - _earnings_repair_at.get(auth_id, 0) < 600:
             return 0
         _earnings_repair_at[auth_id] = now_ts
@@ -5238,7 +5238,7 @@ _TTL_LOCK = threading.Lock()
 
 def _ttl_load_parallel(prefix: str, loaders: Dict[str, Any], ttl: float) -> Dict[str, Any]:
     """Return {name: value}. Fresh values come from the cache; stale/missing ones are loaded in parallel."""
-    now = time.time()
+    now = _clock.time()
     out: Dict[str, Any] = {}
     todo = []
     for name in loaders:
@@ -5259,7 +5259,7 @@ def _ttl_load_parallel(prefix: str, loaders: Dict[str, Any], ttl: float) -> Dict
                         raise
                     val = stale[1]  # the database hiccuped: serve the last good copy
                 with _TTL_LOCK:
-                    _TTL_STORE[f"{prefix}:{n}"] = (time.time(), val)
+                    _TTL_STORE[f"{prefix}:{n}"] = (_clock.time(), val)
                 out[n] = val
     return out
 
@@ -6271,10 +6271,10 @@ async def geocode_address(payload: GeocodeInput):
         return _GEOCODE_CACHE[key]
     countries = os.environ.get("GEOCODE_COUNTRIES", "ng")
     # Nominatim allows ~1 request/second
-    wait = 1.1 - (time.time() - _GEOCODE_LAST["t"])
+    wait = 1.1 - (_clock.time() - _GEOCODE_LAST["t"])
     if wait > 0:
         await asyncio.sleep(wait)
-    _GEOCODE_LAST["t"] = time.time()
+    _GEOCODE_LAST["t"] = _clock.time()
     rows = None
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
@@ -12385,7 +12385,7 @@ class SlowRequestLogger:
     async def __call__(self, scope, receive, send):
         if scope.get("type") != "http":
             return await self.app(scope, receive, send)
-        t0 = time.time()
+        t0 = _clock.time()
         status_holder = {"code": 0}
 
         async def _send(message):
@@ -12396,7 +12396,7 @@ class SlowRequestLogger:
         try:
             await self.app(scope, receive, _send)
         finally:
-            took = time.time() - t0
+            took = _clock.time() - t0
             if took >= self.limit:
                 logging.warning("[slow] %s %s -> %s in %.1fs", scope.get("method"), scope.get("path"), status_holder["code"], took)
 
