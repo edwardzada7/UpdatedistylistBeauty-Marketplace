@@ -61,7 +61,8 @@ def register_bundle_routes(api_router: APIRouter, supabase: Any, parse_service: 
         if len(t["rows"]) != len(ids):
             raise HTTPException(status_code=400, detail="One of those services was not found")
         st = supabase.table("stylists").select("id").eq("user_id", provider_id).limit(1).execute().data or []
-        if not st or any(r.get("stylist_id") != st[0]["id"] for r in t["rows"]):
+        mine = {provider_id} | ({st[0]["id"]} if st else set())
+        if any(r.get("stylist_id") not in mine for r in t["rows"]):
             raise HTTPException(status_code=403, detail="You can only bundle your own services")
         if body.price > t["sum"]:
             raise HTTPException(status_code=400, detail=f"The package price cannot be more than the services added up (₦{t['sum']:,.0f})")

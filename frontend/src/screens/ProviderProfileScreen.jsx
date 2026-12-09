@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Star, CheckCircle2, MapPin, Calendar, Clock, Store, Home, Car, ShoppingCart, User, Loader2, ChevronLeft, ChevronRight, Wallet, AlertCircle, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import ProfileExtras from "@/components/ProfileExtras";
-import { providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, workspaceAPI, growthAPI } from "@/services/api";
+import { bundlesAPI, providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, workspaceAPI, growthAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
 import api from "@/services/api";
@@ -34,6 +34,8 @@ const ProviderProfileScreen = () => {
   const [provider, setProvider] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedServices, setSelectedServices] = useState({});
+  const [bundles, setBundles] = useState([]);
+  const [bundleId, setBundleId] = useState(null);
   
   // Wallet state
   const [walletBalance, setWalletBalance] = useState(0);
@@ -67,6 +69,7 @@ const ProviderProfileScreen = () => {
   useEffect(() => {
     if (provider?.provider_type === "creator" && provider?.auth_id) api.get(`/creator/limits/${provider.auth_id}`).then((r) => setCreatorLimits(r.data)).catch(() => setCreatorLimits(null));
   }, [provider?.provider_type, provider?.auth_id]);
+  useEffect(() => { if (userId) bundlesAPI.forProvider(userId).then((r) => setBundles(Array.isArray(r.data) ? r.data : [])).catch(() => setBundles([])); }, [userId]);
   useEffect(() => { if (userId) growthAPI.publicFor(userId).then((r) => setGrowthPub(r.data)).catch(() => {}); }, [userId]);
 
   // Fetch wallet balance when entering payment step
@@ -158,7 +161,14 @@ const ProviderProfileScreen = () => {
   }, [provider?.provider_id, fetchProviderReviews]);
 
   // Toggle service selection
+  const pickBundle = (b) => {
+    if (bundleId === b.id) { setBundleId(null); setSelectedServices({}); return; }
+    setBundleId(b.id);
+    setSelectedServices(Object.fromEntries((b.service_ids || []).map((id) => [id, true])));
+  };
+
   const toggleServiceSelection = (serviceId) => {
+    setBundleId(null); // changing the list leaves the package
     setSelectedServices(prev => ({
       ...prev,
       [serviceId]: !prev[serviceId]
@@ -167,7 +177,8 @@ const ProviderProfileScreen = () => {
 
   // Calculate total price and duration
   const selectedServicesList = provider?.services?.filter(s => selectedServices[s.id]) || [];
-  const totalPrice = selectedServicesList.reduce((sum, s) => sum + (s.price || 0), 0);
+  const activeBundle = bundles.find((b) => b.id === bundleId && selectedServicesList.length === (b.service_ids || []).length);
+  const totalPrice = activeBundle ? Number(activeBundle.price) : selectedServicesList.reduce((sum, s) => sum + (s.price || 0), 0);
   const totalDuration = selectedServicesList.reduce((sum, s) => sum + (s.duration_minutes || 0), 0);
 
   const isProject = provider?.provider_type === "creator" && selectedServicesList.length > 0 && selectedServicesList.every((s) => s.category_id === "content-creators" && s.service_id !== "event-coverage");
@@ -333,6 +344,7 @@ const ProviderProfileScreen = () => {
         booking_date: selectedDate,
         ...(isProject ? {} : { booking_time: selectedSlot }),
         service_ids: selectedServicesList.map(s => s.id),
+        ...(activeBundle ? { bundle_id: activeBundle.id } : {}),
         service_duration_minutes: totalDuration,
         notes: bookingNotes || null,
         status: "pending_payment",
@@ -1170,6 +1182,28 @@ const ProviderProfileScreen = () => {
                     </figure>
                   ))}
                 </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Packages */}
+          {bundles.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Packages</CardTitle>
+                <p className="text-sm text-gray-500">Several services together for less</p>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {bundles.map((b) => (
+                  <div key={b.id} onClick={() => pickBundle(b)} className={`p-3 border rounded-lg cursor-pointer ${bundleId === b.id ? "border-purple-500 bg-purple-50" : "hover:bg-gray-50"}`} data-testid={`bundle-${b.id}`}>
+                    <div className="flex justify-between gap-2">
+                      <p className="font-medium">{b.name}</p>
+                      <p className="font-bold">₦{Number(b.price).toLocaleString()}</p>
+                    </div>
+                    <p className="text-xs text-gray-500">{(b.services || []).map((x) => x.name).join(" + ")} · {b.minutes} min</p>
+                    {b.saving > 0 && <p className="text-xs text-green-700 mt-1">You save ₦{Number(b.saving).toLocaleString()} (was ₦{Number(b.full_price).toLocaleString()})</p>}
+                  </div>
+                ))}
               </CardContent>
             </Card>
           )}
