@@ -76,6 +76,32 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         except Exception:  # noqa: BLE001
             raise HTTPException(status_code=400, detail="Each service needs a valid date and time")
 
+    async def open_times_problem(lines: List[LineIn], who: str) -> Optional[str]:
+        """Request-time check: is the provider free for each requested session? Returns a plain message with nearby free times, or None."""
+        if get_slots is None:
+            return None
+        for l in lines:
+            try:
+                res = await get_slots(l.provider_id, l.booking_date[:10], line_minutes(l), l.staff_id)
+            except Exception:  # noqa: BLE001
+                continue
+            slots = sorted({str(x.get("time") if isinstance(x, dict) else x)[:5] for x in (res.get("slots") or [])})
+            want = l.booking_time[:5]
+            if want in slots:
+                continue
+
+            def mins(t: str) -> int:
+                h, m = t.split(":")
+                return int(h) * 60 + int(m)
+            near = sorted(slots, key=lambda t: abs(mins(t) - mins(want)))[:3]
+            near.sort()
+            pv = first(supabase.table("users").select("name").eq("id", l.provider_id)) or {}
+            pname = pv.get("name") or "The provider"
+            if near:
+                return f"{who}: {pname} is not free at {want} on {l.booking_date[:10]}. Nearby free times: {', '.join(near)}. Please pick another time."
+            return f"{who}: {pname} has no free time on {l.booking_date[:10]}. Please pick another day."
+        return None
+
     def load_group(group_id: int, auth_id: str) -> dict:
         g = first(supabase.table("booking_groups").select("*").eq("id", group_id))
         if not g or g.get("organiser_auth_id") != auth_id:
@@ -281,6 +307,12 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
                 except HTTPException as he:
                     raise HTTPException(status_code=he.status_code, detail=f"{m.name}: {he.detail}")
 
+        # Is each provider actually free at the requested time? Say so now, with nearby times, before anything is created
+        for m in body.members:
+            problem = await open_times_problem(m.lines, m.name)
+            if problem:
+                raise HTTPException(status_code=409, detail=problem)
+
         gtype = body.group_type if body.group_type in GROUP_TYPES else "other"
         row = {"organiser_auth_id": auth_id, "title": body.title.strip(), "event_date": body.event_date, "group_type": gtype}
         try:
@@ -406,6 +438,19 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         m = first(supabase.table("booking_group_members").select("*").eq("group_id", group_id).eq("member_auth_id", auth_id).eq("invite_status", "invited"))
         if not m:
             raise HTTPException(status_code=404, detail="No invitation found")
+        if action == "accept":
+            # Things may have changed since the invitation: a provider may have cancelled, or you may now be busy
+            from booking_overlap import assert_customer_free
+            for b in supabase.table("bookings").select("id, booking_date, booking_time, status, service_mode").eq("member_id", m["id"]).execute().data or []:
+                if str(b.get("status")) in ("canceled", "cancelled", "declined", "rejected"):
+                    raise HTTPException(status_code=409, detail="One of your sessions is no longer available (the provider could not keep it). Ask the organiser to pick another time before you accept.")
+                durs = supabase.table("booking_services").select("duration_minutes").eq("booking_id", b["id"]).execute().data or []
+                mins_total = sum(int(x.get("duration_minutes") or 0) for x in durs) or 60
+                try:
+                    assert_customer_free(supabase, auth_id, str(b["booking_date"])[:10], str(b["booking_time"])[:5], mins_total,
+                                         is_home=(b.get("service_mode") == "home"), exclude_booking_id=b["id"])
+                except HTTPException as he:
+                    raise HTTPException(status_code=he.status_code, detail=f"You cannot accept yet: {he.detail}")
         supabase.table("booking_group_members").update({"invite_status": "accepted" if action == "accept" else "declined"}).eq("id", m["id"]).execute()
         return {"status": "accepted" if action == "accept" else "declined"}
 
