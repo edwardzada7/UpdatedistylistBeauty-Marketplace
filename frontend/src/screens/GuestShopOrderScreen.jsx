@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import GuestBadge from "@/components/GuestBadge";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,8 @@ export default function GuestShopOrderScreen() {
         {state === "ok" && order && (
           <>
             {order.paid ? <CheckCircle2 className="h-14 w-14 mx-auto text-green-600" /> : <XCircle className="h-14 w-14 mx-auto text-amber-500" />}
-            <h1 className="text-2xl font-bold mt-4">{order.paid ? "Order placed!" : "Payment not completed"}</h1>
+            <GuestBadge label="Guest order" className="mt-3" />
+            <h1 className="text-2xl font-bold mt-2">{order.paid ? "Order placed!" : "Payment not completed"}</h1>
             <p className="text-gray-600 mt-2">
               {order.paid ? "Your payment was successful. The seller has been notified and we've emailed you this order link." : "No payment was received for this order yet."}
             </p>

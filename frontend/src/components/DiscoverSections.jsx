@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ProviderBadges, { isNewAccount } from "@/components/ProviderBadges";
 import { useNavigate } from "react-router-dom";
 import { Clock, Flame, MapPin, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,7 +18,8 @@ function ProviderChip({ p, note, onOpen }) {
           <span className="text-sm font-semibold truncate">{p.display_name || p.user_name || p.name}</span>
           <PersonVerified verified={p.is_verified} />
         </div>
-        <span className="text-xs text-gray-500">{p.rating ? `${Number(p.rating).toFixed(1)} \u2605` : "New"}</span>
+        <ProviderBadges provider={p} className="justify-center" />
+        <span className="text-xs text-gray-500">{p.rating ? `${Number(p.rating).toFixed(1)} \u2605` : isNewAccount(p.created_at) ? "New on iStylist" : "No reviews yet"}</span>
         {note && <span className="text-xs font-medium text-green-600">{note}</span>}
       </CardContent>
     </Card>

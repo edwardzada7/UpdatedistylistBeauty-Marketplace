@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
 import { locationApi, getBrowserPosition } from "@/services/locationApi";
+import ProviderBadges from "@/components/ProviderBadges";
 import { ArrowLeft, Search, Star, CheckCircle2, MapPin, Sparkles, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { providersAPI, stylistsAPI, aiAPI } from "@/services/api";
@@ -427,16 +428,7 @@ const ProvidersListScreen = () => {
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
                             {/* Phase 1.9 - Show business badge */}
                             <LevelBadge level={provider.growth_level} />
-                            {provider.provider_type === "business" && (
-                              <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                                Business
-                              </Badge>
-                            )}
-                            {provider.provider_type === "creator" && (
-                              <Badge variant="outline" className="bg-pink-50 text-pink-700 border-pink-200">
-                                Creator
-                              </Badge>
-                            )}
+                            <ProviderBadges provider={provider} />
                             {provider.is_premium && (
                               <Badge variant="secondary" className="bg-amber-50 text-amber-700 border-amber-200">
                                 <Star className="h-3 w-3 mr-1 fill-amber-700" />
