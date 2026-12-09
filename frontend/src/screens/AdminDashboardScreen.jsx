@@ -43,6 +43,7 @@ import AdminPendingCard from "@/components/AdminPendingCard";
 import AdminEmailCheck from "@/components/AdminEmailCheck";
 import AdminUsernames from "@/components/AdminUsernames";
 import AdminAds from "@/components/AdminAds";
+import AdminBackgrounds from "@/components/AdminBackgrounds";
 import AdminStaff from "@/components/AdminStaff";
 import AdminMetrics from "@/components/AdminMetrics";
 import { adminAPI, noShowAPI } from "@/services/api";
@@ -393,6 +394,7 @@ export default function AdminDashboardScreen() {
         <AdminEmailCheck adminKey={adminKey} />
         <AdminUsernames adminKey={adminKey} />
         <AdminAds adminKey={adminKey} />
+        <AdminBackgrounds adminKey={adminKey} />
         {(sessionStorage.getItem(ADMIN_ROLE_STORAGE) || "owner") === "owner" && <AdminStaff adminKey={adminKey} />}
 
         {/* Phase 5 - quick admin action: KYC review */}

@@ -8940,18 +8940,26 @@ async def list_provider_staff_public(provider_id: int, active_only: bool = Query
         staff_list = res.data or []
         for s in staff_list:
             s["service_ids"] = _get_staff_service_ids(s["id"])
-        # Does the staff member work any day at all? (used to grey out staff with no hours set)
-        working = set()
+        # Each member's own weekly hours. A member with no rows of their own simply follows the
+        # business hours (that is how booking slots are computed), so that is not "unavailable".
+        weekly_by_staff: Dict[Any, list] = {}
         try:
             ids = [s["id"] for s in staff_list]
             if ids and check_table_exists("staff_availability"):
-                av = supabase.table("staff_availability").select("staff_id").in_("staff_id", ids).eq("is_available", True).execute().data or []
-                working = {a["staff_id"] for a in av}
+                av = supabase.table("staff_availability").select("staff_id, day_of_week, is_available, start_time, end_time").in_("staff_id", ids).order("day_of_week").execute().data or []
+                for a in av:
+                    weekly_by_staff.setdefault(a["staff_id"], []).append({
+                        "day_of_week": a.get("day_of_week"),
+                        "is_available": bool(a.get("is_available")),
+                        "start_time": (a.get("start_time") or "")[:5],
+                        "end_time": (a.get("end_time") or "")[:5],
+                    })
         except Exception as _e:  # noqa: BLE001
             logging.warning("staff availability lookup skipped: %s", _e)
-            working = {s["id"] for s in staff_list}
         for s in staff_list:
-            s["has_schedule"] = s["id"] in working
+            s["weekly"] = weekly_by_staff.get(s["id"], [])
+            s["follows_business_hours"] = not s["weekly"]
+            s["has_schedule"] = s["follows_business_hours"] or any(w["is_available"] for w in s["weekly"])
         return {"staff": staff_list, "total": len(staff_list)}
     except Exception as e:
         logging.error(f"list_provider_staff_public failed: {e}")
@@ -12125,6 +12133,20 @@ try:
         logging.info("[startup] ad routes registered")
     except Exception as _ad:
         logging.warning(f"[startup] ad routes NOT registered: {_ad}")
+
+    try:
+        from background_routes import register_background_routes
+        register_background_routes(api_router, supabase)
+        logging.info("[startup] background routes registered")
+    except Exception as _bg:
+        logging.warning(f"[startup] background routes NOT registered: {_bg}")
+
+    try:
+        from prefs_routes import register_prefs_routes
+        register_prefs_routes(api_router, supabase)
+        logging.info("[startup] dashboard prefs routes registered")
+    except Exception as _pf:
+        logging.warning(f"[startup] dashboard prefs routes NOT registered: {_pf}")
 
     try:
         from username_routes import register_username_routes

@@ -549,8 +549,13 @@ const ProviderProfileScreen = () => {
                   <div className="flex-1 min-w-0">
                     <h4 className="font-semibold text-gray-900 truncate">{s.name}</h4>
                     {(s.role || s.gender) && (
-                      <p className="text-xs text-gray-500 truncate">{[s.role, s.gender ? String(s.gender).charAt(0).toUpperCase() + String(s.gender).slice(1) : null].filter(Boolean).join(" · ")}</p>
+                      <p className="text-xs text-gray-500 truncate">{s.role}{s.role && s.gender ? " · " : ""}{s.gender && <span className="rounded-full bg-purple-50 px-1.5 py-0.5 font-semibold text-purple-700">{String(s.gender).charAt(0).toUpperCase() + String(s.gender).slice(1)}</span>}</p>
                     )}
+                    <p className="text-[11px] text-gray-500 mt-0.5 truncate">
+                      {!s.weekly || s.weekly.length === 0
+                        ? "Hours: same as business hours"
+                        : `Hours: ${s.weekly.filter((d) => d.is_available).map((d) => `${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.day_of_week]} ${d.start_time}-${d.end_time}`).join(", ") || "not working at the moment"}`}
+                    </p>
                     {why && <p className="text-xs text-red-600 mt-0.5">{why}</p>}
                   </div>
                 </div>

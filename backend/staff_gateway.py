@@ -50,7 +50,7 @@ PERMS: Dict[str, list] = {
         ("GET", r"^work-photos/.*$"),
     ],
     "content": _COMMON + [
-        ("*", r"^(ads(/.*)?|username/.*|legal/.*|themes(/.*)?|broadcasts?(/.*)?|feed-posts(/.*)?|official/.*|shop-services(/.*)?)$"),
+        ("*", r"^(ads(/.*)?|backgrounds(/.*)?|username/.*|legal/.*|themes(/.*)?|broadcasts?(/.*)?|feed-posts(/.*)?|official/.*|shop-services(/.*)?)$"),
         ("*", r"^(events(/.*)?|events-review|events-settings|event-promo-tiers)$"),
         ("*", r"^(countries(/.*)?|locations/.*|email/.*)$"),
     ],
