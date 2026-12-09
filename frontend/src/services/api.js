@@ -827,3 +827,8 @@ export const adminBackgroundsAPI = {
   reorder: (k, placement, ids) => api.post(`/admin/backgrounds/reorder`, { placement, ids }, adminHeaders(k)),
   upload: (k, data, mime) => api.post(`/admin/backgrounds/upload`, { data, mime }, adminHeaders(k)),
 };
+
+export const dashboardPrefsAPI = {
+  get: () => api.get(`/me/dashboard-prefs`),
+  save: (body) => api.put(`/me/dashboard-prefs`, body),
+};
