@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import os
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr, validator
@@ -5229,6 +5231,39 @@ def _log_search():
         pass
 
 
+# ---- tiny in-memory cache for public, slow-changing data (per server process) ----
+_TTL_STORE: Dict[str, tuple] = {}
+_TTL_LOCK = threading.Lock()
+
+
+def _ttl_load_parallel(prefix: str, loaders: Dict[str, Any], ttl: float) -> Dict[str, Any]:
+    """Return {name: value}. Fresh values come from the cache; stale/missing ones are loaded in parallel."""
+    now = time.time()
+    out: Dict[str, Any] = {}
+    todo = []
+    for name in loaders:
+        hit = _TTL_STORE.get(f"{prefix}:{name}")
+        if hit and now - hit[0] < ttl:
+            out[name] = hit[1]
+        else:
+            todo.append(name)
+    if todo:
+        with ThreadPoolExecutor(max_workers=len(todo)) as pool:
+            futures = {n: pool.submit(loaders[n]) for n in todo}
+            for n, f in futures.items():
+                try:
+                    val = f.result()
+                except Exception:
+                    stale = _TTL_STORE.get(f"{prefix}:{n}")
+                    if stale is None:
+                        raise
+                    val = stale[1]  # the database hiccuped: serve the last good copy
+                with _TTL_LOCK:
+                    _TTL_STORE[f"{prefix}:{n}"] = (time.time(), val)
+                out[n] = val
+    return out
+
+
 @api_router.get("/providers/with-services")
 def get_providers_with_services(
     background_tasks: BackgroundTasks,
@@ -5252,54 +5287,70 @@ def get_providers_with_services(
     if (category_id or service_id or city or min_price or max_price):
         background_tasks.add_task(_log_search)
     try:
-        # Get all stylists with their user data (location columns need the phase34 migration)
-        try:
-            stylists_response = supabase.table("stylists").select(
-                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code, gender)"
-            ).execute()
-        except Exception:
+        # The five tables below are public marketplace data used by every home/search screen.
+        # They are read in parallel and kept for a short time (PROVIDERS_CACHE_SECONDS, default 30)
+        # instead of five sequential full-table queries on every request.
+        def _load_stylists():
+            # location columns need the phase34 migration
+            for cols in (
+                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code, gender)",
+                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code)",
+                "*, users!stylists_user_id_fkey(name, email)",
+            ):
+                try:
+                    return supabase.table("stylists").select(cols).execute().data or []
+                except Exception:
+                    last = cols
+            return supabase.table("stylists").select(last).execute().data or []
+
+        def _load_staff_genders():
+            out: Dict[str, set] = {}
             try:
-                stylists_response = supabase.table("stylists").select(
-                    "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code)"
-                ).execute()
+                for st_row in supabase.table("staff").select("business_auth_id, gender, is_active").execute().data or []:
+                    if st_row.get("gender") and st_row.get("is_active") is not False:
+                        out.setdefault(st_row.get("business_auth_id"), set()).add(st_row["gender"])
             except Exception:
-                stylists_response = supabase.table("stylists").select(
-                    "*, users!stylists_user_id_fkey(name, email)"
-                ).execute()
+                pass
+            return out
+
+        def _load_areas():
+            try:
+                return {a["id"]: a for a in (supabase.table("service_areas").select("*").execute().data or [])}
+            except Exception:
+                return {}
+
+        def _load_ratings():
+            sums, cnts = {}, {}
+            try:
+                for r in supabase.table("reviews").select("provider_auth_id, rating").execute().data or []:
+                    k = r.get("provider_auth_id")
+                    if k and r.get("rating") is not None:
+                        sums[k] = sums.get(k, 0) + float(r["rating"])
+                        cnts[k] = cnts.get(k, 0) + 1
+            except Exception:
+                pass
+            return sums, cnts
+
+        def _load_services():
+            by_stylist = {}
+            for svc in supabase.table("services").select("*").execute().data or []:
+                by_stylist.setdefault(svc.get("stylist_id"), []).append(svc)
+            return by_stylist
+
+        ttl = float(os.environ.get("PROVIDERS_CACHE_SECONDS", "30"))
+        loaders = {
+            "stylists": _load_stylists, "staff": _load_staff_genders, "areas": _load_areas,
+            "ratings": _load_ratings, "services": _load_services,
+        }
+        loaded = _ttl_load_parallel("providers", loaders, ttl)
         want_gender = _clean_gender(gender)
-        staff_genders_by_biz: Dict[str, set] = {}
-        try:
-            for st_row in supabase.table("staff").select("business_auth_id, gender, is_active").execute().data or []:
-                if st_row.get("gender") and st_row.get("is_active") is not False:
-                    staff_genders_by_biz.setdefault(st_row.get("business_auth_id"), set()).add(st_row["gender"])
-        except Exception:
-            pass
-        area_by_id = {}
-        try:
-            area_by_id = {a["id"]: a for a in (supabase.table("service_areas").select("*").execute().data or [])}
-        except Exception:
-            pass
-        
+        staff_genders_by_biz = loaded["staff"]
+        area_by_id = loaded["areas"]
+        rating_sum, rating_cnt = loaded["ratings"]
+        services_by_stylist = loaded["services"]
         providers_with_services = []
-        
-        # Ratings for every provider in one query (the app used to call /reviews once per provider)
-        rating_sum, rating_cnt = {}, {}
-        try:
-            for r in supabase.table("reviews").select("provider_auth_id, rating").execute().data or []:
-                k = r.get("provider_auth_id")
-                if k and r.get("rating") is not None:
-                    rating_sum[k] = rating_sum.get(k, 0) + float(r["rating"])
-                    rating_cnt[k] = rating_cnt.get(k, 0) + 1
-        except Exception:
-            pass
-        
-        # Fetch all services once (avoids one query per stylist)
-        services_by_stylist = {}
-        all_services = supabase.table("services").select("*").execute().data or []
-        for svc in all_services:
-            services_by_stylist.setdefault(svc.get("stylist_id"), []).append(svc)
-        
-        for stylist in stylists_response.data:
+
+        for stylist in (dict(r) for r in loaded["stylists"]):
             provider_id = stylist["user_id"]
             
             active_services = []
@@ -5437,16 +5488,28 @@ def conversations_summary(auth_id: str = Query(..., description="User's auth_id 
         people = {}
         if counterparts:
             ids_list = list(counterparts)
-            for u in supabase.table("users").select("*").in_("auth_id", ids_list).execute().data or []:
+
+            def _users():
+                return supabase.table("users").select("*").in_("auth_id", ids_list).execute().data or []
+
+            def _stylists():
+                try:
+                    return supabase.table("stylists").select("auth_id, business_name, profile_image_url").in_("auth_id", ids_list).execute().data or []
+                except Exception as ex:
+                    logging.warning(f"[conversations] stylist lookup failed: {ex}")
+                    return []
+
+            # Both lookups only need the id list, so run them side by side.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fu, fs = pool.submit(_users), pool.submit(_stylists)
+                users_rows, stylist_rows = fu.result(), fs.result()
+            for u in users_rows:
                 people[u.get("auth_id")] = {"name": u.get("name"), "avatar": u.get("profile_image_url") or u.get("avatar_url") or u.get("photo_url")}
-            try:
-                for st in supabase.table("stylists").select("auth_id, business_name, profile_image_url").in_("auth_id", ids_list).execute().data or []:
-                    cur = people.setdefault(st.get("auth_id"), {})
-                    cur["name"] = st.get("business_name") or cur.get("name")
-                    cur["avatar"] = st.get("profile_image_url") or cur.get("avatar")
-                    cur["verified"] = bool(st.get("is_verified"))
-            except Exception as ex:
-                logging.warning(f"[conversations] stylist lookup failed: {ex}")
+            for st in stylist_rows:
+                cur = people.setdefault(st.get("auth_id"), {})
+                cur["name"] = st.get("business_name") or cur.get("name")
+                cur["avatar"] = st.get("profile_image_url") or cur.get("avatar")
+                cur["verified"] = bool(st.get("is_verified"))
         for c in convs:
             c["counterpart"] = people.get(c["counterpart_auth_id"], {})
         return convs
@@ -12307,6 +12370,39 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Speed: compress JSON responses (typically 5-10x smaller on slow mobile networks), and log any
+# request slower than SLOW_REQUEST_MS (default 1500) so the slow endpoints show up in the Railway logs.
+from starlette.middleware.gzip import GZipMiddleware
+
+
+class SlowRequestLogger:
+    def __init__(self, app):
+        self.app = app
+        self.limit = float(os.environ.get("SLOW_REQUEST_MS", "1500")) / 1000.0
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+        t0 = time.time()
+        status_holder = {"code": 0}
+
+        async def _send(message):
+            if message.get("type") == "http.response.start":
+                status_holder["code"] = message.get("status", 0)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send)
+        finally:
+            took = time.time() - t0
+            if took >= self.limit:
+                logging.warning("[slow] %s %s -> %s in %.1fs", scope.get("method"), scope.get("path"), status_holder["code"], took)
+
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(SlowRequestLogger)
 
 # ====================================================================
 # DIAGNOSTIC ENDPOINTS + GLOBAL EXCEPTION HANDLER
