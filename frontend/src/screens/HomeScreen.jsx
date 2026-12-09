@@ -20,6 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/constants";
 import BottomNavigation from "@/components/BottomNavigation";
 import UsernamePrompt from "@/components/UsernamePrompt";
+import TodayQueue from "@/components/TodayQueue";
 import Footer from "@/components/Footer";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import NotificationBell from "@/components/NotificationBell";
@@ -215,6 +216,8 @@ const HomeScreen = () => {
             <button type="submit" disabled={aiQuery.trim().length < 2} className="h-11 rounded-full bg-purple-600 px-5 text-sm font-medium text-white disabled:opacity-60" data-testid="home-ai-btn">Ask AI</button>
           </form>
         </div>
+
+        <TodayQueue />
 
         {/* Group booking: a full card so it is easy to find */}
         <div
