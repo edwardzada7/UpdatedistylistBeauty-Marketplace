@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { ArrowLeft, ChevronDown, ChevronRight, Save, Store, Home, Car, Sparkles, Loader2 } from "lucide-react";
 import { aiAPI } from "@/services/api";
+import ProviderPackages from "@/components/ProviderPackages";
 
 export default function ProviderServicesScreen() {
   const navigate = useNavigate();
@@ -482,6 +483,8 @@ export default function ProviderServicesScreen() {
         ))}
       </div>
       
+      <ProviderPackages providerId={providerId} />
+
       {/* Fixed Save Button at Bottom */}
       {hasChanges && (
         <div className="fixed bottom-20 md:bottom-4 left-0 right-0 p-4 bg-gradient-to-t from-gray-50 to-transparent">

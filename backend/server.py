@@ -6205,6 +6205,7 @@ class BookingCreate(BaseModel):
     customer_address: Optional[str] = Field(None, max_length=300)
     customer_latitude: Optional[float] = None
     customer_longitude: Optional[float] = None
+    bundle_id: Optional[int] = None  # a provider package: the services below are sold at the package price
 
 
 def _home_quote(provider_user_id: int, lat: float, lng: float) -> dict:
@@ -6604,6 +6605,25 @@ async def create_booking(booking: BookingCreate):
                 
                 service_links.append(service_link)
             
+            if booking.bundle_id:
+                # Package: same services, one price. Spread the package price over the lines so the total matches exactly.
+                bd = (supabase.table("service_bundles").select("*").eq("id", booking.bundle_id).eq("active", True).limit(1).execute().data or [None])[0]
+                if not bd or int(bd["provider_id"]) != int(booking.provider_id) or sorted(int(x) for x in bd["service_ids"]) != sorted(set(int(x) for x in booking.service_ids)):
+                    raise HTTPException(status_code=400, detail="That package is no longer available. Please choose again.")
+                full = sum(float(l.get("price") or 0) for l in service_links)
+                target = min(float(bd["price"]), full)
+                if full > 0:
+                    running = 0.0
+                    for i, l in enumerate(service_links):
+                        if i == len(service_links) - 1:
+                            l["price"] = round(target - running, 2)
+                        else:
+                            l["price"] = round(float(l.get("price") or 0) * target / full, 2)
+                            running += l["price"]
+                try:
+                    supabase.table("bookings").update({"bundle_id": booking.bundle_id}).eq("id", booking_id).execute()
+                except Exception:  # noqa: BLE001  (column not added yet)
+                    pass
             try:
                 supabase.table("booking_services").insert(service_links).execute()
             except Exception as insert_error:
@@ -12142,6 +12162,12 @@ try:
         logging.info("[startup] background routes registered")
     except Exception as _bg:
         logging.warning(f"[startup] background routes NOT registered: {_bg}")
+
+    try:
+        from bundle_routes import register_bundle_routes
+        register_bundle_routes(api_router, supabase, parse_service_record)
+    except Exception as e:
+        logging.warning(f"bundle routes not loaded: {e}")
 
     try:
         from prefs_routes import register_prefs_routes

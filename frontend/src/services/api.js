@@ -832,3 +832,11 @@ export const dashboardPrefsAPI = {
   get: () => api.get(`/me/dashboard-prefs`),
   save: (body) => api.put(`/me/dashboard-prefs`, body),
 };
+
+export const bundlesAPI = {
+  forProvider: (providerId) => api.get(`/providers/${providerId}/bundles`),
+  mine: () => api.get(`/me/bundles`),
+  create: (body) => api.post(`/me/bundles`, body),
+  update: (id, body) => api.put(`/me/bundles/${id}`, body),
+  remove: (id) => api.delete(`/me/bundles/${id}`),
+};
