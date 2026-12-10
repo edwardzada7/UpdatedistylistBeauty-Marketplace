@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
 import { HELP_TOPICS } from "@/content/helpTopics";
+import TourLauncher, { startTour } from "@/components/GuidedTour";
 
 export default function HelpCenterScreen() {
   const navigate = useNavigate();
@@ -31,6 +32,11 @@ export default function HelpCenterScreen() {
         <Button variant={tab === "provider" ? "default" : "outline"} onClick={() => setTab("provider")}>I offer services</Button>
         <Button variant={tab === "creator" ? "default" : "outline"} onClick={() => setTab("creator")}>I'm a content creator</Button>
       </div>
+      <div className="flex items-center justify-between gap-2 bg-purple-50 border border-purple-100 rounded-xl p-3 mb-3">
+        <p className="text-sm text-purple-900">New here? Take the guided tour with pictures and optional voice.</p>
+        <Button size="sm" onClick={() => startTour(isProvider ? "provider" : "customer")} data-testid="start-tour">Start tour</Button>
+      </div>
+      <TourLauncher role={isProvider ? "provider" : "customer"} />
       {topics.map((t) => (
         <Card key={t.id} id={t.id} className="mb-2">
           <CardContent className="p-0">

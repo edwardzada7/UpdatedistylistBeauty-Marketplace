@@ -22,6 +22,7 @@ import BottomNavigation from "@/components/BottomNavigation";
 import UsernamePrompt from "@/components/UsernamePrompt";
 import TodayQueue from "@/components/TodayQueue";
 import CustomiseHome from "@/components/CustomiseHome";
+import TourLauncher from "@/components/GuidedTour";
 import MyUsernameChip from "@/components/MyUsernameChip";
 import { useDashboardPrefs } from "@/hooks/useDashboardPrefs";
 import ProviderBadges from "@/components/ProviderBadges";
@@ -194,6 +195,7 @@ const HomeScreen = () => {
       {/* Hero Section */}
       <div className="container mx-auto px-4 py-8">
         <UsernamePrompt />
+        {!isProvider && <TourLauncher role="customer" />}
         <div className="text-center mb-8">
           <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
             Welcome, {firstName}! 👋
