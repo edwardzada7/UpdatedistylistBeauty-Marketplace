@@ -129,4 +129,10 @@ export const PROVIDER_TOUR = [
   { title: "Staff and shop", body: "Business accounts can add staff members. You can also sell products in your shop and buy stock from other providers." },
   { title: "Events", body: "See upcoming events from the Events page. They are a great place to be seen: keep your profile and photos fresh." },
   { title: "Stay safe", body: "Keep chats and payments inside iStylist so you are protected. Use Report if anything feels wrong." },
+  { id: "delete-account", audience: "both", title: "How do I delete my account?", link: "/delete-account", steps: [
+    "Open Profile and scroll to Delete My Account. You will be asked to type DELETE MY ACCOUNT and re-enter your password.",
+    "First finish or cancel any open bookings, deliver or cancel shop orders, hold or cancel events with sold tickets, and withdraw your wallet balance. The delete screen lists anything still open and the button stays off until it is clear.",
+    "When you delete, your services, shop items, events and posts are removed and you no longer appear in search or anywhere on iStylist. Payment and dispute records we must keep stay on file.",
+    "Cannot sign in? Email support@istylist.online from your account email with the subject: Delete my account.",
+  ] },
 ];

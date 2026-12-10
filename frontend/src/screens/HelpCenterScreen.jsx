@@ -1,3 +1,4 @@
+import { API_BASE } from "@/utils/constants";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -41,6 +42,11 @@ export default function HelpCenterScreen() {
                   <li key={s}>{s}</li>
                 ))}
               </ol>
+              {t.link && (
+                <a className="inline-block mt-2 text-sm underline text-purple-700" href={`${API_BASE.replace(/\/api\/?$/, "")}${t.link}`} target="_blank" rel="noreferrer">
+                  Read the full account deletion process
+                </a>
+              )}
             </details>
           </CardContent>
         </Card>

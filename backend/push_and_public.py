@@ -133,9 +133,20 @@ def register_push_and_public(app, api_router: APIRouter, supabase) -> None:
     async def public_delete():
         e = html.escape(SUPPORT_EMAIL)
         return _page("Delete your account", (
-            "<p><b>In the app:</b> Settings → Account → Delete account. Your profile, posts and messages "
-            "are removed or anonymised.</p>"
-            "<p>Records we must keep (for example payment and dispute records) are retained as required by law. "
-            "Withdraw any wallet balance before deleting.</p>"
+            "<h2>How to delete your account</h2>"
+            "<ol>"
+            "<li><b>Finish what is open.</b> Complete or cancel open bookings, deliver or cancel shop orders, "
+            "hold or cancel events that have sold tickets, and withdraw any wallet balance (withdrawals still being processed must finish first).</li>"
+            "<li><b>In the app or on the website:</b> open Profile (website) or Settings (app) and choose Delete account. "
+            "Type <code>DELETE MY ACCOUNT</code> (website) and enter your password to confirm. "
+            "If something is still open, the screen lists it and the button stays off until it is done.</li>"
+            "<li><b>Done.</b> You are signed out and cannot sign in again.</li>"
+            "</ol>"
+            "<h2>What happens to your data</h2>"
+            "<ul>"
+            "<li>Your profile, services, packages, shop items, events and posts are removed, and you no longer appear in search or anywhere on iStylist.</li>"
+            "<li>Your name, email and phone are removed or anonymised where the system allows.</li>"
+            "<li>Records we must keep, such as payment, wallet and dispute history, are retained as required by law.</li>"
+            "</ul>"
             f"<p><b>Cannot open the app?</b> Email <a href='mailto:{e}'>{e}</a> from your account email "
-            "with the subject “Delete my account”.</p>"))
+            "with the subject “Delete my account”. We will check what is open and help you finish it.</p>"))

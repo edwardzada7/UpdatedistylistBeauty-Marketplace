@@ -198,6 +198,13 @@ const HomeScreen = () => {
           <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
             Welcome, {firstName}! 👋
           </h2>
+          {userData?.auth_id && (
+            <p className="mb-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 text-purple-700 text-xs font-semibold px-2.5 py-1" data-testid="customer-badge">
+                <User className="h-3 w-3" /> Customer
+              </span>
+            </p>
+          )}
           {userData?.auth_id && <MyUsernameChip />}
           <p className="text-sm text-gray-500 mb-1"><LiveClock /></p>
           <p className="text-gray-600 mb-3">
