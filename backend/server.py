@@ -240,6 +240,7 @@ from shop_bundle_routes import BundleLine
 class ShopOrderItem(BaseModel):
     product_id: int
     quantity: int = Field(..., ge=1)
+    listing_id: Optional[int] = None
 
 class ShopOrderCreate(BaseModel):
     customer_auth_id: str
@@ -10343,6 +10344,17 @@ async def _notify_shop_order(order_id: int, event: str, status_value: Optional[s
         logging.warning(f"[shop-order-notify] {event} for order {order_id} failed: {e}")
 
 
+def _insert_order_item(row: dict) -> None:
+    """Insert an order line; if the newer columns (listing_id, bundle_id) are not in the database yet, save without them."""
+    try:
+        supabase.table("shop_order_items").insert(row).execute()
+    except Exception:
+        slim = {k: v for k, v in row.items() if k not in ("listing_id", "bundle_id")}
+        if slim == row:
+            raise
+        supabase.table("shop_order_items").insert(slim).execute()
+
+
 def _expand_bundles(lines, buyer_auth_id):
     """Order lines for bundles in a cart (see shop_bundle_routes). Empty when there are none."""
     if not lines:
@@ -10383,11 +10395,14 @@ async def create_shop_order(order: ShopOrderCreate):
             "quantity": quantity,
             "unit_price": unit_price,
             "total_price": total_price,
+            **({"listing_id": item.listing_id} if item.listing_id else {}),
         })
 
     for bl in _expand_bundles(order.bundles, order.customer_auth_id):
         total_amount += bl["total_price"]
         items_data.append(bl)
+    from shop_stock import check_available
+    check_available(supabase, items_data)
     total_amount = round(total_amount, 2)
     try:
         order_data = {
@@ -10404,11 +10419,11 @@ async def create_shop_order(order: ShopOrderCreate):
             raise HTTPException(status_code=500, detail="Failed to create shop order")
         created_order = order_response.data[0]
         for item_data in items_data:
-            supabase.table("shop_order_items").insert({
+            _insert_order_item({
                 "order_id": created_order["id"],
                 **item_data,
                 "created_at": datetime.utcnow().isoformat(),
-            }).execute()
+            })
 
         await _notify_shop_order(created_order["id"], "placed")
         return _load_shop_order(created_order["id"])
@@ -10493,10 +10508,13 @@ async def create_guest_shop_order(order: GuestShopOrderCreate, request: Request)
         unit_price = float(product.get("price", 0) or 0)
         line_total = round(unit_price * item.quantity, 2)
         total_amount += line_total
-        items_data.append({"product_id": item.product_id, "quantity": item.quantity, "unit_price": unit_price, "total_price": line_total})
+        items_data.append({"product_id": item.product_id, "quantity": item.quantity, "unit_price": unit_price, "total_price": line_total,
+                           **({"listing_id": item.listing_id} if item.listing_id else {})})
     for bl in _expand_bundles(order.bundles, None):
         total_amount += bl["total_price"]
         items_data.append(bl)
+    from shop_stock import check_available
+    check_available(supabase, items_data)
     total_amount = round(total_amount, 2)
     if total_amount <= 0:
         raise HTTPException(status_code=400, detail="Order total must be greater than zero")
@@ -10514,7 +10532,7 @@ async def create_guest_shop_order(order: GuestShopOrderCreate, request: Request)
         raise HTTPException(status_code=500, detail="Could not create the order")
     order_row = created.data[0]
     for it in items_data:
-        supabase.table("shop_order_items").insert({"order_id": order_row["id"], **it, "created_at": now_iso}).execute()
+        _insert_order_item({"order_id": order_row["id"], **it, "created_at": now_iso})
 
     reference = f"istylist_shop_order_{uuid.uuid4().hex[:12]}"
     payload = {
@@ -10745,6 +10763,9 @@ async def update_shop_order(
                                               metadata={"order_id": order_id})
             except Exception:  # noqa: BLE001
                 pass
+        if order_update.status in ("canceled", "refunded") and order_update.status != existing.get("status"):
+            from shop_stock import restore_stock
+            restore_stock(supabase, order_id)  # puts back only what payment took
         if order_update.status is not None and order_update.status != existing.get("status"):
             await _notify_shop_order(order_id, "status", order_update.status)
         return _load_shop_order(order_id)
@@ -10950,6 +10971,8 @@ async def verify_paystack_shop_payment(reference: str = Query(..., description="
                     if prior and amount_naira + 0.5 < expected:
                         logging.error(f"Shop payment {reference}: paid {amount_naira} < order total {expected}; not confirming")
                         return {"status": "amount_mismatch", "message": "Paid amount does not match the order total. Contact support.", "reference": reference, "amount": amount_naira}
+                    from shop_stock import take_stock
+                    take_stock(supabase, int(order_id))
                     supabase.table("shop_orders").update({
                         "status": "confirmed",
                         "payment_reference": reference,
