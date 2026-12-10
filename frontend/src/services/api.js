@@ -68,6 +68,7 @@ export const usersAPI = {
   update: (id, data) => api.put(`/users/${id}`, data),
   delete: (id) => api.delete(`/users/${id}`),
   // Phase 6 - Soft-delete the authenticated user's account
+  deleteCheck: () => api.get(`/me/delete-check`),
   deleteAccount: (authId, confirmationPhrase) =>
     api.post(`/users/delete-account`, {
       auth_id: authId,

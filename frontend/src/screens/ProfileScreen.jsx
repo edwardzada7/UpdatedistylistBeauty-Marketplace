@@ -50,6 +50,7 @@ const ProfileScreen = () => {
 
   // Phase 6 - Delete Account modal state
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBlockers, setDeleteBlockers] = useState(null); // null = checking, [] = free to delete
   const [deletePhrase, setDeletePhrase] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -297,6 +298,7 @@ const ProfileScreen = () => {
     } catch (err) {
       console.error("[delete-account] failed:", err);
       const detail = err?.response?.data?.detail;
+      if (detail?.blockers) setDeleteBlockers(detail.blockers);
       const msg = typeof detail === "string" ? detail : (detail?.message || err?.message || "Failed to delete account");
       toast.error(msg);
       setDeleteLoading(false);
@@ -796,7 +798,9 @@ const ProfileScreen = () => {
                 onClick={() => {
                   setDeletePhrase("");
                   setDeletePassword("");
+                  setDeleteBlockers(null);
                   setDeleteOpen(true);
+                  usersAPI.deleteCheck().then((r) => setDeleteBlockers(r.data?.blockers || [])).catch(() => setDeleteBlockers([]));
                 }}
                 variant="outline"
                 className="w-full text-red-700 border-red-400 hover:bg-red-100"
@@ -821,6 +825,20 @@ const ProfileScreen = () => {
                   and re-enter your password.
                 </DialogDescription>
               </DialogHeader>
+              {deleteBlockers && deleteBlockers.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="delete-blockers">
+                  <p className="font-semibold text-amber-900 mb-1">Please finish these first:</p>
+                  <ul className="space-y-1">
+                    {deleteBlockers.map((b) => (
+                      <li key={b.key} className="text-amber-900">
+                        <span className="font-medium">{b.label}{b.count > 1 ? ` (${b.count})` : ""}</span>
+                        <span className="block text-xs text-amber-800">{b.hint}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-amber-800 mt-2">When you delete, your services, shop items, events and posts are removed from iStylist.</p>
+                </div>
+              )}
               <div className="space-y-4 py-2">
                 <div>
                   <Label htmlFor="delete-phrase">
@@ -862,6 +880,7 @@ const ProfileScreen = () => {
                   onClick={handleDeleteAccount}
                   disabled={
                     deleteLoading ||
+                    (deleteBlockers || []).length > 0 ||
                     deletePhrase.trim() !== DELETE_CONFIRMATION_PHRASE ||
                     !deletePassword
                   }
