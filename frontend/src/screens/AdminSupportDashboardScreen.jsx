@@ -123,8 +123,15 @@ export default function AdminSupportDashboardScreen() {
   }, []);
 
   const handleSubmitReply = useCallback(async () => {
-    if (!selectedTicket || !user?.auth_id) return;
-    
+    // Admins sign in with the admin key, so there is usually no account to read an id from. That check
+    // used to stop the button silently; it is not needed.
+    if (!selectedTicket) return;
+    const statusChanged = newStatus !== selectedTicket.status;
+    if (!statusChanged && !replyText.trim() && !adminNotes.trim()) {
+      toast.info("Nothing to update yet: change the status or write a reply or note.");
+      return;
+    }
+
     try {
       setSubmitting(true);
       const payload = {
@@ -133,7 +140,7 @@ export default function AdminSupportDashboardScreen() {
         admin_notes: adminNotes || undefined,
       };
 
-      await supportAPI.adminUpdate(adminKey, selectedTicket.id, user.auth_id, payload);
+      await supportAPI.adminUpdate(adminKey, selectedTicket.id, user?.auth_id || "", payload);
       toast.success("Ticket updated successfully");
       setReplyDialogOpen(false);
       loadTickets(adminKey, activeTab === "all" ? null : activeTab);
