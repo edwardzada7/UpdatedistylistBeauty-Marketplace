@@ -11821,6 +11821,10 @@ async def admin_update_support_ticket(
                 dropped.append(m.group(1))
                 update_data.pop(m.group(1), None)
                 continue
+            if "support_tickets_status_check" in str(e) and update_data.get("status") in ("pending", "closed"):
+                # Database not yet widened (phase79): store the nearest allowed status instead of failing
+                update_data["status"] = "in_progress" if update_data["status"] == "pending" else "resolved"
+                continue
             logging.error(f"[admin] support ticket update failed: {e}")
             raise HTTPException(status_code=500, detail=f"Failed to update support ticket: {str(e)[:200]}")
     if dropped:

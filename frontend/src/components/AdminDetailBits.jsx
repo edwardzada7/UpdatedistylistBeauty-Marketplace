@@ -30,6 +30,7 @@ export function PersonBlock({ title, p }) {
       <KV label="Phone">{p.phone}</KV>
       <KV label="Location">{[p.location_address, p.city, p.country].filter(Boolean).join(", ")}</KV>
       <KV label="Joined">{p.created_at ? new Date(p.created_at).toLocaleDateString() : null}</KV>
+      {p.note ? <KV label="Note">{p.note}</KV> : null}
       <KV label="Auth ID"><span className="font-mono text-[10px]">{p.auth_id}</span></KV>
     </Section>
   );
