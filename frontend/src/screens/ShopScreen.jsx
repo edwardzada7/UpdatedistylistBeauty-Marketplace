@@ -1,3 +1,4 @@
+import ShopBundlesStrip from "@/components/ShopBundlesStrip";
 import GuestPromptBar from "@/components/GuestPromptBar";
 import ShopGuestChoice from "@/components/ShopGuestChoice";
 import { useEffect, useMemo, useState } from "react";
@@ -119,6 +120,7 @@ export default function ShopScreen() {
         ) : visible.length === 0 ? (
           <div className="text-center py-16 text-gray-500">{products.length === 0 ? "No products are available yet." : "No products match your search."}</div>
         ) : (
+          <ShopBundlesStrip />
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" data-testid="shop-grid">
             {visible.map((p) => (
               <Card

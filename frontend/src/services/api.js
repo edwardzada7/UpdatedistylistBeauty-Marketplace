@@ -841,3 +841,11 @@ export const bundlesAPI = {
   update: (id, body) => api.put(`/me/bundles/${id}`, body),
   remove: (id) => api.delete(`/me/bundles/${id}`),
 };
+
+export const shopBundlesAPI = {
+  list: (sellerAuthId) => api.get(`/shop/bundles`, { params: sellerAuthId ? { seller_auth_id: sellerAuthId } : {} }),
+  mine: () => api.get(`/me/shop-bundles`),
+  create: (body) => api.post(`/me/shop-bundles`, body),
+  update: (id, body) => api.put(`/me/shop-bundles/${id}`, body),
+  remove: (id) => api.delete(`/me/shop-bundles/${id}`),
+};

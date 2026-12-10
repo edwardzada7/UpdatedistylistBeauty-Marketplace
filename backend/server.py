@@ -10839,7 +10839,11 @@ def initialize_paystack_shop_payment(request: ShopPaystackInitRequest):
         raise HTTPException(status_code=404, detail="Shop order not found")
 
     reference = f"istylist_shop_order_{uuid.uuid4().hex[:12]}"
-    amount_kobo = int(request.amount * 100)
+    # Charge what the order really costs, never an amount supplied by the browser or app
+    server_total = float(order_response.data[0].get("total_amount") or 0)
+    if server_total > 0:
+        request.amount = server_total
+    amount_kobo = int(round(request.amount * 100))
     payload = {
         "email": request.email,
         "amount": amount_kobo,

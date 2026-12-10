@@ -1,3 +1,4 @@
+import ShopBundlesManager from "@/components/ShopBundlesManager";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ImageOff, Plus, Search, Store, Trash2 } from "lucide-react";
@@ -129,6 +130,7 @@ export default function ProviderShopScreen() {
         ) : tab === "shop" ? (
           <>
           <ReturnPolicyEditor />
+          <ShopBundlesManager products={shop.items} />
           {shop.items.length === 0 ? (
             <div className="text-center py-16 text-gray-500">
               <p className="font-medium text-gray-700">Your shop is empty</p>
