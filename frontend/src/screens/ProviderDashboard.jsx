@@ -11,8 +11,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Save, Store, Home, Car, DollarSign, Clock } from "lucide-react";
 
-import TourLauncher from "@/components/GuidedTour";
-
 const ProviderDashboard = () => {
   const { userData, providerData, isProvider } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -216,7 +214,6 @@ const ProviderDashboard = () => {
   
   return (
     <div className="min-h-screen bg-gray-50 pb-24 md:pb-4">
-      <TourLauncher role="provider" />
       {/* Header */}
       <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-6">
         <h1 className="text-2xl font-bold">Provider Dashboard</h1>

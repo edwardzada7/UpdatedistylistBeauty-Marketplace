@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
 import { HELP_TOPICS } from "@/content/helpTopics";
-import TourLauncher, { startTour } from "@/components/GuidedTour";
+import { GuidedTourModal } from "@/components/GuidedTour";
 
 export default function HelpCenterScreen() {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const { isProvider, providerData } = useAuth();
+  const [tourOpen, setTourOpen] = useState(false);
   const open = hash ? hash.slice(1) : null;
   const linked = open ? HELP_TOPICS.find((t) => t.id === open) : null;
   const [tab, setTab] = useState(
@@ -34,9 +35,9 @@ export default function HelpCenterScreen() {
       </div>
       <div className="flex items-center justify-between gap-2 bg-purple-50 border border-purple-100 rounded-xl p-3 mb-3">
         <p className="text-sm text-purple-900">New here? Take the guided tour with pictures and optional voice.</p>
-        <Button size="sm" onClick={() => startTour(isProvider ? "provider" : "customer")} data-testid="start-tour">Start tour</Button>
+        <Button size="sm" onClick={() => setTourOpen(true)} data-testid="start-tour">Start tour</Button>
       </div>
-      <TourLauncher role={isProvider ? "provider" : "customer"} />
+      {tourOpen && <GuidedTourModal role={isProvider ? "provider" : "customer"} onClose={() => setTourOpen(false)} />}
       {topics.map((t) => (
         <Card key={t.id} id={t.id} className="mb-2">
           <CardContent className="p-0">

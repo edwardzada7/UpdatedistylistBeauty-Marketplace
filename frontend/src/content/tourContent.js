@@ -121,4 +121,3 @@ const PROVIDER = [
 ];
 
 export const TOURS = { customer: CUSTOMER, provider: PROVIDER };
-export const tourSeenKey = (role) => `istylist:tour:${role}:seen`;
