@@ -110,6 +110,7 @@ export default function ShopScreen() {
 
       <div className="container mx-auto px-4 py-6 pb-24 md:pb-8">
         <div className="-mx-4"><SponsoredStrip types="product" title="Sponsored products" /></div>
+        {!loading && !error && <ShopBundlesStrip />}
         {loading ? (
           <LoadingSpinner message="Loading products..." />
         ) : error ? (
@@ -120,7 +121,6 @@ export default function ShopScreen() {
         ) : visible.length === 0 ? (
           <div className="text-center py-16 text-gray-500">{products.length === 0 ? "No products are available yet." : "No products match your search."}</div>
         ) : (
-          <ShopBundlesStrip />
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" data-testid="shop-grid">
             {visible.map((p) => (
               <Card
