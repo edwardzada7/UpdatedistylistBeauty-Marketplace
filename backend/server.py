@@ -748,6 +748,12 @@ async def delete_my_account(payload: DeleteAccountRequest):
             "deleted_at": user_row.get("deleted_at"),
         }
 
+    # 2b) Nothing may be owed to or by this account
+    from account_deletion import deletion_blockers, blocked_error, cleanup_after_delete
+    _blockers = deletion_blockers(supabase, payload.auth_id)
+    if _blockers:
+        raise blocked_error(_blockers)
+
     # 3) Soft-delete: try the full payload first; fall back if migration
     # hasn't been applied so the endpoint still returns a sane error.
     update_payload = {
@@ -769,6 +775,7 @@ async def delete_my_account(payload: DeleteAccountRequest):
             detail=f"Failed to delete account: {e}"
         )
 
+    cleanup_after_delete(supabase, payload.auth_id, user_row.get("id"))
     logging.info(f"[delete-account] soft-deleted user auth_id={payload.auth_id}")
     return {
         "ok": True,
@@ -796,6 +803,11 @@ def delete_user_by_auth_id(auth_id: str):
     if not res.data:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     user_row = res.data[0]
+    from account_deletion import deletion_blockers, blocked_error, cleanup_after_delete
+    if user_row.get("is_deleted") is not True:
+        _blockers = deletion_blockers(supabase, auth_id)
+        if _blockers:
+            raise blocked_error(_blockers)
     deleted_at = datetime.now(timezone.utc).isoformat()
     try:
         supabase.table("users").update({"is_deleted": True, "deleted_at": deleted_at}).eq("auth_id", auth_id).execute()
@@ -805,6 +817,7 @@ def delete_user_by_auth_id(auth_id: str):
             raise HTTPException(status_code=503, detail="Account deletion not provisioned. Apply phase6_account_deletion.sql migration.")
         logging.error(f"[delete-by-auth] update failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to delete account")
+    cleanup_after_delete(supabase, auth_id, user_row.get("id"))
     # Best-effort scrub of personal details (columns/constraints may differ).
     try:
         supabase.table("users").update({
@@ -5293,8 +5306,8 @@ def get_providers_with_services(
         def _load_stylists():
             # location columns need the phase34 migration
             for cols in (
-                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code, gender)",
-                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code)",
+                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code, gender, is_deleted)",
+                "*, users!stylists_user_id_fkey(name, email, latitude, longitude, area_id, city, country_code, is_deleted)",
                 "*, users!stylists_user_id_fkey(name, email)",
             ):
                 try:
@@ -5352,6 +5365,8 @@ def get_providers_with_services(
 
         for stylist in (dict(r) for r in loaded["stylists"]):
             provider_id = stylist["user_id"]
+            if (stylist.get("users") or {}).get("is_deleted") is True:
+                continue  # deleted accounts are not listed anywhere
             
             active_services = []
             for svc in services_by_stylist.get(provider_id, []):
@@ -5554,12 +5569,14 @@ def get_provider_full_profile(provider_id: int):
         
         # Try to fetch user's additional fields (gender, city, country) if they exist
         user_extra = {}
+        _gone = False
         try:
             user_response = supabase.table("users").select("*").eq(
                 "id", stylist.get("user_id")
             ).execute()
             if user_response.data:
                 user_data = user_response.data[0]
+                _gone = user_data.get("is_deleted") is True
                 user_extra = {
                     "gender": user_data.get("gender"),
                     "city": user_data.get("city"),
@@ -5571,6 +5588,8 @@ def get_provider_full_profile(provider_id: int):
         except Exception:
             # If columns don't exist, just continue without them
             pass
+        if _gone:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Provider not found")
         profile_photo = (
             stylist.get("profile_image_url") or stylist.get("photo_url") or stylist.get("avatar_url")
             or user_extra.pop("_photo", None)
@@ -11744,7 +11763,7 @@ def admin_list_support_tickets(
 
 
 @api_router.put("/admin/support/tickets/{ticket_id}")
-def admin_update_support_ticket(
+async def admin_update_support_ticket(
     ticket_id: int,
     body: SupportTicketUpdate,
     x_admin_key: str = Header(None, alias="X-ADMIN-KEY"),
@@ -11758,15 +11777,15 @@ def admin_update_support_ticket(
     if not admin_key or not x_admin_key or x_admin_key != admin_key:
         raise HTTPException(status_code=401, detail="Invalid or missing admin key")
 
-    # Fetch ticket
+    # Fetch ticket (a real lookup failure is reported as such, not as "not found")
     try:
-        ticket_resp = supabase.table("support_tickets").select("*").eq("id", ticket_id).single().execute()
-        ticket = ticket_resp.data
-        if not ticket:
-            raise HTTPException(status_code=404, detail="Support ticket not found")
+        rows = supabase.table("support_tickets").select("*").eq("id", ticket_id).limit(1).execute().data or []
     except Exception as e:
         logging.error(f"[admin] support ticket fetch failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Could not load the ticket: {e}")
+    if not rows:
         raise HTTPException(status_code=404, detail="Support ticket not found")
+    ticket = rows[0]
 
     # Build update
     update_data = {"updated_at": datetime.now(timezone.utc).isoformat()}
@@ -11795,10 +11814,10 @@ def admin_update_support_ticket(
         raise HTTPException(status_code=500, detail="Failed to update support ticket")
 
     # Send notification if user provided auth_id
-    if ticket.get("auth_id") and body.admin_reply:
+    if ticket.get("user_auth_id") and body.admin_reply:
         try:
-            create_notification(
-                user_auth_id=ticket.get("auth_id"),
+            await create_notification(
+                recipient_auth_id=ticket.get("user_auth_id"),
                 notification_type="support_reply",
                 title="Support Team Replied",
                 message=f"Your support ticket #{ticket_id} has a new reply from our team.",
@@ -11811,7 +11830,7 @@ def admin_update_support_ticket(
     _queue_email_notification(
         email_type="support_reply",
         recipient_email=ticket.get("email"),
-        recipient_auth_id=ticket.get("auth_id"),
+        recipient_auth_id=ticket.get("user_auth_id"),
         subject=f"Support Ticket #{ticket_id} - Response from iStylist",
         body=body.admin_reply or "Your support ticket has been updated.",
         metadata={"ticket_id": ticket_id}
@@ -12168,6 +12187,12 @@ try:
         register_bundle_routes(api_router, supabase, parse_service_record)
     except Exception as e:
         logging.warning(f"bundle routes not loaded: {e}")
+
+    try:
+        from account_deletion import register_deletion_routes
+        register_deletion_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"deletion routes not loaded: {e}")
 
     try:
         from prefs_routes import register_prefs_routes
