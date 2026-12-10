@@ -12,7 +12,15 @@ const normalizeProduct = (p) => ({
   category_label: p.main_category || p.category || null,
 });
 
-export const lineKey = (l) => `${l.productId}:${l.sellerListingId ?? l.sellerId ?? "legacy"}`;
+export const lineKey = (l) => (l.bundleId ? `bundle:${l.bundleId}` : `${l.productId}:${l.sellerListingId ?? l.sellerId ?? "legacy"}`);
+const splitLines = (lines) => ({
+  items: lines.filter((l) => !l.bundleId).map((l) => ({
+    product_id: Number(l.productId),
+    quantity: Number(l.quantity),
+    ...(l.sellerListingId ? { listing_id: Number(l.sellerListingId) } : {}),
+  })),
+  bundles: lines.filter((l) => l.bundleId).map((l) => ({ bundle_id: Number(l.bundleId), quantity: Number(l.quantity) })),
+});
 
 export const shopApi = {
   /** Approved products as buyers see them: seller listings (price/stock per seller) plus legacy products. */
@@ -94,15 +102,12 @@ export const shopApi = {
   },
 
   async createOrder({ customerAuthId, lines, shippingAddress, note }) {
-    const items = lines.map((l) => ({
-      product_id: Number(l.productId),
-      quantity: Number(l.quantity),
-      ...(l.sellerListingId ? { listing_id: Number(l.sellerListingId) } : {}),
-    }));
+    const { items, bundles } = splitLines(lines);
     const subtotal = lines.reduce((s, l) => s + Number(l.price) * Number(l.quantity), 0);
     const res = await api.post("/shop/orders", {
       customer_auth_id: customerAuthId,
       items,
+      bundles,
       payment_status: "pending",
       order_status: "pending",
       subtotal,
@@ -135,11 +140,7 @@ export const shopApi = {
 
   /** Guest checkout: server computes the total, returns the Paystack URL. */
   async createGuestOrder({ lines, name, email, phone, address, note }) {
-    const items = lines.map((l) => ({
-      product_id: Number(l.productId),
-      quantity: Number(l.quantity),
-      ...(l.sellerListingId ? { listing_id: Number(l.sellerListingId) } : {}),
-    }));
+    const { items, bundles } = splitLines(lines);
     const res = await api.post("/shop/guest-orders", {
       guest_name: name,
       guest_email: email,
@@ -147,6 +148,7 @@ export const shopApi = {
       shipping_address: address,
       note: note || undefined,
       items,
+      bundles,
       callback_url: `${window.location.origin}/shop/guest-order`,
     });
     return res.data || {};

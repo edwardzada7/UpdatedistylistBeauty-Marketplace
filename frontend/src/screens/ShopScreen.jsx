@@ -1,3 +1,4 @@
+import ShopBundlesStrip from "@/components/ShopBundlesStrip";
 import GuestPromptBar from "@/components/GuestPromptBar";
 import ShopGuestChoice from "@/components/ShopGuestChoice";
 import { useEffect, useMemo, useState } from "react";
@@ -109,6 +110,7 @@ export default function ShopScreen() {
 
       <div className="container mx-auto px-4 py-6 pb-24 md:pb-8">
         <div className="-mx-4"><SponsoredStrip types="product" title="Sponsored products" /></div>
+        {!loading && !error && <ShopBundlesStrip />}
         {loading ? (
           <LoadingSpinner message="Loading products..." />
         ) : error ? (
