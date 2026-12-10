@@ -17,7 +17,8 @@ ADD COLUMN IF NOT EXISTS admin_reply TEXT,
 ADD COLUMN IF NOT EXISTS replied_by UUID REFERENCES users(auth_id),
 ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ,
 ADD COLUMN IF NOT EXISTS resolved_by UUID REFERENCES users(auth_id),
-ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ;
+ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ,
+ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
 -- Add index for admin dashboard queries
 CREATE INDEX IF NOT EXISTS idx_support_tickets_status_created 
@@ -156,29 +157,12 @@ CREATE TRIGGER update_support_tickets_updated_at
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================================================
--- 7. RLS POLICIES (optional - for future direct Supabase client usage)
+-- 7. ROW LEVEL SECURITY
 -- ============================================================================
--- Note: Current app uses service role key, so RLS not strictly needed
--- but adding for future-proofing
-
--- Enable RLS
+-- The backend uses the service role key, which bypasses RLS. With RLS on and NO policies,
+-- the public (anon) key cannot read or write these tables, which is what we want.
 ALTER TABLE copyright_complaints ENABLE ROW LEVEL SECURITY;
 ALTER TABLE email_notifications ENABLE ROW LEVEL SECURITY;
-
--- Admin read all
-CREATE POLICY IF NOT EXISTS "Admin can view all copyright complaints"
-ON copyright_complaints FOR SELECT
-USING (true);  -- Backend service role has full access
-
--- Users can submit
-CREATE POLICY IF NOT EXISTS "Users can submit copyright complaints"
-ON copyright_complaints FOR INSERT
-WITH CHECK (true);
-
--- Email notifications - service role only
-CREATE POLICY IF NOT EXISTS "Service role can manage emails"
-ON email_notifications FOR ALL
-USING (true);
 
 -- ============================================================================
 -- MIGRATION COMPLETE
