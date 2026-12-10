@@ -234,13 +234,17 @@ class ShopReviewUpdate(BaseModel):
     rating: Optional[int] = Field(None, ge=1, le=5, description="Rating from 1 to 5")
     comment: Optional[str] = None
 
+from shop_bundle_routes import BundleLine
+
+
 class ShopOrderItem(BaseModel):
     product_id: int
     quantity: int = Field(..., ge=1)
 
 class ShopOrderCreate(BaseModel):
     customer_auth_id: str
-    items: List[ShopOrderItem]
+    items: List[ShopOrderItem] = []
+    bundles: List[BundleLine] = []
     shipping_address: Optional[str] = None
     note: Optional[str] = None
 
@@ -10339,13 +10343,21 @@ async def _notify_shop_order(order_id: int, event: str, status_value: Optional[s
         logging.warning(f"[shop-order-notify] {event} for order {order_id} failed: {e}")
 
 
+def _expand_bundles(lines, buyer_auth_id):
+    """Order lines for bundles in a cart (see shop_bundle_routes). Empty when there are none."""
+    if not lines:
+        return []
+    from shop_bundle_routes import make_helpers
+    return make_helpers(supabase, parse_product_record)[1](lines, buyer_auth_id)
+
+
 @api_router.post("/shop/orders", status_code=status.HTTP_201_CREATED)
 async def create_shop_order(order: ShopOrderCreate):
     """Create a new shop order."""
     _require_products_table()
     _require_shop_order_tables()
 
-    if not order.items:
+    if not order.items and not order.bundles:
         raise HTTPException(status_code=400, detail="Order must include at least one item")
 
     # Validate customer exists
@@ -10373,6 +10385,9 @@ async def create_shop_order(order: ShopOrderCreate):
             "total_price": total_price,
         })
 
+    for bl in _expand_bundles(order.bundles, order.customer_auth_id):
+        total_amount += bl["total_price"]
+        items_data.append(bl)
     total_amount = round(total_amount, 2)
     try:
         order_data = {
@@ -10411,7 +10426,8 @@ class GuestShopOrderCreate(BaseModel):
     guest_phone: str = Field(..., min_length=7, max_length=20)
     shipping_address: str = Field(..., min_length=8, max_length=400)
     note: Optional[str] = Field(None, max_length=500)
-    items: List[ShopOrderItem]
+    items: List[ShopOrderItem] = []
+    bundles: List[BundleLine] = []
     callback_url: Optional[str] = None
 
 
@@ -10446,7 +10462,7 @@ async def create_guest_shop_order(order: GuestShopOrderCreate, request: Request)
     headers = get_paystack_headers()
     if not headers:
         raise HTTPException(status_code=503, detail="Payment gateway not configured.")
-    if not order.items:
+    if not order.items and not order.bundles:
         raise HTTPException(status_code=400, detail="Your cart is empty")
     if len(order.items) > 40:
         raise HTTPException(status_code=400, detail="Too many items in one order")
@@ -10478,6 +10494,9 @@ async def create_guest_shop_order(order: GuestShopOrderCreate, request: Request)
         line_total = round(unit_price * item.quantity, 2)
         total_amount += line_total
         items_data.append({"product_id": item.product_id, "quantity": item.quantity, "unit_price": unit_price, "total_price": line_total})
+    for bl in _expand_bundles(order.bundles, None):
+        total_amount += bl["total_price"]
+        items_data.append(bl)
     total_amount = round(total_amount, 2)
     if total_amount <= 0:
         raise HTTPException(status_code=400, detail="Order total must be greater than zero")
@@ -12204,6 +12223,12 @@ try:
         register_bundle_routes(api_router, supabase, parse_service_record)
     except Exception as e:
         logging.warning(f"bundle routes not loaded: {e}")
+
+    try:
+        from shop_bundle_routes import register_shop_bundle_routes
+        register_shop_bundle_routes(api_router, supabase, parse_product_record)
+    except Exception as e:
+        logging.warning(f"shop bundle routes not loaded: {e}")
 
     try:
         from account_deletion import register_deletion_routes
