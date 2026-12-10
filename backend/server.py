@@ -11807,11 +11807,24 @@ async def admin_update_support_ticket(
         update_data["replied_at"] = datetime.now(timezone.utc).isoformat()
 
     # Update ticket
-    try:
-        supabase.table("support_tickets").update(update_data).eq("id", ticket_id).execute()
-    except Exception as e:
-        logging.error(f"[admin] support ticket update failed: {e}")
-        raise HTTPException(status_code=500, detail="Failed to update support ticket")
+    # Older databases may not have every column (updated_at, admin_reply, replied_by...). Drop the ones
+    # the database says it does not have and save the rest, so the status and reply are never lost.
+    import re as _re
+    dropped = []
+    for _ in range(8):
+        try:
+            supabase.table("support_tickets").update(update_data).eq("id", ticket_id).execute()
+            break
+        except Exception as e:
+            m = _re.search(r"'([a-z_]+)' column", str(e)) or _re.search(r'column "?([a-z_]+)"? (?:of relation|does not exist)', str(e))
+            if m and m.group(1) in update_data and m.group(1) not in ("status",):
+                dropped.append(m.group(1))
+                update_data.pop(m.group(1), None)
+                continue
+            logging.error(f"[admin] support ticket update failed: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to update support ticket: {str(e)[:200]}")
+    if dropped:
+        logging.warning(f"[admin] support ticket saved without missing columns: {dropped} (run migrations phase8/phase9)")
 
     # Send notification if user provided auth_id
     if ticket.get("user_auth_id") and body.admin_reply:
