@@ -34,10 +34,12 @@ def register_admin_detail_routes(api_router: APIRouter, supabase: Any) -> None:
             logger.info("admin details: %s list skipped: %s", table, exc)
             return []
 
-    def person(auth_id: Any = None, user_id: Any = None) -> Optional[Dict[str, Any]]:
+    def person(auth_id: Any = None, user_id: Any = None, email: Any = None) -> Optional[Dict[str, Any]]:
         u = one("users", "auth_id", str(auth_id), USER_FIELDS) if auth_id else None
         if not u and user_id:
             u = one("users", "id", user_id, USER_FIELDS)
+        if not u and email:
+            u = one("users", "email", str(email).strip().lower(), USER_FIELDS) or one("users", "email", str(email).strip(), USER_FIELDS)
         if not u:
             return None
         out = dict(u)
@@ -156,8 +158,19 @@ def register_admin_detail_routes(api_router: APIRouter, supabase: Any) -> None:
         if m:
             b = one("bookings", "id", int(m.group(1)))
             if b:
-                related["booking"] = {"booking": b, "customer": person(b.get("customer_auth_id")), "provider": person(b.get("provider_auth_id"))}
-        writer = person(t.get("user_auth_id")) if t.get("user_auth_id") else None
+                # A booking may store people as auth ids or as numeric user ids; try every form we know
+                cust = person(b.get("customer_auth_id"), b.get("customer_id"))
+                pv = b.get("provider_auth_id") or b.get("provider_id")
+                prov = person(b.get("provider_auth_id"), b.get("provider_id") if isinstance(b.get("provider_id"), int) else None)
+                if not prov and pv and not isinstance(pv, int):
+                    prov = person(pv)
+                if not prov and b.get("stylist_id"):
+                    sty = one("stylists", "id", b.get("stylist_id"), "user_id")
+                    prov = person(None, sty.get("user_id")) if sty else None
+                related["booking"] = {"booking": b, "customer": cust, "provider": prov}
+        writer = person(t.get("user_auth_id"), None, t.get("email"))
+        if not writer:  # not signed in or account gone: still show who wrote it
+            writer = {"name": t.get("name"), "email": t.get("email"), "note": "Not matched to an account"}
         earlier = []
         if t.get("user_auth_id"):
             earlier = [x for x in many("support_tickets", "user_auth_id", t["user_auth_id"], "id, subject, status, created_at", 20) if x["id"] != ticket_id]
