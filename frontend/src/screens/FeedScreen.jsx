@@ -238,7 +238,10 @@ export default function FeedScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-50 via-purple-50 to-indigo-50">
+    <div className="min-h-screen relative isolate bg-white">
+      {/* Soft, blurred balloon backdrop: it adds colour without pulling attention from the posts */}
+      <div aria-hidden className="fixed inset-0 -z-10 bg-cover bg-center scale-110" style={{ backgroundImage: "url(/feed-bg.jpg)", filter: "blur(14px)" }} />
+      <div aria-hidden className="fixed inset-0 -z-10 bg-white/80" />
       {/* Header */}
       <header className="bg-white shadow-sm border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between max-w-2xl">

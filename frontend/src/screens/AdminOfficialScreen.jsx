@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import CategoryPicker from "@/components/CategoryPicker";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -106,7 +107,7 @@ function PostTab({ adminKey }) {
   );
 }
 
-const EMPTY = { name: "", description: "", price: "", stock: "", main_category: "", forProviders: false, providerPrice: "" };
+const EMPTY = { name: "", description: "", price: "", stock: "", main_category: "", subcategory: "", forProviders: false, providerPrice: "" };
 
 function ShopTab({ adminKey }) {
   const [form, setForm] = useState(EMPTY);
@@ -136,6 +137,7 @@ function ShopTab({ adminKey }) {
     const price = Number(form.price);
     const stock = Number(form.stock);
     if (!form.name.trim() || !(price > 0) || !(stock >= 0) || form.stock === "") return toast.error("Name, price and stock are required");
+    if (!form.main_category) return toast.error("Choose a category so it shows in the shop");
     if (form.forProviders && !(Number(form.providerPrice) > 0)) return toast.error("Set the price providers pay");
     setBusy(true);
     try {
@@ -145,7 +147,9 @@ function ShopTab({ adminKey }) {
         price,
         stock: Math.floor(stock),
         image_urls: urls,
-        main_category: form.main_category.trim() || null,
+        main_category: form.main_category || null,
+        category: form.main_category || null,
+        subcategory: form.subcategory || null,
         provider_purchase_enabled: form.forProviders,
         provider_purchase_price: form.forProviders ? Number(form.providerPrice) : null,
       });
@@ -181,7 +185,7 @@ function ShopTab({ adminKey }) {
           <div><Label htmlFor="op-price">Customer price ({currencySymbol()})</Label><Input id="op-price" type="number" min="0" value={form.price} onChange={set("price")} /></div>
           <div><Label htmlFor="op-stock">Stock</Label><Input id="op-stock" type="number" min="0" value={form.stock} onChange={set("stock")} /></div>
         </div>
-        <div><Label htmlFor="op-cat">Category (optional)</Label><Input id="op-cat" value={form.main_category} onChange={set("main_category")} placeholder="e.g. Beauty" /></div>
+        <CategoryPicker main={form.main_category} sub={form.subcategory} onChange={(m, sc) => setForm((f) => ({ ...f, main_category: m, subcategory: sc }))} />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.forProviders} onChange={(e) => setForm((f) => ({ ...f, forProviders: e.target.checked }))} />
           Providers can buy this for their shop ("Buy for My Shop")
@@ -208,7 +212,7 @@ function ShopTab({ adminKey }) {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-medium truncate">{product?.name || `Product #${listing.product_id}`}</p>
-                <p className="text-xs text-gray-500">{formatMoney(listing.price)} · {listing.stock} in stock</p>
+                <p className="text-xs text-gray-500">{formatMoney(listing.price)} · {listing.stock} in stock · {product?.main_category || product?.category || "No category"}</p>
                 <div className="flex flex-wrap gap-1 mt-1">
                   <Badge className={product?.approved ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}>{product?.approved ? "Approved" : "Not approved"}</Badge>
                   <Badge className={String(listing.status).toLowerCase() === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"}>{listing.status || "active"}</Badge>
@@ -222,6 +226,7 @@ function ShopTab({ adminKey }) {
                     const v = window.prompt("New stock quantity", String(listing.stock));
                     if (v !== null && Number(v) >= 0) updateListing(listing, { stock: Math.floor(Number(v)) }, "Stock updated");
                   }}>Edit stock</Button>
+                  <Button size="sm" variant="outline" onClick={() => window.open(`/shop/${listing.product_id}?listing=${listing.id}`, "_blank", "noopener")} data-testid="official-view-product">View product</Button>
                 </div>
               </div>
             </div>
