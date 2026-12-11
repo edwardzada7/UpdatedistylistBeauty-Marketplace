@@ -67,8 +67,8 @@ function findTarget(selectors) {
 
 // Step-by-step tour. When a step is about a button on the screen, that button is highlighted;
 // otherwise (or if it is not on this screen size) the step shows as a picture card.
-export function GuidedTourModal({ role, onClose }) {
-  const steps = TOURS[role] || TOURS.customer;
+export function GuidedTourModal({ role, onClose, steps: customSteps }) {
+  const steps = customSteps || TOURS[role] || TOURS.customer;
   const navigate = useNavigate();
   const location = useLocation();
   const [i, setI] = useState(0);
