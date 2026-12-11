@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import LocationPicker from "@/components/LocationPicker";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import LearnCard from "@/components/LearnCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -360,6 +361,7 @@ const ProfileScreen = () => {
       {/* Content */}
       <div className="container mx-auto px-4 py-8 pb-24 sm:pb-8">
         <div className="max-w-2xl mx-auto space-y-6">
+          <LearnCard isProvider={isProvider} />
           {/* Profile Card */}
           <Card>
             <CardHeader>

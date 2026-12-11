@@ -233,6 +233,7 @@ const HomeScreen = () => {
         <div className={`w-full ${hidden.has("group") ? "hidden" : ""}`} style={{ order: orderOf("group") }}>
         {/* Group booking: a full card so it is easy to find */}
         <div
+          data-tour="group"
           className="max-w-5xl mx-auto mb-6 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-500 p-5 sm:p-6 text-white shadow-md"
           data-testid="group-booking-card"
         >

@@ -5,6 +5,7 @@ import ProviderQueue from "@/components/ProviderQueue";
 import React, { useState, useEffect, useCallback } from "react";
 import ThemePicker from "@/components/ThemePicker";
 import AppTour from "@/components/AppTour";
+import LearnCard from "@/components/LearnCard";
 import ProviderStarterChecklist from "@/components/ProviderStarterChecklist";
 import CreatorCalendar from "@/components/CreatorCalendar";
 import CreatorDashboardCard from "@/components/CreatorDashboardCard";
@@ -330,6 +331,7 @@ const StylistDashboard = () => {
 
       <div className="pb-6"><SeasonBanner /></div>
 
+      <div className="px-4 pt-4 max-w-5xl mx-auto"><LearnCard isProvider compact /></div>
       {/* Stats Cards */}
       <div className="px-4 -mt-4">
         <div className="grid grid-cols-3 gap-3">
