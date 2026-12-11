@@ -11,6 +11,7 @@ import { adminAPI } from "@/services/api";
 import { ADMIN_KEY_STORAGE } from "@/constants/adminAuth";
 import { formatMoney } from "@/utils/money";
 import { PhotoPicker } from "@/screens/AdminOfficialScreen";
+import CategoryPicker from "@/components/CategoryPicker";
 
 const errText = (e, fallback) => e?.response?.data?.detail || fallback;
 const STATE_LABEL = {
@@ -212,7 +213,7 @@ function SuppliersTab({ adminKey, onChanged }) {
 }
 
 /* --------------------------------------------------------------- Products */
-const EMPTY_PRODUCT = { name: "", description: "", price: "", cost_price: "", supplier_id: "", lead_days_min: "2", lead_days_max: "5", origin: "local", category: "" };
+const EMPTY_PRODUCT = { name: "", description: "", price: "", cost_price: "", supplier_id: "", lead_days_min: "2", lead_days_max: "5", origin: "local", main_category: "", subcategory: "" };
 
 function ProductsTab({ adminKey }) {
   const [list, setList] = useState([]);
@@ -236,10 +237,11 @@ function ProductsTab({ adminKey }) {
     if (!(price > 0)) return toast.error("Enter the selling price");
     if (!(cost >= 0) || form.cost_price === "") return toast.error("Enter your cost price");
     if (!form.supplier_id) return toast.error("Choose a supplier");
+    if (!form.main_category) return toast.error("Choose a category so it shows in the shop");
     if (!urls.length) return toast.error("Add at least one photo");
     const payload = {
       name: form.name.trim(), description: form.description, price, cost_price: cost, supplier_id: Number(form.supplier_id),
-      lead_days_min: Number(form.lead_days_min), lead_days_max: Number(form.lead_days_max), origin: form.origin, category: form.category || undefined, image_urls: urls,
+      lead_days_min: Number(form.lead_days_min), lead_days_max: Number(form.lead_days_max), origin: form.origin, main_category: form.main_category, category: form.main_category, subcategory: form.subcategory || undefined, image_urls: urls,
     };
     setBusy(true);
     try {
@@ -265,6 +267,7 @@ function ProductsTab({ adminKey }) {
           <div><Label>Selling price (₦)</Label><Input type="number" value={form.price} onChange={set("price")} /></div>
           <div><Label>Your cost (₦, private)</Label><Input type="number" value={form.cost_price} onChange={set("cost_price")} /></div>
         </div>
+        <CategoryPicker main={form.main_category} sub={form.subcategory} onChange={(m, sc) => setForm((f) => ({ ...f, main_category: m, subcategory: sc }))} />
         <Label>Supplier (private)</Label>
         <select className="border rounded-md h-10 px-2 w-full" value={form.supplier_id} onChange={set("supplier_id")}>
           <option value="">Choose a supplier</option>
@@ -295,13 +298,15 @@ function ProductsTab({ adminKey }) {
               <div className="font-medium">{p.name} {!p.approved && <Badge variant="outline">Hidden</Badge>}</div>
               <div className="text-xs text-gray-500">Sell {formatMoney(p.price)} · Cost {formatMoney(p.cost_price)} · Margin {formatMoney(p.margin)}</div>
               <div className="text-xs text-gray-500">{p.supplier?.name || "No supplier"} · {p.lead_days_min}-{p.lead_days_max} days · {p.origin}</div>
+              <div className={`text-xs ${p.main_category || p.category ? "text-gray-500" : "text-red-600 font-medium"}`}>{p.main_category || p.category || "No category: edit to show it in the shop"}</div>
             </div>
             <div className="flex flex-col gap-1">
               <Button size="sm" variant="outline" onClick={() => {
                 setEditing(p.product_id); setUrls(p.image_urls || []);
-                setForm({ name: p.name || "", description: p.description || "", price: String(p.price), cost_price: String(p.cost_price), supplier_id: p.supplier_id ? String(p.supplier_id) : "", lead_days_min: String(p.lead_days_min), lead_days_max: String(p.lead_days_max), origin: p.origin, category: p.category || "" });
+                setForm({ name: p.name || "", description: p.description || "", price: String(p.price), cost_price: String(p.cost_price), supplier_id: p.supplier_id ? String(p.supplier_id) : "", lead_days_min: String(p.lead_days_min), lead_days_max: String(p.lead_days_max), origin: p.origin, main_category: p.main_category || p.category || "", subcategory: p.subcategory || "" });
               }}>Edit</Button>
               <Button size="sm" variant="outline" onClick={() => toggle(p)}>{p.approved ? "Hide" : "Show"}</Button>
+              <Button size="sm" variant="outline" onClick={() => window.open(`/shop/${p.product_id}${p.listing_id ? `?listing=${p.listing_id}` : ""}`, "_blank", "noopener")} data-testid="dropship-view-product">View product</Button>
             </div>
           </div>
         ))}
