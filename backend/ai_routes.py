@@ -281,11 +281,11 @@ def register_ai_routes(api_router, supabase, current_auth_id):
                   "category_id (string or null), service_id (string or null), location (a Nigerian area/city/neighbourhood word or null), "
                   "max_price (integer naira or null), provider_type ('individual','business' or null), sort ('price-low','price-high','premium' or null), "
                   "summary (one short friendly sentence describing what you searched for), "
-                  "intent ('search' when they want to find a provider or service; 'help' when they ask HOW to do something, about fees, payments, bookings, the app, or anything that is not a search for a provider). "
+                  "intent ('search' when they want to find a provider or service; 'help' when they ask HOW to do something, what to do next or where to start (like 'what should I do now?'), about fees, payments, bookings, the app, or anything that is not a search for a provider). "
                   "Only use category_id and service_id values from this list, never invent ids:\n" + catalog_text)
         out = _json_of(await _ask(system, [{"role": "user", "content": body.query}], 250))
         if out.get("intent") == "help":
-            ans = await _help_answer([{"role": "user", "content": body.query}])
+            ans = await _help_answer([{"role": "user", "content": body.query}], authorization)
             return {"intent": "help", **ans}
         try:
             supabase.table("search_events").insert({}).execute()
@@ -309,12 +309,37 @@ def register_ai_routes(api_router, supabase, current_auth_id):
             "summary": str(out.get("summary") or "")[:160],
         }
 
-    async def _help_answer(msgs: List[Dict[str, str]]) -> Dict[str, Any]:
+    def _context(authorization: Optional[str]) -> str:
+        """A few facts about the signed-in person, so 'what should I do now?' gets a real, personal answer."""
+        if not authorization:
+            return "The person is not signed in: suggest creating an account, then browsing providers or the shop."
+        try:
+            aid = current_auth_id(authorization)
+            u = (supabase.table("users").select("role,name").eq("auth_id", aid).limit(1).execute().data or [{}])[0]
+            role = "provider" if u.get("role") == "stylist" else "customer"
+            lines = [f"Role: {role}."]
+            if role == "provider":
+                pend = supabase.table("bookings").select("id").eq("provider_id", aid).eq("status", "pending").limit(20).execute().data or []
+                conf = supabase.table("bookings").select("id").eq("provider_id", aid).eq("status", "confirmed").limit(20).execute().data or []
+                lines.append(f"Booking requests waiting for them to accept: {len(pend)}. Confirmed upcoming bookings: {len(conf)}.")
+            else:
+                pend = supabase.table("bookings").select("id").eq("customer_auth_id", aid).eq("status", "pending").limit(20).execute().data or []
+                conf = supabase.table("bookings").select("id").eq("customer_auth_id", aid).eq("status", "confirmed").limit(20).execute().data or []
+                lines.append(f"Their bookings waiting for the provider to accept: {len(pend)}. Confirmed upcoming bookings: {len(conf)}.")
+            return " ".join(lines)
+        except Exception:  # noqa: BLE001
+            return "Nothing is known about this person yet."
+
+    async def _help_answer(msgs: List[Dict[str, str]], authorization: Optional[str] = None) -> Dict[str, Any]:
         system = ("You are iStylist's helper inside the app. Answer briefly (under 100 words), warmly and plainly. "
                   "Use ONLY the facts below. If the answer is not covered, or it's about a refund, dispute, missing money, a ban, or anything needing account access, "
                   "do not guess: say the support team will help and set ticket to true. "
+                  "When someone asks what to do next, where to start, or 'what should I do now?', do NOT send them to support: give 2 to 3 concrete next steps "
+                  "that fit their situation below (for a new customer: find a provider and book; with a pending booking: wait for the provider or message them; "
+                  "with confirmed bookings: be ready on the day, use check-in; for a provider: accept waiting requests first, then keep services, hours and photos up to date, "
+                  "then post to the feed), and link to the screens where they can do it. "
                   "Never ask for passwords, card numbers or OTP codes. If someone says they are in danger, tell them to call 112 and use the SOS button on their booking.\n\n"
-                  + SUPPORT_FACTS + "\n\n" + ANSWER_RULES)
+                  + SUPPORT_FACTS + "\n\nAbout this person: " + _context(authorization) + "\n\n" + ANSWER_RULES)
         return _answer_payload(await _ask(system, msgs, 400))
 
     @api_router.post("/ai/support")
@@ -326,4 +351,4 @@ def register_ai_routes(api_router, supabase, current_auth_id):
             msgs.pop(0)
         if not msgs:
             raise HTTPException(400, "Ask a question first")
-        return await _help_answer(msgs)
+        return await _help_answer(msgs, authorization)
