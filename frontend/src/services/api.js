@@ -527,6 +527,18 @@ export const adminAPI = {
     updateListing: (adminKey, listingId, payload) =>
       api.put(`/admin/official/listings/${listingId}`, payload, withAdminKey(adminKey)),
   },
+  dropship: {
+    suppliers: (k) => api.get("/admin/dropship/suppliers", withAdminKey(k)),
+    saveSupplier: (k, id, payload) => (id ? api.put(`/admin/dropship/suppliers/${id}`, payload, withAdminKey(k)) : api.post("/admin/dropship/suppliers", payload, withAdminKey(k))),
+    products: (k) => api.get("/admin/dropship/products", withAdminKey(k)),
+    createProduct: (k, payload) => api.post("/admin/dropship/products", payload, withAdminKey(k)),
+    updateProduct: (k, id, payload) => api.put(`/admin/dropship/products/${id}`, payload, withAdminKey(k)),
+    orders: (k, state) => api.get(`/admin/dropship/orders${state ? `?state=${state}` : ""}`, withAdminKey(k)),
+    orderAction: (k, id, payload) => api.patch(`/admin/dropship/orders/${id}`, payload, withAdminKey(k)),
+    balances: (k) => api.get("/admin/dropship/balances", withAdminKey(k)),
+    items: (k, supplierId, state) => api.get(`/admin/dropship/items?${supplierId != null ? `supplier_id=${supplierId}&` : ""}${state ? `state=${state}` : ""}`, withAdminKey(k)),
+    pay: (k, payload) => api.post("/admin/dropship/items/pay", payload, withAdminKey(k)),
+  },
   shopServices: {
     list: (adminKey, statusFilter = "all", limit = 100, offset = 0) => {
       const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
