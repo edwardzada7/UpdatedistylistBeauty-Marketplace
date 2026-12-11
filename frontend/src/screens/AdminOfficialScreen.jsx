@@ -21,7 +21,7 @@ const toBase64 = (file) =>
   });
 
 /** Picks up to `max` photos, uploads them through the admin endpoint and keeps their public URLs. */
-function PhotoPicker({ adminKey, urls, setUrls, max = 5 }) {
+export function PhotoPicker({ adminKey, urls, setUrls, max = 5 }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
 

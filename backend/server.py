@@ -12405,6 +12405,13 @@ try:
     except Exception as _oe:
         logging.warning("[startup] official shop routes NOT registered: %s", _oe)
 
+    try:
+        from dropship_routes import register_dropship_routes
+        register_dropship_routes(api_router, supabase)
+        logging.info("[startup] dropship routes registered")
+    except Exception as _de:
+        logging.warning("[startup] dropship routes NOT registered: %s", _de)
+
     from push_and_public import register_push_and_public
     register_push_and_public(app, api_router, supabase)
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import DropshipTracker from "@/components/DropshipTracker";
 import GuestBadge from "@/components/GuestBadge";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
@@ -73,6 +74,7 @@ export default function GuestShopOrderScreen() {
               ))}
               <p className="font-semibold pt-1">Total {formatNaira(order.total_amount)}</p>
             </div>
+            <DropshipTracker orderId={order.id} token={params.get("t")} />
             <p className="text-xs text-gray-500 mt-3">Bookmark this page or use the link in your email to check progress anytime.</p>
             <div className="flex flex-col gap-2 mt-5">
               <Button className="bg-pink-600 hover:bg-pink-700" onClick={() => navigate("/signup")}>Create an account</Button>

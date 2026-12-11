@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { formatNaira } from "@/screens/ShopScreen";
 import ShopHeader from "@/components/ShopHeader";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import DropshipTracker from "@/components/DropshipTracker";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 
 const STATUS_STYLE = {
@@ -76,6 +77,7 @@ export default function ShopOrdersScreen() {
                     </div>
                   ))}
                 </div>
+                <DropshipTracker orderId={o.id} />
                 <div className="flex justify-between border-t mt-3 pt-3 font-bold">
                   <span>Total</span>
                   <span>{formatNaira(o.total_amount)}</span>

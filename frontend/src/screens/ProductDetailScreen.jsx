@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DeliveryEstimate from "@/components/DeliveryEstimate";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ImageOff, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import { toast } from "sonner";
@@ -145,6 +146,7 @@ export default function ProductDetailScreen() {
             </p>
           )}
           <p className="text-3xl font-bold text-pink-600 mt-4">{formatNaira(product.price)}</p>
+          <DeliveryEstimate productId={product.id} />
           <p className={`text-sm mt-1 ${stock <= 3 ? "text-orange-600" : "text-gray-500"}`}>{stock > 0 ? (stock <= 3 ? `Only ${stock} left` : `${stock} in stock`) : "Out of stock"}</p>
 
           {product.description && <p className="mt-4 text-gray-700 whitespace-pre-line">{product.description}</p>}
