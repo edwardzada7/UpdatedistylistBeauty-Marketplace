@@ -1,0 +1,76 @@
+// Short guide for each main page. First matching rule wins. `target` = CSS selectors of the real button to highlight.
+const nav = (n) => [`[data-testid="nav-${n}"]`];
+const s = (scene, title, text, target) => ({ scene, title, text, say: text, ...(target ? { target } : {}) });
+
+export const SCREEN_GUIDES = [
+  { match: /^\/(user\/)?bookings$|^\/bookings$/, name: "My bookings", steps: [
+    s("calendar", "Your bookings", "Upcoming and past bookings are listed here. Open one to see details, reschedule or cancel.", nav("bookings")),
+    s("shield", "After the service", "Confirm it is done and leave a review. If something went wrong, report it and our team will help."),
+  ] },
+  { match: /^\/bookings\/[^/]+$/, name: "Booking details", steps: [
+    s("calendar", "Your booking", "See the time, price and status. You can message the provider, reschedule or cancel here."),
+  ] },
+  { match: /^\/(user\/)?wallet$/, name: "Wallet", steps: [
+    s("wallet", "Your wallet", "See your balance and history. Top up to pay faster. Refunds and withdrawals are checked by our team, then sent to your bank."),
+  ] },
+  { match: /^\/(user\/)?(providers|stylists)$|^\/user\/services$|^\/services$/, name: "Find providers", steps: [
+    s("search", "Find a provider", "Search or filter by service, area, price and rating.", nav("providers")),
+    s("booking", "Open a profile", "Tap a provider to see services, photos and reviews, then book."),
+  ] },
+  { match: /^\/(user\/)?(providers|stylists)\/[^/]+$|^\/provider\/[^/]+$/, name: "Provider profile", steps: [
+    s("profile", "About this provider", "Check their photos, reviews and verification before you book."),
+    s("services", "Pick services", "Tick one or more services, or choose a package, then continue."),
+    s("booking", "Choose a time and pay", "Pick a free time and pay. Your money is held safely until the service is done."),
+  ] },
+  { match: /^\/(user\/)?feed/, name: "Feed", steps: [
+    s("feed", "Inspiration feed", "Scroll photos and videos from providers. Like, comment and open a post to book the provider."),
+  ] },
+  { match: /^\/(user\/)?shop$/, name: "Shop", steps: [
+    s("shop", "Shop products", "Browse products and bundles. Add what you like to your cart.", nav("shop")),
+    s("wallet", "Checkout", "Review your cart, enter delivery details and pay. Track your order afterwards."),
+  ] },
+  { match: /^\/shop\/cart$/, name: "Cart", steps: [
+    s("shop", "Your cart", "Change quantities or remove items, then check out."),
+  ] },
+  { match: /^\/(shop|user)\/orders$/, name: "Orders", steps: [
+    s("shop", "Your orders", "Open an order to see its status and delivery updates."),
+  ] },
+  { match: /^\/groups$|^\/groups\/new$|^\/groups\/[^/]+$/, name: "Group booking", steps: [
+    s("group", "Group booking", "Plan a wedding or event. Add people and services, and each person accepts their own part."),
+  ] },
+  { match: /^\/profile$/, name: "Your profile", steps: [
+    s("profile", "Your profile", "Edit your details and photo, set your location and manage your account.", nav("profile")),
+    s("shield", "Safety and help", "Find the help centre, privacy and account options here."),
+  ] },
+  { match: /^\/notifications$/, name: "Notifications", steps: [
+    s("shield", "Your updates", "Booking changes, payments and messages show up here. Open one to act on it."),
+  ] },
+  // ---- provider ----
+  { match: /^\/provider\/bookings$/, name: "Bookings", providerOnly: true, steps: [
+    s("booking", "Handle bookings", "Accept new requests, serve your client, then mark the booking complete so you get paid.", nav("bookings")),
+  ] },
+  { match: /^\/provider\/services$|^\/my-services$/, name: "Services", providerOnly: true, steps: [
+    s("services", "Your services", "List each service with a price and how long it takes. Bundle services into packages to sell more.", nav("services")),
+  ] },
+  { match: /^\/provider\/availability$/, name: "Hours", providerOnly: true, steps: [
+    s("clock", "Set your hours", "Choose the days and times you work. Customers can only book times you are free."),
+  ] },
+  { match: /^\/provider\/staff$/, name: "Staff", providerOnly: true, steps: [
+    s("profile", "Your team", "Add staff so clients can book a specific person."),
+  ] },
+  { match: /^\/provider\/shop/, name: "Your shop", providerOnly: true, steps: [
+    s("shop", "Sell products", "Add products with clear photos and prices. Bundles sell several items at one price.", nav("shop")),
+  ] },
+  { match: /^\/provider\/growth$|^\/provider\/promote/, name: "Grow your business", providerOnly: true, steps: [
+    s("shield", "Grow your business", "Promote your profile and use these tools to get more views and bookings."),
+  ] },
+  { match: /^\/profile\/kyc$/, name: "Verify your ID", steps: [
+    s("shield", "Get verified", "Upload a valid ID and a clear photo. Verified providers are trusted more."),
+  ] },
+  { match: /^\/(provider\/dashboard|dashboard)$/, name: "Dashboard", providerOnly: true, steps: [
+    s("booking", "Your business at a glance", "See new bookings, earnings and what needs your attention today."),
+  ] },
+];
+
+export const guideForPath = (path, isProvider) =>
+  SCREEN_GUIDES.find((g) => g.match.test(path) && (!g.providerOnly || isProvider)) || null;
