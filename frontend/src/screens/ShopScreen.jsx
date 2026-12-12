@@ -60,6 +60,11 @@ export default function ShopScreen() {
     );
   }, [products, query, category]);
 
+  // iStylist's own products are grouped in an "iStylist Store" section; the grid holds everything else.
+  const isOfficial = (p) => p.seller_type === "official" || p.seller_type === "platform";
+  const storeItems = useMemo(() => visible.filter(isOfficial), [visible]);
+  const gridItems = useMemo(() => visible.filter((p) => !isOfficial(p)), [visible]);
+
   const quickAdd = (e, p) => {
     e.stopPropagation();
     if (isProvider) {
@@ -111,6 +116,26 @@ export default function ShopScreen() {
       <div className="container mx-auto px-4 py-6 pb-24 md:pb-8">
         <div className="-mx-4"><SponsoredStrip types="product" title="Sponsored products" /></div>
         {!loading && !error && <ShopBundlesStrip />}
+        {!loading && !error && storeItems.length > 0 && (
+          <section className="mb-6" data-testid="istylist-store">
+            <h2 className="text-lg font-bold text-gray-900">iStylist Store</h2>
+            <p className="text-xs text-gray-500 mb-3">Sold and guaranteed by iStylist</p>
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {storeItems.map((p) => (
+                <Card key={`store-${p.id}-${p.seller_listing_id || "legacy"}`} className="w-40 shrink-0 overflow-hidden cursor-pointer hover:shadow-lg transition-shadow"
+                  onClick={() => navigate(`/shop/${p.id}${p.seller_listing_id ? `?listing=${p.seller_listing_id}` : ""}`)}>
+                  <div className="aspect-square bg-gray-100 flex items-center justify-center overflow-hidden">
+                    {p.image_urls[0] ? <img src={p.image_urls[0]} alt={p.name} loading="lazy" className="w-full h-full object-cover" /> : <ImageOff className="h-8 w-8 text-gray-300" />}
+                  </div>
+                  <CardContent className="p-2">
+                    <h3 className="font-semibold text-xs line-clamp-2 min-h-[2rem]">{p.name}</h3>
+                    <span className="font-bold text-sm text-pink-600">{formatNaira(p.price)}</span>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
         {loading ? (
           <LoadingSpinner message="Loading products..." />
         ) : error ? (
@@ -122,7 +147,7 @@ export default function ShopScreen() {
           <div className="text-center py-16 text-gray-500">{products.length === 0 ? "No products are available yet." : "No products match your search."}</div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" data-testid="shop-grid">
-            {visible.map((p) => (
+            {gridItems.map((p) => (
               <Card
                 key={`${p.id}-${p.seller_listing_id || "legacy"}`}
                 className="overflow-hidden cursor-pointer hover:shadow-lg transition-shadow"

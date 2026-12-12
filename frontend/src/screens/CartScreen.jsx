@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { shopApi, lineKey } from "@/services/shopApi";
 import { setPendingGuestOrder, saveGuestShopOrder } from "@/utils/guestShop";
 import { formatNaira } from "@/screens/ShopScreen";
+import DropshipReturnsNotice from "@/components/DropshipReturnsNotice";
 import ShopHeader from "@/components/ShopHeader";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 
@@ -154,6 +155,8 @@ export default function CartScreen() {
             </div>
           ))}
         </div>
+
+        <DropshipReturnsNotice productIds={lines.filter((l) => !l.bundleId && l.productId != null).map((l) => l.productId)} />
 
         <div className="bg-white rounded-xl border p-4">
           <div className="flex justify-between text-lg font-bold">
