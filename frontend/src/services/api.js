@@ -463,6 +463,16 @@ const withAdminKey = (adminKey) => ({
   headers: { "X-ADMIN-KEY": adminKey },
 });
 
+export const feedbackAPI = {
+  send: (payload) => api.post("/feedback", payload),
+  given: (refType, refId) => api.get("/feedback/given", { params: { ref_type: refType, ref_id: refId } }),
+  admin: {
+    list: (k, params = {}) => api.get("/admin/feedback", { ...withAdminKey(k), params }),
+    summary: (k) => api.get("/admin/feedback/summary", withAdminKey(k)),
+    update: (k, id, payload) => api.patch(`/admin/feedback/${id}`, payload, withAdminKey(k)),
+  },
+};
+
 // Boosts and Pro subscription (purchases happen on the web only)
 export const promoAPI = {
   plans: () => api.get("/promo/plans"),

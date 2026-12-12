@@ -26,7 +26,8 @@ export default function HelpCenterScreen() {
         <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label="Back">
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <h1 className="text-xl font-semibold">Help Center</h1>
+        <h1 className="text-xl font-semibold flex-1">Help Center</h1>
+        <Button variant="outline" size="sm" onClick={() => navigate("/feedback")}>Send feedback</Button>
       </div>
       <div className="flex gap-2 mb-4">
         <Button variant={tab === "customer" ? "default" : "outline"} onClick={() => setTab("customer")}>I book services</Button>

@@ -486,6 +486,13 @@ export default function AdminDashboardScreen() {
             iStylist Official →
           </button>
           <button
+            onClick={() => navigate("/admin/feedback")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-yellow-600 text-white hover:bg-yellow-700 text-sm font-medium"
+            data-testid="admin-feedback-link"
+          >
+            Feedback →
+          </button>
+          <button
             onClick={() => navigate("/admin/dropship")}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-medium"
             data-testid="admin-dropship-link"
