@@ -17,7 +17,7 @@ import { formatMoney } from "@/utils/money";
  * value:    { mode: "in_store" | "home", address, latitude, longitude, quote }
  * onChange: (next value)
  */
-export default function HomeVisitCard({ providerId, radiusKm, feePerKm, value, onChange }) {
+export default function HomeVisitCard({ providerId, radiusKm, feePerKm, rates = [], value, onChange }) {
   const { userData } = useAuth();
   const [locating, setLocating] = useState(false);
   const [quoting, setQuoting] = useState(false);
@@ -31,7 +31,7 @@ export default function HomeVisitCard({ providerId, radiusKm, feePerKm, value, o
 
   // Ask the server whether the provider can come to this point
   useEffect(() => {
-    if (value.mode !== "home" || !hasPoint) return undefined;
+    if (value.mode !== "home" || !hasPoint || value.rate) return undefined;
     let cancelled = false;
     setQuoting(true);
     bookingsAPI
@@ -43,7 +43,7 @@ export default function HomeVisitCard({ providerId, radiusKm, feePerKm, value, o
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value.mode, value.latitude, value.longitude, providerId]);
+  }, [value.mode, value.latitude, value.longitude, value.rate, providerId]);
 
   const useGps = async () => {
     setLocating(true);
@@ -101,7 +101,7 @@ export default function HomeVisitCard({ providerId, radiusKm, feePerKm, value, o
 
   // Look the typed address up automatically once the customer pauses typing
   useEffect(() => {
-    if (value.mode !== "home" || value.source !== "typed" || hasPoint) return undefined;
+    if (value.mode !== "home" || value.source !== "typed" || hasPoint || value.rate) return undefined;
     if ((value.address || "").trim().length < 8) return undefined;
     const t = setTimeout(() => checkAddress(), 1200);
     return () => clearTimeout(t);
@@ -128,10 +128,37 @@ export default function HomeVisitCard({ providerId, radiusKm, feePerKm, value, o
         <p className="font-semibold">Where should we do it?</p>
         <div className="flex gap-2">
           <Option mode="in_store" icon={Store} title="At their place" sub="No travel fee" />
-          <Option mode="home" icon={Home} title="Come to me" sub={`Within ${Number(radiusKm)} km${feePerKm ? `, ${formatMoney(feePerKm)}/km` : ""}`} />
+          <Option mode="home" icon={Home} title="Come to me" sub={Number(radiusKm) > 0 ? `Within ${Number(radiusKm)} km${feePerKm ? `, ${formatMoney(feePerKm)}/km` : ""}` : "Choose a destination"} />
         </div>
 
-        {value.mode === "home" && (
+        {value.mode === "home" && rates.length > 0 && (
+          <div className="space-y-2" data-testid="travel-rate-choices">
+            <p className="text-xs text-gray-600">Where should the provider travel to?</p>
+            <div className="flex flex-wrap gap-2">
+              {Number(radiusKm) > 0 && (
+                <Button type="button" size="sm" variant={!value.rate ? "default" : "outline"} onClick={() => set({ rate: null, quote: null })}>
+                  Nearby (fee by distance)
+                </Button>
+              )}
+              {rates.map((r) => (
+                <Button key={r.id} type="button" size="sm" variant={value.rate?.id === r.id ? "default" : "outline"} onClick={() => set({ rate: r, quote: null })}>
+                  {r.destination} · {formatMoney(r.fee)}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {value.mode === "home" && value.rate && (
+          <div className="space-y-2">
+            <Label htmlFor="home-address-flat">Address in {value.rate.destination}</Label>
+            <Input id="home-address-flat" maxLength={300} value={value.address || ""} onChange={(e) => set({ address: e.target.value })} placeholder="House number, street, area" />
+            <p className="text-sm text-green-800">Flat travel fee to {value.rate.destination}: <b>{formatMoney(value.rate.fee)}</b></p>
+            <p className="text-xs text-gray-500">The provider only sees your address after they confirm the booking.</p>
+          </div>
+        )}
+
+        {value.mode === "home" && !value.rate && (
           <div className="space-y-3">
             <p className="text-xs text-gray-600">Choose where the provider should come. You can use your current or saved location, or type any other address (home, office, another area).</p>
             <div className="flex flex-wrap gap-2">
