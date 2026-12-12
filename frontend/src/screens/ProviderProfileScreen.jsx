@@ -1,4 +1,5 @@
 import CreatorKitCard from "@/components/CreatorKitCard";
+import BlockButton from "@/components/BlockButton";
 import BundleItems from "@/components/BundleItems";
 import UsernameTag from "@/components/UsernameTag";
 import { useState, useEffect, useCallback } from "react";
@@ -1062,8 +1063,9 @@ const ProviderProfileScreen = () => {
                     )}
                   </div>
                   {/* Phase 8 - report this provider */}
-                  <div className="mb-1">
+                  <div className="mb-1 flex flex-wrap gap-2">
                     <ReportButton targetType="provider" targetId={provider.user_id} label="Report Provider" />
+                    <BlockButton targetAuthId={provider.user_id} label="provider" />
                   </div>
                   {/* Show rating from reviews stats if available, otherwise from provider */}
                   {(reviewsStats.total_reviews > 0 || provider.rating > 0) && (

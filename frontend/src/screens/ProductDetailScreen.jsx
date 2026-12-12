@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import ReportButton from "@/components/ReportButton";
+import BlockButton from "@/components/BlockButton";
 import DeliveryEstimate from "@/components/DeliveryEstimate";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ImageOff, Minus, Plus, ShoppingCart, Star } from "lucide-react";
@@ -172,6 +174,13 @@ export default function ProductDetailScreen() {
           </div>
 
           <ReturnPolicyView sellerAuthId={product.stylist_auth_id || product.seller_auth_id} />
+
+          {!ownProduct && (
+            <div className="mt-4 flex flex-wrap gap-2" data-testid="product-report-block">
+              <ReportButton targetType="product" targetId={product.id} label="Report product" />
+              <BlockButton targetAuthId={product.stylist_auth_id || product.seller_auth_id} label="seller" />
+            </div>
+          )}
 
           <div className="mt-8">
             <h3 className="font-semibold mb-3">Reviews</h3>
