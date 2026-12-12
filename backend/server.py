@@ -10315,6 +10315,12 @@ async def _notify_shop_order(order_id: int, event: str, status_value: Optional[s
         seller_ids.discard(customer)
         meta = {"order_id": order_id}
         seller_meta = {"order_id": order_id, "route": "/(provider)/orders"}
+        if event == "paid":
+            try:
+                from dropship_routes import alert_new_dropship_order
+                alert_new_dropship_order(supabase, order_id)
+            except Exception as exc:  # noqa: BLE001
+                logging.warning("dropship alert skipped: %s", exc)
         if event == "placed":
             if customer:
                 await create_notification(customer, "shop_order", "Order placed", f"Your order #{order_id} has been placed.", metadata=meta)

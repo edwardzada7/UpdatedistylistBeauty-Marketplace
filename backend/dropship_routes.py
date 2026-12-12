@@ -83,6 +83,48 @@ class PayInput(BaseModel):
     reference: str = Field(min_length=3, max_length=120)
 
 
+def alert_new_dropship_order(supabase: Any, order_id: int) -> None:
+    """Tell the admin a paid order contains dropship products: push (official seller account and any ids in
+    ADMIN_PUSH_AUTH_IDS) plus an email to ADMIN_EMAIL. Never raises; the email is idempotency-keyed per order."""
+    try:
+        items = supabase.table("shop_order_items").select("*").eq("order_id", order_id).execute().data or []
+        pids = [i["product_id"] for i in items if i.get("product_id") is not None]
+        if not pids:
+            return
+        dps = supabase.table("dropship_products").select("product_id, origin").in_("product_id", pids).execute().data or []
+        if not dps:
+            return
+        by_pid = {d["product_id"]: d for d in dps}
+        lines = [i for i in items if i.get("product_id") in by_pid]
+        count = sum(int(i.get("quantity") or 1) for i in lines)
+        intl = any((by_pid[i["product_id"]].get("origin") or "local") != "local" for i in lines)
+        title = "New dropship order"
+        msg = f"Order #{order_id}: {count} item(s) to send to your supplier" + (" (international)." if intl else ".")
+        import os
+        targets = {t.strip() for t in os.environ.get("ADMIN_PUSH_AUTH_IDS", "").split(",") if t.strip()}
+        prods = supabase.table("products").select("id, name, stylist_auth_id").in_("id", [i["product_id"] for i in lines]).execute().data or []
+        targets |= {p["stylist_auth_id"] for p in prods if p.get("stylist_auth_id")}
+        try:
+            from push_and_public import notify_user_sync
+            for t in targets:
+                notify_user_sync(t, "dropship_order", title, msg, {"order_id": order_id, "route": "/(provider)/orders"})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("dropship admin push failed: %s", exc)
+        try:
+            from email_service import send_email
+            to = os.environ.get("ADMIN_EMAIL") or os.environ.get("SUPPORT_EMAIL") or "support@istylist.online"
+            names = {p["id"]: p.get("name") for p in prods}
+            rows = "".join(f"<li>{names.get(i['product_id']) or 'Product'} x {int(i.get('quantity') or 1)}</li>" for i in lines)
+            html = (f"<p><b>{title}</b></p><p>{msg}</p><ul>{rows}</ul>"
+                    "<p>Open Admin &rarr; Dropship &rarr; Orders to send it to the supplier and set the delivery timeline.</p>")
+            text = f"{title}\n{msg}\nOpen Admin > Dropship > Orders to send it to the supplier."
+            send_email(to, f"{title} #{order_id}", html, text, idempotency_key=f"dropship-admin-{order_id}")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("dropship admin email failed: %s", exc)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("dropship admin alert failed: %s", exc)
+
+
 def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
     def first(query) -> Optional[dict]:
         data = query.limit(1).execute().data or []
