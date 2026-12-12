@@ -553,6 +553,10 @@ def create_user(user_data: UserCreate):
         }
         
         response = supabase.table("users").insert(user_dict).execute()
+        try:
+            _welcome_new_user(response.data[0])
+        except Exception as _we:  # noqa: BLE001 - a welcome message must never block sign-up
+            logging.warning("welcome message skipped: %s", _we)
         return response.data[0]
     except HTTPException:
         raise
@@ -561,6 +565,55 @@ def create_user(user_data: UserCreate):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create user: {str(e)}"
         )
+
+
+def _welcome_new_user(row: dict) -> None:
+    """Welcome email, in-app message and push for a brand-new account.
+
+    The account row is only created after the person has confirmed their email code and signed in, so this
+    runs once, after sign-up validation. The push goes ~45 seconds later so the phone has time to register
+    its notification token after the first sign-in."""
+    import threading
+    auth_id = row.get("auth_id")
+    first = (row.get("name") or "there").strip().split(" ")[0] or "there"
+    provider = str(row.get("role") or "").lower() in ("provider", "stylist")
+    title = f"Welcome to iStylist, {first}!"
+    if provider:
+        message = ("Your account is ready. Complete your profile, add your services and availability, and verify your "
+                   "identity (KYC) to start receiving bookings.")
+        tips = ["Add your services and prices", "Set your working hours", "Upload your portfolio photos", "Complete KYC verification"]
+    else:
+        message = ("Your account is ready. Book beauty, lifestyle and event services, shop products and pay safely: "
+                   "your money is held until your service is done.")
+        tips = ["Search or ask AI for a service near you", "Book and pay safely in the app", "Save your favourite providers", "Add an emergency contact for your safety"]
+    if auth_id:
+        try:
+            supabase.table("notifications").insert({
+                "auth_id": auth_id, "type": "welcome", "title": title, "message": message, "read": False,
+                "created_at": datetime.now(timezone.utc).isoformat()}).execute()
+        except Exception as exc:  # noqa: BLE001
+            logging.warning("welcome in-app notification failed: %s", exc)
+
+        def _push_later():
+            try:
+                from push_and_public import send_push_sync
+                send_push_sync(auth_id, title, message, {"type": "welcome"})
+            except Exception as exc:  # noqa: BLE001
+                logging.warning("welcome push failed: %s", exc)
+        t = threading.Timer(45.0, _push_later)
+        t.daemon = True
+        t.start()
+    to = (row.get("email") or "").strip()
+    if to:
+        try:
+            from email_service import send_email
+            items = "".join(f"<li>{x}</li>" for x in tips)
+            html = (f"<p>Hi {first},</p><p>{message}</p><p>A good way to start:</p><ul>{items}</ul>"
+                    "<p>Need help? Reply to this email or write to support@istylist.online.</p><p>The iStylist team</p>")
+            text = f"Hi {first},\n\n{message}\n\nA good way to start:\n- " + "\n- ".join(tips) + "\n\nNeed help? support@istylist.online\n\nThe iStylist team"
+            send_email(to, title, html, text, idempotency_key=f"welcome-{auth_id}")
+        except Exception as exc:  # noqa: BLE001
+            logging.warning("welcome email failed: %s", exc)
 
 @api_router.get("/users", response_model=List[UserResponse])
 def get_all_users():
