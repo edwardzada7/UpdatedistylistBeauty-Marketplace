@@ -12435,6 +12435,13 @@ try:
     except Exception as _de:
         logging.warning("[startup] dropship routes NOT registered: %s", _de)
 
+    try:
+        from feedback_routes import register_feedback_routes
+        register_feedback_routes(api_router, supabase)
+        logging.info("[startup] feedback routes registered")
+    except Exception as _fe:
+        logging.warning("[startup] feedback routes NOT registered: %s", _fe)
+
     from push_and_public import register_push_and_public
     register_push_and_public(app, api_router, supabase)
 

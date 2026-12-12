@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import RatingPrompt from "@/components/RatingPrompt";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import RescheduleCard from "@/components/RescheduleCard";
 import { useAuth } from "@/contexts/AuthContext";
@@ -680,6 +681,8 @@ const BookingDetailsScreen = () => {
                 </Button>
               )}
               
+              {!isProvider && booking.status === "completed" && <RatingPrompt refType="booking" refId={booking.id} kind="booking" title="How was your booking experience?" />}
+
               {/* Rebook option for customers (past bookings) */}
               {!isProvider && ["completed", "canceled", "declined"].includes(booking.status) && (
                 <Button
