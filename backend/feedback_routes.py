@@ -6,7 +6,8 @@ Admins read, filter and mark feedback in the admin dashboard.
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+import os
+from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -28,6 +29,7 @@ class FeedbackInput(BaseModel):
     ref_type: Optional[str] = None
     ref_id: Optional[str] = None
     role: Optional[str] = None
+    attachment_urls: Optional[List[str]] = None
 
 
 class FeedbackUpdate(BaseModel):
@@ -63,11 +65,23 @@ def register_feedback_routes(api_router: APIRouter, supabase: Any) -> None:
         def run():
             row = {"auth_id": auth_id, "role": role, "kind": kind, "category": category, "rating": payload.rating,
                    "message": message, "ref_type": payload.ref_type, "ref_id": str(payload.ref_id) if payload.ref_id else None}
+            base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+            shots = [str(u).strip() for u in (payload.attachment_urls or [])[:4]
+                     if base and str(u).strip().startswith(base + "/storage/v1/object/public/media/") and len(str(u)) < 600]
+            if shots:
+                row["attachment_urls"] = shots
             if payload.ref_type:
                 had = supabase.table("app_feedback").select("id").eq("auth_id", auth_id).eq("ref_type", payload.ref_type).eq("ref_id", str(payload.ref_id)).limit(1).execute().data
                 if had:
                     return {"ok": True, "already": True}
-            supabase.table("app_feedback").insert(row).execute()
+            try:
+                supabase.table("app_feedback").insert(row).execute()
+            except Exception as col_err:
+                if "attachment_urls" in row and "attachment_urls" in str(col_err):
+                    row.pop("attachment_urls")  # phase85 not run yet: keep the feedback, drop the screenshots
+                    supabase.table("app_feedback").insert(row).execute()
+                else:
+                    raise
             return {"ok": True}
         return guard(run)
 

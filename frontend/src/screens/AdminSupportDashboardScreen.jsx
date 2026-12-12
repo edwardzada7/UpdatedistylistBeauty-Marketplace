@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import ScreenshotGallery from "@/components/ScreenshotGallery";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -316,6 +317,7 @@ export default function AdminSupportDashboardScreen() {
                 </div>
                 <div className="pt-2 border-t border-gray-200">
                   <p className="text-sm text-gray-700 break-words whitespace-pre-wrap">{selectedTicket.message}</p>
+                  <ScreenshotGallery urls={selectedTicket.attachment_urls} />
                 </div>
               </div>
 

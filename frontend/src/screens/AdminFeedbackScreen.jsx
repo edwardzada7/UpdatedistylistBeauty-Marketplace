@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import ScreenshotGallery from "@/components/ScreenshotGallery";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Star } from "lucide-react";
 import { toast } from "sonner";
@@ -86,6 +87,7 @@ export default function AdminFeedbackScreen() {
                 {r.rating ? <span className="inline-flex items-center gap-0.5 text-yellow-600"><Star className="h-3 w-3 fill-yellow-400" />{r.rating}</span> : null}
               </div>
               {r.message && <p className="mt-2 text-sm whitespace-pre-wrap">{r.message}</p>}
+              <ScreenshotGallery urls={r.attachment_urls} />
               {r.user?.email && <p className="mt-1 text-xs text-gray-400">{r.user.email}</p>}
               <div className="mt-3 flex gap-2">
                 {STATUS.map((st) => (

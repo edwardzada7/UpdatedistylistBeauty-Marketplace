@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ScreenshotPicker from "@/components/ScreenshotPicker";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ export default function FeedbackScreen() {
   const [category, setCategory] = useState("idea");
   const [rating, setRating] = useState(0);
   const [message, setMessage] = useState("");
+  const [shots, setShots] = useState([]);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -22,7 +24,7 @@ export default function FeedbackScreen() {
     if (!message.trim() && !rating) { toast.error("Please write a message or tap a star."); return; }
     setBusy(true);
     try {
-      await feedbackAPI.send({ kind: "general", category, rating: rating || null, message: message.trim() || null, role: isProvider ? "provider" : "customer" });
+      await feedbackAPI.send({ kind: "general", category, rating: rating || null, message: message.trim() || null, attachment_urls: shots, role: isProvider ? "provider" : "customer" });
       setSent(true);
     } catch (err) {
       toast.error(err?.response?.data?.detail || "Could not send feedback. Please try again.");
@@ -55,6 +57,7 @@ export default function FeedbackScreen() {
             <StarRating value={rating} onChange={setRating} />
           </div>
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={5} maxLength={2000} placeholder="Your message" className="w-full rounded-lg border p-3 text-sm" data-testid="feedback-message" />
+          <ScreenshotPicker urls={shots} setUrls={setShots} />
           <Button className="w-full bg-pink-600 hover:bg-pink-700" onClick={submit} disabled={busy}>{busy ? "Sending..." : "Send feedback"}</Button>
         </div>
       )}

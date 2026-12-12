@@ -11321,6 +11321,18 @@ class SupportTicketCreate(BaseModel):
     category: str
     subject: str
     message: str
+    attachment_urls: Optional[List[str]] = None  # screenshots uploaded to the `media` bucket
+
+
+def _clean_attachment_urls(urls):
+    """Keep up to 4 https URLs that point at our own Supabase storage; drop anything else."""
+    base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+    out = []
+    for u in (urls or [])[:4]:
+        u = str(u).strip()
+        if base and u.startswith(base + "/storage/v1/object/public/media/") and len(u) < 600:
+            out.append(u)
+    return out
 
 
 REPORT_REASONS = {
@@ -11495,8 +11507,20 @@ def create_support_ticket(body: SupportTicketCreate):
         "message": body.message.strip(),
         "status": "open",
     }
+    shots = _clean_attachment_urls(body.attachment_urls)
+    if shots:
+        payload["attachment_urls"] = shots
     try:
-        res = supabase.table("support_tickets").insert(payload).execute()
+        try:
+            res = supabase.table("support_tickets").insert(payload).execute()
+        except Exception as col_err:
+            # phase85 not run yet: save the ticket without the screenshots rather than losing the message
+            if shots and "attachment_urls" in str(col_err):
+                payload.pop("attachment_urls", None)
+                payload["message"] += "\n\nScreenshots: " + ", ".join(shots)
+                res = supabase.table("support_tickets").insert(payload).execute()
+            else:
+                raise
     except Exception as e:
         msg = str(e).lower()
         if "support_tickets" in msg and ("does not exist" in msg or "could not find the table" in msg):

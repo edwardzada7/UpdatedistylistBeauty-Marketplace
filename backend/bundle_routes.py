@@ -45,12 +45,20 @@ def register_bundle_routes(api_router: APIRouter, supabase: Any, parse_service: 
     def decorate(b: dict) -> dict:
         t = bundle_totals(supabase, b.get("service_ids") or [])
         price = float(b.get("price") or 0)
-        def nm(r: dict) -> Any:
+        def detail(r: dict) -> dict:
+            """Everything a customer needs to see for one included service (services have no photo field)."""
+            base = {"id": r["id"], "name": r.get("name"), "price": float(r.get("price") or 0),
+                    "duration_minutes": r.get("duration") or 60}
             try:
-                return parse_service(r)["sub_service_name"] if parse_service else r.get("name")
+                p = parse_service(r) if parse_service else None
             except Exception:  # noqa: BLE001
-                return r.get("name")
-        return {**b, "services": [{"id": r["id"], "name": nm(r)} for r in t["rows"]],
+                p = None
+            if p:
+                base.update({"name": p.get("sub_service_name") or base["name"], "description": p.get("description"),
+                             "in_store": p.get("in_store"), "home_service": p.get("home_service"),
+                             "travel_service": p.get("travel_service")})
+            return base
+        return {**b, "services": [detail(r) for r in t["rows"]],
                 "full_price": t["sum"], "saving": max(t["sum"] - price, 0), "minutes": t["minutes"]}
 
     def check(body: BundleBody, provider_id: int) -> None:
