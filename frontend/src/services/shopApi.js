@@ -57,6 +57,7 @@ export const shopApi = {
             stock: Number(listing.stock),
             seller_listing_id: Number(listing.id),
             seller_id: Number(listing.seller_id),
+            seller_type: seller.seller_type || null,
             seller_name: seller.display_name || seller.business_name || seller.seller_name || seller.name || null,
           },
         ];
