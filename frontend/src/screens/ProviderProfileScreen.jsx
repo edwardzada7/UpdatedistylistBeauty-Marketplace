@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Star, CheckCircle2, MapPin, Calendar, Clock, Store, Home, Car, ShoppingCart, User, Loader2, ChevronLeft, ChevronRight, Wallet, AlertCircle, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import ProfileExtras from "@/components/ProfileExtras";
-import { bundlesAPI, providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, workspaceAPI, growthAPI } from "@/services/api";
+import { bundlesAPI, travelRatesAPI, providersAPI, bookingsAPI, paymentsAPI, walletsAPI, reviewsAPI, staffAPI, workspaceAPI, growthAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
 import api from "@/services/api";
@@ -52,6 +52,7 @@ const ProviderProfileScreen = () => {
   const [bookingNotes, setBookingNotes] = useState('');
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [pendingBookingId, setPendingBookingId] = useState(null);
+  const [travelRates, setTravelRates] = useState([]);
   const [visit, setVisit] = useState({ mode: "in_store", address: "", latitude: null, longitude: null, quote: null });
   const [processingWalletPayment, setProcessingWalletPayment] = useState(false);
 
@@ -71,6 +72,7 @@ const ProviderProfileScreen = () => {
   useEffect(() => {
     if (provider?.provider_type === "creator" && provider?.auth_id) api.get(`/creator/limits/${provider.auth_id}`).then((r) => setCreatorLimits(r.data)).catch(() => setCreatorLimits(null));
   }, [provider?.provider_type, provider?.auth_id]);
+  useEffect(() => { if (userId) travelRatesAPI.forProvider(userId).then((r) => setTravelRates(Array.isArray(r.data) ? r.data : [])).catch(() => setTravelRates([])); }, [userId]);
   useEffect(() => { if (userId) bundlesAPI.forProvider(userId).then((r) => setBundles(Array.isArray(r.data) ? r.data : [])).catch(() => setBundles([])); }, [userId]);
   useEffect(() => { if (userId) growthAPI.publicFor(userId).then((r) => setGrowthPub(r.data)).catch(() => {}); }, [userId]);
 
@@ -188,12 +190,12 @@ const ProviderProfileScreen = () => {
   const projectsFull = isProject && creatorLimits && creatorLimits.accepting_projects === false;
 
   // Home visits: the provider must set a range, and every chosen service must be offered at home
-  const homeAllowed = Number(provider?.travel_radius_km) > 0 && selectedServicesList.length > 0 && selectedServicesList.every((s) => s.home_service);
+  const homeAllowed = (Number(provider?.travel_radius_km) > 0 || travelRates.length > 0) && selectedServicesList.length > 0 && selectedServicesList.every((s) => s.home_service);
   const isHome = homeAllowed && visit.mode === "home";
-  const travelFee = isHome && visit.quote?.available ? Number(visit.quote.travel_fee || 0) : 0;
+  const travelFee = isHome && visit.rate ? Number(visit.rate.fee || 0) : isHome && visit.quote?.available ? Number(visit.quote.travel_fee || 0) : 0;
   const payableTotal = totalPrice + travelFee;
   const homeAddress = (visit.address || visit.resolved || "").trim();
-  const homeBlocked = isHome && !(visit.quote?.available && homeAddress);
+  const homeBlocked = isHome && !((visit.rate || visit.quote?.available) && homeAddress);
 
   // Fetch available slots when date changes (Phase 4: staff-scoped if a staff is picked)
   const fetchAvailableSlots = async (date) => {
@@ -352,7 +354,7 @@ const ProviderProfileScreen = () => {
         status: "pending_payment",
         // Phase 4 - Multi-staff: include if user picked a specific staff member
         ...(selectedStaffId ? { staff_id: selectedStaffId } : {}),
-        ...(isHome ? { service_mode: "home", customer_address: homeAddress, customer_latitude: visit.latitude, customer_longitude: visit.longitude } : {}),
+        ...(isHome ? (visit.rate ? { service_mode: "home", customer_address: homeAddress, travel_rate_id: visit.rate.id } : { service_mode: "home", customer_address: homeAddress, customer_latitude: visit.latitude, customer_longitude: visit.longitude }) : {}),
       };
       
       const bookingResponse = await bookingsAPI.create(bookingData);
@@ -649,7 +651,7 @@ const ProviderProfileScreen = () => {
             </Card>
 
             {homeAllowed && (
-              <HomeVisitCard providerId={userId} radiusKm={provider.travel_radius_km} feePerKm={provider.travel_fee_per_km} value={visit} onChange={setVisit} />
+              <HomeVisitCard providerId={userId} radiusKm={provider.travel_radius_km} feePerKm={provider.travel_fee_per_km} rates={travelRates} value={visit} onChange={setVisit} />
             )}
 
             {/* Date Selection */}
@@ -881,7 +883,7 @@ const ProviderProfileScreen = () => {
                 </div>
                 {travelFee > 0 && (
                   <div className="flex justify-between text-sm mt-2">
-                    <span>Travel fee ({visit.quote?.distance_km} km)</span>
+                    <span>Travel fee ({visit.rate ? visit.rate.destination : `${visit.quote?.distance_km} km`})</span>
                     <span className="font-medium">{CURRENCY}{travelFee.toLocaleString()}</span>
                   </div>
                 )}

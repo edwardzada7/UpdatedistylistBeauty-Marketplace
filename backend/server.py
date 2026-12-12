@@ -6283,6 +6283,7 @@ class BookingCreate(BaseModel):
     customer_latitude: Optional[float] = None
     customer_longitude: Optional[float] = None
     bundle_id: Optional[int] = None  # a provider package: the services below are sold at the package price
+    travel_rate_id: Optional[int] = None  # a provider's flat-rate travel destination (phase86); replaces the per-km fee
 
 
 def _home_quote(provider_user_id: int, lat: float, lng: float) -> dict:
@@ -6571,21 +6572,35 @@ async def create_booking(booking: BookingCreate):
         
         # Home service: customer's pin must be inside the provider's range; the fee is worked out here, not trusted from the client
         if (booking.service_mode or "in_store") == "home":
-            if booking.customer_latitude is None or booking.customer_longitude is None or not (booking.customer_address or "").strip():
+            flat_rate = None
+            if booking.travel_rate_id:
+                from travel_rate_routes import lookup_rate
+                flat_rate = lookup_rate(supabase, booking.provider_id, booking.travel_rate_id)
+                if not flat_rate:
+                    raise HTTPException(status_code=400, detail="That travel destination is no longer offered. Please choose again.")
+                if not (booking.customer_address or "").strip():
+                    raise HTTPException(status_code=400, detail="Add your address for the visit")
+            elif booking.customer_latitude is None or booking.customer_longitude is None or not (booking.customer_address or "").strip():
                 raise HTTPException(status_code=400, detail="Add your address and share your location for a home visit")
             if booking.service_ids:
                 svc_rows = supabase.table("services").select("*").in_("id", booking.service_ids).execute().data or []
                 if any(not parse_service_record(r)["home_service"] for r in svc_rows):
                     raise HTTPException(status_code=400, detail="One of the selected services isn't offered as a home visit")
-            quote = _home_quote(booking.provider_id, booking.customer_latitude, booking.customer_longitude)
-            if not quote.get("available"):
-                raise HTTPException(status_code=400, detail=quote.get("reason") or "This provider can't visit that location")
+            quote = None
+            if not flat_rate:
+                quote = _home_quote(booking.provider_id, booking.customer_latitude, booking.customer_longitude)
+                if not quote.get("available"):
+                    raise HTTPException(status_code=400, detail=quote.get("reason") or "This provider can't visit that location")
             area_name = None
             try:
+                if flat_rate:
+                    raise StopIteration
                 from locations_routes import haversine_km
                 areas = supabase.table("service_areas").select("name, latitude, longitude").eq("active", True).execute().data or []
                 if areas:
                     area_name = min(areas, key=lambda a: haversine_km(booking.customer_latitude, booking.customer_longitude, a["latitude"], a["longitude"]))["name"]
+            except StopIteration:
+                pass
             except Exception:
                 pass
             booking_data.update({
@@ -6593,9 +6608,9 @@ async def create_booking(booking: BookingCreate):
                 "customer_address": booking.customer_address.strip(),
                 "customer_latitude": booking.customer_latitude,
                 "customer_longitude": booking.customer_longitude,
-                "customer_area": area_name,
-                "travel_distance_km": quote["distance_km"],
-                "travel_fee": quote["travel_fee"],
+                "customer_area": flat_rate["destination"] if flat_rate else area_name,
+                "travel_distance_km": None if flat_rate else quote["distance_km"],
+                "travel_fee": float(flat_rate["fee"]) if flat_rate else quote["travel_fee"],
             })
 
         # Insert booking
@@ -12327,6 +12342,12 @@ try:
         logging.info("[startup] background routes registered")
     except Exception as _bg:
         logging.warning(f"[startup] background routes NOT registered: {_bg}")
+
+    try:
+        from travel_rate_routes import register_travel_rate_routes
+        register_travel_rate_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"travel rate routes not loaded: {e}")
 
     try:
         from bundle_routes import register_bundle_routes

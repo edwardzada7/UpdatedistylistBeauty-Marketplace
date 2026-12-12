@@ -864,6 +864,13 @@ export const bundlesAPI = {
   remove: (id) => api.delete(`/me/bundles/${id}`),
 };
 
+export const travelRatesAPI = {
+  forProvider: (providerUserId) => api.get(`/providers/${providerUserId}/travel-rates`),
+  mine: () => api.get(`/travel-rates/mine`),
+  create: (body) => api.post(`/travel-rates`, body),
+  remove: (id) => api.delete(`/travel-rates/${id}`),
+};
+
 export const shopBundlesAPI = {
   list: (sellerAuthId) => api.get(`/shop/bundles`, { params: sellerAuthId ? { seller_auth_id: sellerAuthId } : {} }),
   mine: () => api.get(`/me/shop-bundles`),

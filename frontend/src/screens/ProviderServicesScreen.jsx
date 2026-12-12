@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { ArrowLeft, ChevronDown, ChevronRight, Save, Store, Home, Car, Sparkles, Loader2 } from "lucide-react";
 import { aiAPI } from "@/services/api";
 import ProviderPackages from "@/components/ProviderPackages";
+import ProviderTravelRates from "@/components/ProviderTravelRates";
 
 export default function ProviderServicesScreen() {
   const navigate = useNavigate();
@@ -484,6 +485,7 @@ export default function ProviderServicesScreen() {
       </div>
       
       <ProviderPackages providerId={providerId} />
+      <ProviderTravelRates />
 
       {/* Fixed Save Button at Bottom */}
       {hasChanges && (
