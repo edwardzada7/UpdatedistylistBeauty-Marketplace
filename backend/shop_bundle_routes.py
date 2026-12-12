@@ -44,7 +44,8 @@ def make_helpers(supabase: Any, parse_product: Callable[[dict], dict]):
         ok = len(prods) == len(ids) and all(p.get("is_active") for p in prods.values()) and float(b["price"]) <= full + 0.001
         return {
             **b,
-            "products": [{"id": i, "name": prods[i]["name"], "price": prods[i]["price"], "image": (prods[i]["image_urls"] or [None])[0]} for i in ids if i in prods],
+            "products": [{"id": i, "name": prods[i]["name"], "price": prods[i]["price"], "image": (prods[i]["image_urls"] or [None])[0],
+                          "images": (prods[i]["image_urls"] or [])[:4], "description": prods[i].get("description")} for i in ids if i in prods],
             "full_price": full,
             "saving": max(full - float(b["price"]), 0),
             "available": bool(ok and b.get("active", True)),

@@ -1,4 +1,5 @@
 import CreatorKitCard from "@/components/CreatorKitCard";
+import BundleItems from "@/components/BundleItems";
 import UsernameTag from "@/components/UsernameTag";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -1200,8 +1201,9 @@ const ProviderProfileScreen = () => {
                       <p className="font-medium">{b.name}</p>
                       <p className="font-bold">₦{Number(b.price).toLocaleString()}</p>
                     </div>
-                    <p className="text-xs text-gray-500">{(b.services || []).map((x) => x.name).join(" + ")} · {b.minutes} min</p>
-                    {b.saving > 0 && <p className="text-xs text-green-700 mt-1">You save ₦{Number(b.saving).toLocaleString()} (was ₦{Number(b.full_price).toLocaleString()})</p>}
+                    {b.description && <p className="text-xs text-gray-500">{b.description}</p>}
+                    <p className="text-xs text-gray-500">{(b.services || []).length} services · {b.minutes} min in total</p>
+                    <BundleItems services={b.services} price={b.price} fullPrice={b.full_price} saving={b.saving} />
                   </div>
                 ))}
               </CardContent>

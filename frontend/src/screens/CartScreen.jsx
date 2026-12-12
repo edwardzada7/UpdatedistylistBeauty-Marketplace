@@ -118,7 +118,8 @@ export default function CartScreen() {
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold truncate">{l.name}</p>
                   {l.sellerName && <p className="text-xs text-gray-500 truncate">by {l.sellerName}</p>}
-                  {l.bundleItems && <p className="text-xs text-purple-700 truncate">Bundle: {l.bundleItems}</p>}
+                  {l.bundleItems && <p className="text-xs text-purple-700 break-words">Bundle: {l.bundleItems}</p>}
+                  {l.bundleSaving > 0 && <p className="text-xs text-green-700 font-medium">You save ₦{Number(l.bundleSaving).toLocaleString()}</p>}
                   <p className="text-pink-600 font-bold mt-1">{formatNaira(l.price)}</p>
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center border rounded-lg">

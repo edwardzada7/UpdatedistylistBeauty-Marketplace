@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import ScreenshotPicker from "@/components/ScreenshotPicker";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -31,6 +32,7 @@ export default function SupportScreen() {
   const { user, userData } = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [shots, setShots] = useState([]);
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -65,6 +67,7 @@ export default function SupportScreen() {
         category: form.category,
         subject: form.subject.trim(),
         message: form.message.trim(),
+        attachment_urls: shots,
       });
       setSubmitted(true);
     } catch (err) {
@@ -189,6 +192,7 @@ export default function SupportScreen() {
                     placeholder="Please describe your issue in detail…"
                     data-testid="support-message-input"
                   />
+                  <div className="mt-3"><ScreenshotPicker urls={shots} setUrls={setShots} /></div>
                 </div>
                 <Button
                   type="submit"
