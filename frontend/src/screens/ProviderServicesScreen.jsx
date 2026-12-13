@@ -259,6 +259,16 @@ export default function ProviderServicesScreen() {
         <h1 className="text-2xl font-bold">Manage Services</h1>
         <p className="text-purple-100 mt-1">Toggle services, set your prices and durations</p>
         
+        <button
+          type="button"
+          onClick={() => document.getElementById("travel-rates")?.scrollIntoView({ behavior: "smooth" })}
+          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-white/20 px-3 py-2 text-sm font-medium text-white"
+          data-testid="jump-travel-rates"
+        >
+          <Car className="w-4 h-4" />
+          Travel destinations and fees
+        </button>
+
         {/* Stats */}
         <div className="flex gap-4 mt-4">
           <div className="bg-white/20 rounded-lg px-4 py-2">
