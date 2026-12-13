@@ -19,6 +19,12 @@ export default function TourHost() {
   const isHome = pathname === home || pathname === "/home" || pathname === "/dashboard";
   const role = isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer";
 
+  // A page guide belongs to the page it was opened on: leaving the page closes it, so it never shows the wrong page's steps
+  useEffect(() => {
+    setMenu(false);
+    setRun((r) => (r && r.kind === "guide" ? null : r));
+  }, [pathname]);
+
   useEffect(() => onTourEvent((e) => {
     if (e.kind === "tour") {
       setMenu(false);
