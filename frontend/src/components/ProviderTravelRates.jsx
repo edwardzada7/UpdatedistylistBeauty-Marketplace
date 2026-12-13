@@ -67,7 +67,7 @@ export default function ProviderTravelRates() {
   };
 
   return (
-    <div className="mt-8 rounded-lg border bg-white p-4 space-y-3" data-testid="travel-rates">
+    <div id="travel-rates" className="mt-8 mb-32 rounded-lg border bg-white p-4 space-y-3" data-testid="travel-rates">
       <h3 className="font-semibold">Travel destinations and fees</h3>
       <div className="rounded-lg bg-gray-50 p-3 space-y-2" data-testid="nearby-travel">
         <p className="text-sm font-medium">Nearby visits (fee by distance)</p>
