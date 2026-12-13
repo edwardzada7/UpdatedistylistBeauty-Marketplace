@@ -68,6 +68,7 @@ class DropshipProductInput(BaseModel):
     lead_days_max: Optional[int] = Field(default=None, ge=0, le=120)
     origin: Optional[str] = None
     active: Optional[bool] = None
+    provider_price: Optional[float] = Field(default=None, ge=0)  # what a provider pays for 'Buy for My Shop'; 0 or blank = not for providers
 
 
 class OrderAction(BaseModel):
@@ -296,7 +297,7 @@ def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
                 l = listings.get(d["product_id"]) or {}
                 price = float(p.get("price") or 0)
                 out.append({**d, "name": p.get("name"), "description": p.get("description"), "price": price, "image_urls": p.get("image_urls") or [],
-                            "category": p.get("category"), "main_category": p.get("main_category"), "subcategory": p.get("subcategory"), "listing_id": l.get("id"), "listing_status": l.get("status"), "approved": p.get("approved"),
+                            "category": p.get("category"), "main_category": p.get("main_category"), "subcategory": p.get("subcategory"), "listing_id": l.get("id"), "listing_status": l.get("status"), "provider_price": l.get("provider_purchase_price") if l.get("provider_purchase_enabled") else None, "approved": p.get("approved"),
                             "supplier": sups.get(d.get("supplier_id")), "margin": round(price - float(d.get("cost_price") or 0), 2)})
             return out
         return need_tables(run)
@@ -333,6 +334,9 @@ def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
             lst["price"] = payload.price
         if payload.active is not None:
             lst["status"] = "active" if payload.active else "inactive"
+        if payload.provider_price is not None:
+            lst["provider_purchase_enabled"] = payload.provider_price > 0
+            lst["provider_purchase_price"] = payload.provider_price if payload.provider_price > 0 else None
         if lst:
             supabase.table("product_listings").update(lst).eq("product_id", product_id).execute()
         dp = {k: v for k, v in {
@@ -384,6 +388,8 @@ def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
                 raise HTTPException(status_code=500, detail=f"Could not create the product: {last}")
             supabase.table("product_listings").insert({"product_id": product["id"], "seller_id": seller["id"], "price": payload.price, "stock": 9999,
                                                        "status": "active", "provider_purchase_enabled": False}).execute()
+            if payload.provider_price and payload.provider_price > 0:
+                supabase.table("product_listings").update({"provider_purchase_enabled": True, "provider_purchase_price": payload.provider_price}).eq("product_id", product["id"]).execute()
             dp = apply_product(product["id"], DropshipProductInput(supplier_id=payload.supplier_id, cost_price=payload.cost_price,
                                                                    lead_days_min=payload.lead_days_min if payload.lead_days_min is not None else 2,
                                                                    lead_days_max=payload.lead_days_max if payload.lead_days_max is not None else 5,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Star, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,19 @@ import { bookingsAPI, reviewsAPI } from "@/services/api";
 const POLL_MS = 60000;
 const dismissKey = (it) => `BK_PROMPT_${it.type}_${it.booking_id}`;
 
-const store = (it) => (it.type === "review" ? localStorage : sessionStorage);
+// "Later" snoozes a prompt for a few hours (it is remembered across tabs and sign-ins, not just this tab);
+// a review prompt, once dismissed, stays dismissed.
+const SNOOZE_MS = 6 * 60 * 60 * 1000;
 const isDismissed = (it) => {
-  try { return store(it).getItem(dismissKey(it)) === "1"; } catch { return false; }
+  try {
+    const v = localStorage.getItem(dismissKey(it));
+    if (!v) return false;
+    if (it.type === "review" || v === "1") return true;
+    return Date.now() - Number(v) < SNOOZE_MS;
+  } catch { return false; }
 };
 const setDismissed = (it) => {
-  try { store(it).setItem(dismissKey(it), "1"); } catch { /* ignore */ }
+  try { localStorage.setItem(dismissKey(it), it.type === "review" ? "1" : String(Date.now())); } catch { /* ignore */ }
 };
 
 /**
@@ -25,6 +32,8 @@ const setDismissed = (it) => {
  */
 export default function BookingPrompts() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const onAdminPage = pathname.startsWith("/admin");
   const { userData, isAuthenticated, isProvider } = useAuth();
   const authId = userData?.auth_id;
   const role = isProvider ? "provider" : "customer";
@@ -78,7 +87,8 @@ export default function BookingPrompts() {
     finally { setBusy(false); busyRef.current = false; }
   };
 
-  if (!item) return null;
+  // never pop booking questions over the admin screens
+  if (!item || onAdminPage) return null;
 
   const id = item.booking_id;
 
