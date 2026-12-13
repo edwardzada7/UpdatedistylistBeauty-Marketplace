@@ -17,7 +17,7 @@ export const SCREEN_GUIDES = [
     s("search", "Find a provider", "Search or filter by service, area, price and rating.", nav("providers")),
     s("booking", "Open a profile", "Tap a provider to see services, photos and reviews, then book."),
   ] },
-  { match: /^\/(user\/)?(providers|stylists)\/[^/]+$|^\/provider\/[^/]+$/, name: "Provider profile", steps: [
+  { match: /^\/(user\/)?(providers|stylists)\/[^/]+$|^\/provider\/(?!(?:dashboard|bookings|services|availability|staff|shop|growth|promote|certificate|media-kit|events|workspace)(?:\/|$))[^/]+$/, name: "Provider profile", steps: [
     s("profile", "About this provider", "Check their photos, reviews and verification before you book."),
     s("services", "Pick services", "Tick one or more services, or choose a package, then continue."),
     s("booking", "Choose a time and pay", "Pick a free time and pay. Your money is held safely until the service is done."),
@@ -37,6 +37,10 @@ export const SCREEN_GUIDES = [
   ] },
   { match: /^\/groups$|^\/groups\/new$|^\/groups\/[^/]+$/, name: "Group booking", steps: [
     s("group", "Group booking", "Plan a wedding or event. Add people and services, and each person accepts their own part."),
+  ] },
+  { match: /^\/profile$/, name: "Your business profile", providerOnly: true, steps: [
+    s("profile", "Your business profile", "Keep your photo, business name, bio and location up to date. Set your home service range and travel fees here.", nav("profile")),
+    s("shield", "Verify and stay safe", "Verify your ID so clients trust you, and manage your payout and account options."),
   ] },
   { match: /^\/profile$/, name: "Your profile", steps: [
     s("profile", "Your profile", "Edit your details and photo, set your location and manage your account.", nav("profile")),
@@ -60,6 +64,18 @@ export const SCREEN_GUIDES = [
   ] },
   { match: /^\/provider\/shop/, name: "Your shop", providerOnly: true, steps: [
     s("shop", "Sell products", "Add products with clear photos and prices. Bundles sell several items at one price.", nav("shop")),
+  ] },
+  { match: /^\/provider\/media-kit$/, name: "Media kit", providerOnly: true, steps: [
+    s("feed", "Build your media kit", "Add your social links, follower counts and portfolio. Clients see it on your profile before they book."),
+  ] },
+  { match: /^\/provider\/workspace$/, name: "Workspace", providerOnly: true, steps: [
+    s("booking", "Your workspace", "Manage your projects, clients and deliveries in one place."),
+  ] },
+  { match: /^\/provider\/events$/, name: "Events", providerOnly: true, steps: [
+    s("feed", "Events", "Find events to be seen at and to pick up coverage work."),
+  ] },
+  { match: /^\/provider\/certificate$/, name: "Certificate", providerOnly: true, steps: [
+    s("shield", "Your certificate", "Your iStylist certificate shows clients you are a registered provider."),
   ] },
   { match: /^\/provider\/growth$|^\/provider\/promote/, name: "Grow your business", providerOnly: true, steps: [
     s("shield", "Grow your business", "Promote your profile and use these tools to get more views and bookings."),
