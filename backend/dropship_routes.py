@@ -312,8 +312,6 @@ def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
         if payload.image_urls is not None:
             prod_update["image_urls"] = [u for u in payload.image_urls if u][:5]
         main = payload.main_category or payload.category
-        if main is not None:
-            prod_update["category"] = main
         if payload.active is not None:
             prod_update["approved"] = payload.active
         if prod_update:
@@ -321,14 +319,15 @@ def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
         # newer columns: tolerated if the database does not have them
         extra = {}
         if main is not None:
+            extra["category"] = main
             extra["main_category"] = main
         if payload.subcategory is not None:
             extra["subcategory"] = payload.subcategory
-        if extra:
+        for col, val in extra.items():  # one by one, so a missing column never blocks the others
             try:
-                supabase.table("products").update(extra).eq("id", product_id).execute()
+                supabase.table("products").update({col: val}).eq("id", product_id).execute()
             except Exception as exc:  # noqa: BLE001
-                logger.info("dropship: category columns not updated: %s", exc)
+                logger.info("dropship: column %s not updated (run phase87_product_categories.sql): %s", col, exc)
         lst: Dict[str, Any] = {}
         if payload.price is not None:
             lst["price"] = payload.price
@@ -370,7 +369,7 @@ def register_dropship_routes(api_router: APIRouter, supabase: Any) -> None:
                 base["subcategory"] = payload.subcategory
             product, last = None, None
             for owner in (None, "00000000-0000-4000-8000-000000000001"):
-                for drop in ((), ("main_category", "subcategory")):
+                for drop in ((), ("main_category", "subcategory"), ("category", "main_category", "subcategory")):
                     try:
                         row = {k: v for k, v in base.items() if k not in drop}
                         res = supabase.table("products").insert({**row, "stylist_auth_id": owner}).execute()

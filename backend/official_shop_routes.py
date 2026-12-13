@@ -261,7 +261,7 @@ def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
         product, last_error = None, None
         # Official products have no human owner; fall back to the placeholder id if the column is NOT NULL.
         for owner in (None, OFFICIAL_AUTH_ID):
-            for drop in ((), ("main_category", "subcategory")):
+            for drop in ((), ("main_category", "subcategory"), ("category", "main_category", "subcategory")):
                 row = {k: v for k, v in base.items() if k not in drop}
                 row["stylist_auth_id"] = owner
                 try:
