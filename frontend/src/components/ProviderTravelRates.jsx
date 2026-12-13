@@ -42,7 +42,7 @@ export default function ProviderTravelRates() {
   };
 
   return (
-    <div className="mt-8 rounded-lg border bg-white p-4 space-y-3" data-testid="travel-rates">
+    <div id="travel-rates" className="mt-8 mb-32 rounded-lg border bg-white p-4 space-y-3" data-testid="travel-rates">
       <h3 className="font-semibold">Travel destinations and fees</h3>
       <p className="text-sm text-gray-600">Add places you travel to with a flat fee for each (e.g. Lagos ₦800, Abuja ₦1,500). Customers choose one when they book a home visit. The fee is added to your service price.</p>
       <div className="flex flex-wrap gap-2">
