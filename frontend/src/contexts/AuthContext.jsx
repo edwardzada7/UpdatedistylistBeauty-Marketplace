@@ -165,10 +165,11 @@ export const AuthProvider = ({ children }) => {
         if (userRecord && (userRecord.role === "stylist" || userRecord.role === "provider")) {
           let provider = await ensureProviderExists(userRecord);
           // Signed up as a Content Creator: record it once on the provider profile.
-          if (provider && result.user?.user_metadata?.provider_type === "creator" && provider.provider_type !== "creator") {
+          const metaType = result.user?.user_metadata?.provider_type;
+          if (provider && (metaType === "creator" || metaType === "event_planner") && provider.provider_type !== metaType) {
             try {
-              await api.put("/me/account-type", { account_type: "creator" });
-              provider = { ...provider, provider_type: "creator" };
+              await api.put("/me/account-type", { account_type: metaType });
+              provider = { ...provider, provider_type: metaType };
             } catch (e) {
               console.warn("[AuthContext] could not mark creator:", e);
             }

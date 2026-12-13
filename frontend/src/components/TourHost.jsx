@@ -1,3 +1,4 @@
+import { providerTourRole } from "@/content/tourContent";
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BookOpen, Compass, HelpCircle, PlayCircle, X } from "lucide-react";
@@ -18,7 +19,7 @@ export default function TourHost() {
   const guide = useMemo(() => guideForPath(pathname, !!isProvider, isCreator), [pathname, isProvider, isCreator]);
   const home = isProvider ? "/provider/dashboard" : "/user/home";
   const isHome = pathname === home || pathname === "/home" || pathname === "/dashboard";
-  const role = isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer";
+  const role = isProvider ? providerTourRole(providerData) : "customer";
 
   // A page guide belongs to the page it was opened on: leaving the page closes it, so it never shows the wrong page's steps
   useEffect(() => {

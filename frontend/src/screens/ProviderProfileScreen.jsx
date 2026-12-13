@@ -18,6 +18,7 @@ import { bundlesAPI, travelRatesAPI, providersAPI, bookingsAPI, paymentsAPI, wal
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
 import api from "@/services/api";
+import EventRequestButton from "@/components/EventRequestButton";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import EmptyState from "@/components/EmptyState";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
@@ -1069,6 +1070,7 @@ const ProviderProfileScreen = () => {
                     <ReportButton targetType="provider" targetId={provider.user_id} label="Report Provider" />
                     <BlockButton targetAuthId={provider.user_id} label="provider" />
                   </div>
+                  {provider.provider_type === "event_planner" && <EventRequestButton providerUserId={userId} providerName={provider.business_name || provider.name} />}
                   {/* Show rating from reviews stats if available, otherwise from provider */}
                   {(reviewsStats.total_reviews > 0 || provider.rating > 0) && (
                     <div className="flex items-center gap-2">

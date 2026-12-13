@@ -4,7 +4,7 @@ import { GuidedTourModal } from "@/components/GuidedTour";
 import { markTipSeen, tipSeen, snoozeTip, snoozedThisSession } from "@/utils/tips";
 
 /** The welcome tour (pictures and optional voice), shown once per account on the home page or dashboard. */
-export default function AppTour({ authId, isProvider, isCreator = false }) {
+export default function AppTour({ authId, isProvider, isCreator = false, isEventPlanner = false }) {
   const { isProvider: accountIsProvider } = useAuth();
   // A provider or creator account never gets the customer tour, even on a customer page
   const wrongAudience = !isProvider && !!accountIsProvider;
@@ -24,5 +24,5 @@ export default function AppTour({ authId, isProvider, isCreator = false }) {
     setOpen(false);
   };
   if (wrongAudience) return null;
-  return open ? <GuidedTourModal role={isProvider ? (isCreator ? "creator" : "provider") : "customer"} onClose={close} /> : null;
+  return open ? <GuidedTourModal role={isProvider ? (isCreator ? "creator" : isEventPlanner ? "event_planner" : "provider") : "customer"} onClose={close} /> : null;
 }

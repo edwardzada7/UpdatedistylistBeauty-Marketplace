@@ -135,4 +135,18 @@ const CREATOR = [
   { scene: "welcome", title: "Help is one tap away", text: "Tap the round ? button on any main page. It gives you a guide for the page you are on, replays this tour, and opens step by step help.", say: "Tap the round ? button on any main page. It gives you a guide for the page you are on, replays this tour, and opens step by step help.", target: [`[data-testid="help-fab"]`] },
 ];
 
-export const TOURS = { customer: CUSTOMER, provider: PROVIDER, creator: CREATOR };
+// Event planners: quote requests instead of fixed appointments.
+const EVENT_PLANNER = [
+  { scene: "welcome", title: "Welcome, event planner", text: "Let us show you how to get set up and start winning events.", say: "Let us show you how to get set up and start winning events." },
+  { scene: "profile", title: "Build your profile", text: "Add your business name, photos of past events and your location so clients trust you.", say: "Add your business name, photos of past events and your location so clients trust you." },
+  { scene: "services", title: "Add your packages", text: "List packages such as wedding planning, decor or full-day coordination with starting prices. Clients see them on your profile.", say: "List packages such as wedding planning, decor or full-day coordination with starting prices. Clients see them on your profile." },
+  { scene: "booking", title: "Answer quote requests", text: "Clients send the event type, date, venue, guest count and budget. Reply with your price and deposit. They accept or decline.", say: "Clients send the event type, date, venue, guest count and budget. Reply with your price and deposit. They accept or decline." },
+  { scene: "calendar", title: "Track your events", text: "Your dashboard shows new requests, quotes sent, confirmed events and upcoming dates.", say: "Your dashboard shows new requests, quotes sent, confirmed events and upcoming dates." },
+  { scene: "shield", title: "Check in and SOS", text: "For on-site events, open the booking and tap I have arrived, then I am safe. SOS alerts your emergency contact and the team.", say: "For on-site events, open the booking and tap I have arrived, then I am safe. SOS alerts your emergency contact and the team." },
+  { scene: "welcome", title: "Help is one tap away", text: "Tap the round ? button on any main page. It gives you a guide for the page you are on, replays this tour, and opens step by step help.", say: "Tap the round ? button on any main page. It gives you a guide for the page you are on, replays this tour, and opens step by step help.", target: [`[data-testid="help-fab"]`] },
+];
+
+export const TOURS = { customer: CUSTOMER, provider: PROVIDER, creator: CREATOR, event_planner: EVENT_PLANNER };
+
+/** Which tour a provider account gets. */
+export const providerTourRole = (providerData) => (providerData?.provider_type === "creator" ? "creator" : providerData?.provider_type === "event_planner" ? "event_planner" : "provider");

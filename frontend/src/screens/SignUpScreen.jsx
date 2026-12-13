@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, APP_TAGLINE } from "@/utils/constants";
-import { Loader2, User, Scissors, Briefcase, Camera } from "lucide-react";
+import { Loader2, User, Scissors, Briefcase, Camera, PartyPopper } from "lucide-react";
 
 export default function SignUpScreen() {
   const navigate = useNavigate();
@@ -235,6 +235,27 @@ export default function SignUpScreen() {
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
                   For videographers, photographers, editors and social media creators.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAccountType("event_planner")}
+                data-testid="account-type-event-planner"
+                className={`flex flex-col items-start text-left p-4 rounded-xl border-2 transition-all ${
+                  accountType === "event_planner"
+                    ? "border-purple-500 bg-purple-50"
+                    : "border-gray-200 hover:border-gray-300"
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <PartyPopper className={`h-5 w-5 ${accountType === "event_planner" ? "text-purple-500" : "text-gray-400"}`} />
+                  <span className={`font-medium ${accountType === "event_planner" ? "text-purple-700" : "text-gray-700"}`}>
+                    Event Planner
+                  </span>
+                </div>
+                <span className="text-xs text-gray-500 leading-snug">
+                  For wedding, party and corporate event planners who quote each event.
                 </span>
               </button>
             </div>

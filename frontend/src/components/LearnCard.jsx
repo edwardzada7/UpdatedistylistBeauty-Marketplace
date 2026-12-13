@@ -1,3 +1,4 @@
+import { providerTourRole } from "@/content/tourContent";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { startTour } from "@/components/tourBus";
@@ -17,7 +18,7 @@ export default function LearnCard({ isProvider, compact = false }) {
           <p className="text-sm text-purple-800">Take the guided tour with pictures and voice, or read how to use each part of the app.</p>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => startTour(isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer")} data-testid="learn-tour"><PlayCircle className="h-4 w-4 mr-1" />App tour</Button>
+          <Button size="sm" onClick={() => startTour(isProvider ? providerTourRole(providerData) : "customer")} data-testid="learn-tour"><PlayCircle className="h-4 w-4 mr-1" />App tour</Button>
           <Button size="sm" variant="outline" onClick={() => navigate("/help")} data-testid="learn-howto"><BookOpen className="h-4 w-4 mr-1" />How to use iStylist</Button>
         </div>
       </div>

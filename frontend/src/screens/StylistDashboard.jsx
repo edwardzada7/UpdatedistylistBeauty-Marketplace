@@ -8,6 +8,7 @@ import AppTour from "@/components/AppTour";
 import ProviderStarterChecklist from "@/components/ProviderStarterChecklist";
 import CreatorCalendar from "@/components/CreatorCalendar";
 import CreatorDashboardCard from "@/components/CreatorDashboardCard";
+import EventPlannerCard from "@/components/EventPlannerCard";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -246,7 +247,7 @@ const StylistDashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24 md:pb-4">
-      <AppTour authId={userData?.auth_id} isProvider isCreator={providerData?.provider_type === "creator"} />
+      <AppTour authId={userData?.auth_id} isProvider isCreator={providerData?.provider_type === "creator"} isEventPlanner={providerData?.provider_type === "event_planner"} />
       {/* Header */}
       <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white">
         <div className="p-4 flex items-center justify-between">
@@ -260,7 +261,7 @@ const StylistDashboard = () => {
           </Button>
           <div className="min-w-0">
           <h1 className="text-lg font-semibold flex items-center gap-2">
-            {providerData?.provider_type === "creator" ? "Creator Dashboard" : "Stylist Dashboard"}
+            {providerData?.provider_type === "creator" ? "Creator Dashboard" : providerData?.provider_type === "event_planner" ? "Event Planner Dashboard" : "Stylist Dashboard"}
             <span className="text-[10px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 bg-white/25">
               {providerData?.provider_type === "creator" ? "Creator" : (providerData?.provider_type === "business" || userData?.account_type === "business") ? "Business" : "Individual"}
             </span>
@@ -793,6 +794,7 @@ const StylistDashboard = () => {
         </Block>
 
         {providerData?.provider_type === "creator" && <CreatorDashboardCard />}
+        {providerData?.provider_type === "event_planner" && <EventPlannerCard />}
         {providerData?.provider_type === "creator" && <CreatorCalendar />}
         <ProviderStarterChecklist authId={userData?.auth_id} profile={growth?.profile} />
 

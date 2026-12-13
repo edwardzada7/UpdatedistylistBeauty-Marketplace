@@ -27,7 +27,7 @@ class PhotoIn(BaseModel):
 
 
 class AccountTypeIn(BaseModel):
-    account_type: str = Field(..., pattern="^(individual|business|creator)$")
+    account_type: str = Field(..., pattern="^(individual|business|creator|event_planner)$")
 
 
 class LocationIn(BaseModel):
@@ -152,7 +152,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
         st = first(supabase.table("stylists").select("provider_type").eq("auth_id", uid)) or {}
         biz = u.get("account_type") == "business" or st.get("provider_type") == "business"
         # account_type drives KYC (individual/business); provider_type adds the Content Creator label.
-        return {"account_type": "business" if biz else "individual", "provider_type": "creator" if st.get("provider_type") == "creator" else ("business" if biz else "individual")}
+        return {"account_type": "business" if biz else "individual", "provider_type": st.get("provider_type") if st.get("provider_type") in ("creator", "event_planner") else ("business" if biz else "individual")}
 
     @api_router.put("/me/account-type")
     def set_account_type(body: AccountTypeIn, authorization: Optional[str] = Header(None)):
@@ -165,7 +165,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
             # The type is chosen at sign up and cannot be switched. The only change allowed is the sign-up step itself:
             # a brand-new, still-"individual" account being marked as a Content Creator, before it has any bookings.
             new_account = False
-            if now_type == "individual" and body.account_type == "creator":
+            if now_type == "individual" and body.account_type in ("creator", "event_planner"):
                 try:
                     new_account = not (supabase.table("bookings").select("id").eq("provider_id", uid).limit(1).execute().data or [])
                 except Exception:  # noqa: BLE001
@@ -173,7 +173,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
             if not new_account:
                 raise HTTPException(status_code=409, detail="Your account type was set when you signed up and cannot be changed.")
         # A Content Creator is a provider type; their KYC and users.account_type stay "individual".
-        supabase.table("users").update({"account_type": "individual" if body.account_type == "creator" else body.account_type}).eq("auth_id", uid).execute()
+        supabase.table("users").update({"account_type": "individual" if body.account_type in ("creator", "event_planner") else body.account_type}).eq("auth_id", uid).execute()
         try:
             supabase.table("stylists").update({"provider_type": body.account_type}).eq("auth_id", uid).execute()
         except Exception as e:  # noqa: BLE001
