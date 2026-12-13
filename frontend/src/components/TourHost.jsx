@@ -14,7 +14,8 @@ export default function TourHost() {
   const { pathname } = useLocation();
   const [run, setRun] = useState(null); // { kind: "tour" | "guide", role, steps? }
   const [menu, setMenu] = useState(false);
-  const guide = useMemo(() => guideForPath(pathname, !!isProvider), [pathname, isProvider]);
+  const isCreator = !!isProvider && providerData?.provider_type === "creator";
+  const guide = useMemo(() => guideForPath(pathname, !!isProvider, isCreator), [pathname, isProvider, isCreator]);
   const home = isProvider ? "/provider/dashboard" : "/user/home";
   const isHome = pathname === home || pathname === "/home" || pathname === "/dashboard";
   const role = isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer";
