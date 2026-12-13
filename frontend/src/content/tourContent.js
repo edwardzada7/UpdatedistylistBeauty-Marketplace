@@ -120,4 +120,14 @@ const PROVIDER = [
   { scene: "shop", title: "Sell and show your work", text: "Open your shop to sell products and bundles, and post photos to the feed so new clients can find you. You are ready to go.", say: "Open your shop to sell products and bundles, and post photos to the feed so new clients can find you. You are ready to go. Good luck." , target: [`[data-testid="nav-shop"]`] },
 ];
 
-export const TOURS = { customer: CUSTOMER, provider: PROVIDER };
+// Creators (content creators) get their own tour: media kit, packages, delivery. Same wording as the mobile app.
+const CREATOR = [
+  { scene: "welcome", title: "Welcome, creator", text: "Let us show you how to get set up and start receiving projects.", say: "Welcome to iStylist. Let us show you how to get set up and start receiving projects." },
+  { scene: "feed", title: "Build your media kit", text: "Add your Instagram, TikTok and YouTube links, follower counts and portfolio. Clients see it on your profile before they book.", say: "Build your media kit. Add your Instagram, TikTok and YouTube links, follower counts and portfolio. Clients see it on your profile before they book." },
+  { scene: "services", title: "Sell your packages", text: "Add services from the Content Creators category: videos, photography, event coverage, brand promotion, editing or monthly content. You set the price.", say: "Sell your packages. Add services from the Content Creators category: videos, photography, event coverage, brand promotion, editing or monthly content. You set the price." },
+  { scene: "booking", title: "Deliver and get approved", text: "Clients send a brief when they book. Submit links to your finished work. When the client approves, your payment is released. Two revisions are included.", say: "Deliver and get approved. Clients send a brief when they book. Submit links to your finished work. When the client approves, your payment is released. Two revisions are included." },
+  { scene: "wallet", title: "Get paid", text: "Approved work is paid into your wallet and you can withdraw to your bank. Complete KYC first to unlock withdrawals.", say: "Get paid. Approved work is paid into your wallet and you can withdraw to your bank. Complete KYC first to unlock withdrawals." },
+  { scene: "shield", title: "Stay safe", text: "Keep chats and payments inside iStylist so you are protected. Use Report if anything feels wrong.", say: "Stay safe. Keep chats and payments inside iStylist so you are protected. Use Report if anything feels wrong." },
+];
+
+export const TOURS = { customer: CUSTOMER, provider: PROVIDER, creator: CREATOR };
