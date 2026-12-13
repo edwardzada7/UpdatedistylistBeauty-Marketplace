@@ -38,7 +38,7 @@ export default function HelpCenterScreen() {
         <p className="text-sm text-purple-900">New here? Take the guided tour with pictures and optional voice.</p>
         <Button size="sm" onClick={() => setTourOpen(true)} data-testid="start-tour">Start tour</Button>
       </div>
-      {tourOpen && <GuidedTourModal role={isProvider ? "provider" : "customer"} onClose={() => setTourOpen(false)} />}
+      {tourOpen && <GuidedTourModal role={isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer"} onClose={() => setTourOpen(false)} />}
       {topics.map((t) => (
         <Card key={t.id} id={t.id} className="mb-2">
           <CardContent className="p-0">

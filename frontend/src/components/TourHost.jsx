@@ -9,7 +9,7 @@ import { onTourEvent, startTour } from "@/components/tourBus";
 // Lives at the top of the app (not inside one page), so the tour keeps running while it moves between pages.
 // Also shows the "?" help button on every main page.
 export default function TourHost() {
-  const { userData, isProvider } = useAuth();
+  const { userData, isProvider, providerData } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [run, setRun] = useState(null); // { kind: "tour" | "guide", role, steps? }
@@ -17,7 +17,7 @@ export default function TourHost() {
   const guide = useMemo(() => guideForPath(pathname, !!isProvider), [pathname, isProvider]);
   const home = isProvider ? "/provider/dashboard" : "/user/home";
   const isHome = pathname === home || pathname === "/home" || pathname === "/dashboard";
-  const role = isProvider ? "provider" : "customer";
+  const role = isProvider ? (providerData?.provider_type === "creator" ? "creator" : "provider") : "customer";
 
   useEffect(() => onTourEvent((e) => {
     if (e.kind === "tour") {

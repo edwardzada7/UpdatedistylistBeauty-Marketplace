@@ -27,6 +27,12 @@ export default function HomeVisitCard({ providerId, radiusKm, feePerKm, rates = 
   latest.current = value;
 
   const set = (patch) => onChange({ ...latest.current, ...patch });
+
+  // A provider with destinations but no nearby range: pre-select the first destination so the customer is never left on a dead end
+  useEffect(() => {
+    if (value.mode === "home" && !value.rate && !(Number(radiusKm) > 0) && rates.length > 0) set({ rate: rates[0], quote: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.mode, value.rate, radiusKm, rates]);
   const hasPoint = value.latitude != null && value.longitude != null;
 
   // Ask the server whether the provider can come to this point
