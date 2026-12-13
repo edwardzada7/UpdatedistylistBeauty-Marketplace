@@ -3,12 +3,29 @@ const nav = (n) => [`[data-testid="nav-${n}"]`];
 const s = (scene, title, text, target) => ({ scene, title, text, say: text, ...(target ? { target } : {}) });
 
 export const SCREEN_GUIDES = [
+  // ---- creator (content creators): these come first so they win over the general provider guides ----
+  { match: /^\/(provider\/dashboard|dashboard)$/, name: "Creator dashboard", creatorOnly: true, steps: [
+    s("booking", "Your projects at a glance", "See new project requests, work waiting for your delivery and your earnings."),
+    s("feed", "Keep your media kit fresh", "Update your links, followers and portfolio so clients choose you."),
+  ] },
+  { match: /^\/provider\/services$|^\/my-services$/, name: "Packages", creatorOnly: true, steps: [
+    s("services", "Your content packages", "Add videos, photography, event coverage, brand promotion, editing or monthly content, with your price for each.", nav("services")),
+  ] },
+  { match: /^\/provider\/bookings$/, name: "Projects", creatorOnly: true, steps: [
+    s("booking", "Projects and briefs", "Read the client's brief, accept, then submit links to your finished work. You are paid when the client approves. Two revisions are included.", nav("bookings")),
+    s("shield", "On location?", "For in-person jobs, open the booking and use I have arrived and I am safe. SOS is there if you need it."),
+  ] },
+  { match: /^\/profile$/, name: "Your creator profile", creatorOnly: true, steps: [
+    s("profile", "Your creator profile", "Keep your photo, bio and location current, and add your media kit.", nav("profile")),
+    s("shield", "Verify and get paid", "Complete KYC to unlock withdrawals and build trust with clients."),
+  ] },
   { match: /^\/(user\/)?bookings$|^\/bookings$/, name: "My bookings", steps: [
     s("calendar", "Your bookings", "Upcoming and past bookings are listed here. Open one to see details, reschedule or cancel.", nav("bookings")),
     s("shield", "After the service", "Confirm it is done and leave a review. If something went wrong, report it and our team will help."),
   ] },
   { match: /^\/bookings\/[^/]+$/, name: "Booking details", steps: [
     s("calendar", "Your booking", "See the time, price and status. You can message the provider, reschedule or cancel here."),
+    s("shield", "SOS and check-in", "Around the appointment time the SOS button appears here. It alerts your emergency contact. You are also told when the provider checks in with I have arrived."),
   ] },
   { match: /^\/(user\/)?wallet$/, name: "Wallet", steps: [
     s("wallet", "Your wallet", "See your balance and history. Top up to pay faster. Refunds and withdrawals are checked by our team, then sent to your bank."),
@@ -88,5 +105,5 @@ export const SCREEN_GUIDES = [
   ] },
 ];
 
-export const guideForPath = (path, isProvider) =>
-  SCREEN_GUIDES.find((g) => g.match.test(path) && (!g.providerOnly || isProvider)) || null;
+export const guideForPath = (path, isProvider, isCreator = false) =>
+  SCREEN_GUIDES.find((g) => g.match.test(path) && (!g.providerOnly || isProvider) && (!g.creatorOnly || isCreator)) || null;
