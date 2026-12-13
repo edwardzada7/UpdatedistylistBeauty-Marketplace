@@ -213,7 +213,7 @@ function SuppliersTab({ adminKey, onChanged }) {
 }
 
 /* --------------------------------------------------------------- Products */
-const EMPTY_PRODUCT = { name: "", description: "", price: "", cost_price: "", supplier_id: "", lead_days_min: "2", lead_days_max: "5", origin: "local", main_category: "", subcategory: "" };
+const EMPTY_PRODUCT = { name: "", description: "", price: "", cost_price: "", supplier_id: "", lead_days_min: "2", lead_days_max: "5", origin: "local", main_category: "", subcategory: "", provider_price: "" };
 
 function ProductsTab({ adminKey }) {
   const [list, setList] = useState([]);
@@ -242,6 +242,7 @@ function ProductsTab({ adminKey }) {
     const payload = {
       name: form.name.trim(), description: form.description, price, cost_price: cost, supplier_id: Number(form.supplier_id),
       lead_days_min: Number(form.lead_days_min), lead_days_max: Number(form.lead_days_max), origin: form.origin, main_category: form.main_category, category: form.main_category, subcategory: form.subcategory || undefined, image_urls: urls,
+      provider_price: form.provider_price === "" ? 0 : Number(form.provider_price),
     };
     setBusy(true);
     try {
@@ -266,6 +267,11 @@ function ProductsTab({ adminKey }) {
         <div className="grid grid-cols-2 gap-2">
           <div><Label>Selling price (₦)</Label><Input type="number" value={form.price} onChange={set("price")} /></div>
           <div><Label>Your cost (₦, private)</Label><Input type="number" value={form.cost_price} onChange={set("cost_price")} /></div>
+        </div>
+        <div>
+          <Label>Provider price (₦, optional)</Label>
+          <Input type="number" value={form.provider_price} onChange={set("provider_price")} placeholder="Leave blank if providers cannot buy it" />
+          <p className="text-xs text-gray-500 mt-1">If set, providers see "Buy for My Shop" at this price. Their stock is handed over manually.</p>
         </div>
         <CategoryPicker main={form.main_category} sub={form.subcategory} onChange={(m, sc) => setForm((f) => ({ ...f, main_category: m, subcategory: sc }))} />
         <Label>Supplier (private)</Label>
@@ -303,7 +309,7 @@ function ProductsTab({ adminKey }) {
             <div className="flex flex-col gap-1">
               <Button size="sm" variant="outline" onClick={() => {
                 setEditing(p.product_id); setUrls(p.image_urls || []);
-                setForm({ name: p.name || "", description: p.description || "", price: String(p.price), cost_price: String(p.cost_price), supplier_id: p.supplier_id ? String(p.supplier_id) : "", lead_days_min: String(p.lead_days_min), lead_days_max: String(p.lead_days_max), origin: p.origin, main_category: p.main_category || p.category || "", subcategory: p.subcategory || "" });
+                setForm({ name: p.name || "", description: p.description || "", price: String(p.price), cost_price: String(p.cost_price), supplier_id: p.supplier_id ? String(p.supplier_id) : "", lead_days_min: String(p.lead_days_min), lead_days_max: String(p.lead_days_max), origin: p.origin, main_category: p.main_category || p.category || "", subcategory: p.subcategory || "", provider_price: p.provider_price ? String(p.provider_price) : "" });
               }}>Edit</Button>
               <Button size="sm" variant="outline" onClick={() => toggle(p)}>{p.approved ? "Hide" : "Show"}</Button>
               <Button size="sm" variant="outline" onClick={() => window.open(`/shop/${p.product_id}${p.listing_id ? `?listing=${p.listing_id}` : ""}`, "_blank", "noopener")} data-testid="dropship-view-product">View product</Button>
