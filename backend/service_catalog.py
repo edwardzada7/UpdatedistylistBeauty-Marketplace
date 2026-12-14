@@ -300,6 +300,44 @@ SERVICE_CATALOG = {
                     {"id": "weddings", "name": "Weddings", "default_duration": 480, "default_price": 200000},
                     {"id": "birthday-parties", "name": "Birthday Parties", "default_duration": 240, "default_price": 50000},
                     {"id": "corporate-events", "name": "Corporate Events", "default_duration": 360, "default_price": 150000},
+                    {"id": "baby-showers", "name": "Baby Showers & Naming Ceremonies", "default_duration": 180, "default_price": 60000},
+                    {"id": "burial-memorial", "name": "Burial & Memorial Services", "default_duration": 480, "default_price": 150000},
+                    {"id": "anniversaries", "name": "Anniversaries", "default_duration": 240, "default_price": 80000},
+                    {"id": "graduation-parties", "name": "Graduation Parties", "default_duration": 240, "default_price": 60000},
+                    {"id": "launches-popups", "name": "Product Launches & Pop-ups", "default_duration": 300, "default_price": 120000},
+                    {"id": "full-coordination", "name": "Full Event Coordination", "default_duration": 480, "default_price": 250000},
+                    {"id": "day-of-coordination", "name": "Day-of Coordination", "default_duration": 480, "default_price": 100000},
+                    {"id": "venue-sourcing", "name": "Venue Sourcing", "default_duration": 120, "default_price": 30000},
+                ]
+            },
+            "event-decor": {
+                "id": "event-decor",
+                "name": "Event Decor & Styling",
+                "icon": "🎈",
+                "sub_services": [
+                    {"id": "balloon-decor", "name": "Balloon Decor", "default_duration": 180, "default_price": 50000},
+                    {"id": "stage-backdrop", "name": "Stage & Backdrop Design", "default_duration": 240, "default_price": 120000},
+                    {"id": "floral-arrangements", "name": "Floral Arrangements", "default_duration": 180, "default_price": 60000},
+                    {"id": "table-styling", "name": "Table Styling & Setup", "default_duration": 180, "default_price": 70000},
+                ]
+            },
+            "event-rentals": {
+                "id": "event-rentals",
+                "name": "Event Rentals",
+                "icon": "🪑",
+                "sub_services": [
+                    {"id": "chairs-tables", "name": "Chairs & Tables", "default_duration": 480, "default_price": 60000},
+                    {"id": "tents-canopies", "name": "Tents & Canopies", "default_duration": 480, "default_price": 80000},
+                    {"id": "sound-lighting", "name": "Sound & Lighting", "default_duration": 480, "default_price": 100000},
+                ]
+            },
+            "event-staff": {
+                "id": "event-staff",
+                "name": "Ushers & Event Staff",
+                "icon": "🧑‍💼",
+                "sub_services": [
+                    {"id": "ushers-hostesses", "name": "Ushers & Hostesses", "default_duration": 480, "default_price": 40000},
+                    {"id": "event-assistants", "name": "Event Assistants", "default_duration": 480, "default_price": 30000},
                 ]
             },
             "mcs": {

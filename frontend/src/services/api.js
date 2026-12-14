@@ -537,6 +537,11 @@ export const adminAPI = {
     updateListing: (adminKey, listingId, payload) =>
       api.put(`/admin/official/listings/${listingId}`, payload, withAdminKey(adminKey)),
   },
+  eventPayments: {
+    list: (k, status) => api.get(`/admin/event-payments${status ? `?status=${status}` : ""}`, withAdminKey(k)),
+    release: (k, id) => api.post(`/admin/event-payments/${id}/release`, {}, withAdminKey(k)),
+    refund: (k, id) => api.post(`/admin/event-payments/${id}/refund`, {}, withAdminKey(k)),
+  },
   dropship: {
     suppliers: (k) => api.get("/admin/dropship/suppliers", withAdminKey(k)),
     saveSupplier: (k, id, payload) => (id ? api.put(`/admin/dropship/suppliers/${id}`, payload, withAdminKey(k)) : api.post("/admin/dropship/suppliers", payload, withAdminKey(k))),

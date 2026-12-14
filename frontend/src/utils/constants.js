@@ -343,7 +343,45 @@ export const SERVICE_CATALOG = {
           { id: "weddings", name: "Weddings", defaultDuration: 480, defaultPrice: 200000 },
           { id: "birthday-parties", name: "Birthday Parties", defaultDuration: 240, defaultPrice: 50000 },
           { id: "corporate-events", name: "Corporate Events", defaultDuration: 360, defaultPrice: 150000 },
+          { id: "baby-showers", name: "Baby Showers & Naming Ceremonies", defaultDuration: 180, defaultPrice: 60000 },
+          { id: "burial-memorial", name: "Burial & Memorial Services", defaultDuration: 480, defaultPrice: 150000 },
+          { id: "anniversaries", name: "Anniversaries", defaultDuration: 240, defaultPrice: 80000 },
+          { id: "graduation-parties", name: "Graduation Parties", defaultDuration: 240, defaultPrice: 60000 },
+          { id: "launches-popups", name: "Product Launches & Pop-ups", defaultDuration: 300, defaultPrice: 120000 },
+          { id: "full-coordination", name: "Full Event Coordination", defaultDuration: 480, defaultPrice: 250000 },
+          { id: "day-of-coordination", name: "Day-of Coordination", defaultDuration: 480, defaultPrice: 100000 },
+          { id: "venue-sourcing", name: "Venue Sourcing", defaultDuration: 120, defaultPrice: 30000 },
         ]
+      },
+      "event-decor": {
+        id: "event-decor",
+        name: "Event Decor & Styling",
+        icon: "🎈",
+        subServices: [
+          { id: "balloon-decor", name: "Balloon Decor", defaultDuration: 180, defaultPrice: 50000 },
+          { id: "stage-backdrop", name: "Stage & Backdrop Design", defaultDuration: 240, defaultPrice: 120000 },
+          { id: "floral-arrangements", name: "Floral Arrangements", defaultDuration: 180, defaultPrice: 60000 },
+          { id: "table-styling", name: "Table Styling & Setup", defaultDuration: 180, defaultPrice: 70000 },
+        ],
+      },
+      "event-rentals": {
+        id: "event-rentals",
+        name: "Event Rentals",
+        icon: "🪑",
+        subServices: [
+          { id: "chairs-tables", name: "Chairs & Tables", defaultDuration: 480, defaultPrice: 60000 },
+          { id: "tents-canopies", name: "Tents & Canopies", defaultDuration: 480, defaultPrice: 80000 },
+          { id: "sound-lighting", name: "Sound & Lighting", defaultDuration: 480, defaultPrice: 100000 },
+        ],
+      },
+      "event-staff": {
+        id: "event-staff",
+        name: "Ushers & Event Staff",
+        icon: "🧑‍💼",
+        subServices: [
+          { id: "ushers-hostesses", name: "Ushers & Hostesses", defaultDuration: 480, defaultPrice: 40000 },
+          { id: "event-assistants", name: "Event Assistants", defaultDuration: 480, defaultPrice: 30000 },
+        ],
       },
       "mcs": {
         id: "mcs",

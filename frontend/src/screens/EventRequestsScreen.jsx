@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,47 @@ import api from "@/services/api";
 const money = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const LABEL = { requested: "Waiting for quote", quoted: "Quote received", accepted: "Accepted", declined: "Declined", cancelled: "Cancelled" };
 const PROVIDER_LABEL = { requested: "New request", quoted: "Quote sent", accepted: "Accepted", declined: "Declined", cancelled: "Cancelled" };
+
+const PAY_LABEL = { due: "To pay", paid: "Paid, held safely", released: "Released to planner", refunded: "Refunded" };
+
+function Payments({ q, planner, reload }) {
+  const { userData } = useAuth();
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const load = useCallback(async () => {
+    try { const r = await api.get(`/event-quotes/${q.id}/payments`); setRows(r.data || []); } catch { setRows([]); }
+  }, [q.id]);
+  useEffect(() => { load(); }, [load]);
+  const pay = async (p) => {
+    const email = userData?.email;
+    if (!email) return toast.error("Your account has no email address");
+    setBusy(p.id);
+    try {
+      const r = await api.post(`/event-quotes/payments/${p.id}/pay`, { email, redirect_url: `${window.location.origin}/event-requests?pid=${p.id}` });
+      window.location.href = r.data.authorization_url;
+    } catch (e) { toast.error(e?.response?.data?.detail || "Could not start the payment"); setBusy(null); }
+  };
+  const release = async (p) => {
+    if (!window.confirm(`Release ₦${Number(p.amount).toLocaleString()} to the planner? Only do this when you are happy with what was delivered.`)) return;
+    setBusy(p.id);
+    try { await api.post(`/event-quotes/payments/${p.id}/release`); toast.success("Released to the planner"); await load(); reload(); }
+    catch (e) { toast.error(e?.response?.data?.detail || "Could not release"); } finally { setBusy(null); }
+  };
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="mt-3 rounded-lg border p-3 space-y-2" data-testid="event-payments">
+      <p className="text-sm font-medium">Payments</p>
+      <p className="text-xs text-gray-500">{planner ? "The client pays into iStylist. Money is released to your wallet when the client confirms (a 7% iStylist fee applies on release, as for bookings)." : "You pay into iStylist, which holds the money. Release it to the planner when you are happy; support can help if there is a problem."}</p>
+      {rows.map((p) => (
+        <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
+          <span>{p.label}: <b>₦{Number(p.amount).toLocaleString()}</b> <span className="text-xs text-gray-500">· {PAY_LABEL[p.status] || p.status}</span></span>
+          {!planner && p.status === "due" && <Button size="sm" disabled={busy === p.id} onClick={() => pay(p)}>Pay now</Button>}
+          {!planner && p.status === "paid" && <Button size="sm" variant="outline" disabled={busy === p.id} onClick={() => release(p)}>Release</Button>}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function QuoteForm({ q, onDone }) {
   const [amount, setAmount] = useState(q.quote_amount || "");
@@ -41,6 +82,7 @@ function QuoteForm({ q, onDone }) {
 export default function EventRequestsScreen() {
   const navigate = useNavigate();
   const { isProvider, providerData } = useAuth();
+  const [params, setParams] = useSearchParams();
   const planner = !!isProvider && providerData?.provider_type === "event_planner";
   const [rows, setRows] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -50,6 +92,16 @@ export default function EventRequestsScreen() {
     catch { setRows([]); }
   }, [planner]);
   useEffect(() => { load(); }, [load]);
+
+  // Back from Paystack: confirm the payment that was just made
+  useEffect(() => {
+    const pid = params.get("pid");
+    if (!pid) return;
+    api.post(`/event-quotes/payments/${pid}/verify`)
+      .then((r) => toast[r.data?.status === "paid" ? "success" : "info"](r.data?.message || "Payment checked"))
+      .catch((e) => toast.error(e?.response?.data?.detail || "Could not check the payment"))
+      .finally(() => { setParams({}, { replace: true }); load(); });
+  }, [params, setParams, load]);
 
   const act = async (q, path, msg) => {
     setBusyId(q.id);
@@ -62,7 +114,7 @@ export default function EventRequestsScreen() {
       <div className="max-w-2xl mx-auto p-4">
         <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-gray-600 mb-3"><ArrowLeft className="h-4 w-4" /> Back</button>
         <h1 className="text-xl font-bold mb-1">{planner ? "Event requests" : "My event requests"}</h1>
-        <p className="text-sm text-gray-600 mb-4">{planner ? "Reply to each request with a price. Accepted quotes are agreed in chat. Online deposit payments are coming soon." : "Quotes you asked event planners for. Accept one to confirm the planner."}</p>
+        <p className="text-sm text-gray-600 mb-4">{planner ? "Reply to each request with a price. When a client accepts, the deposit and balance are paid into iStylist and released to you when the client confirms." : "Quotes you asked event planners for. Accept one to confirm the planner."}</p>
         {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
           <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Open an event planner's profile and tap Request an event quote."}</p>
         ) : rows.map((q) => (
@@ -95,7 +147,7 @@ export default function EventRequestsScreen() {
                 <Button size="sm" variant="ghost" className="mt-2" disabled={busyId === q.id} onClick={async () => { setBusyId(q.id); try { await api.post(`/event-quotes/${q.id}/decline?who=provider`); toast.success("Declined"); await load(); } catch (e) { toast.error(e?.response?.data?.detail || "Could not decline"); } finally { setBusyId(null); } }}>Decline request</Button>
               </>
             )}
-            {q.status === "accepted" && <p className="text-xs text-gray-500 mt-3">Agree the next steps in chat. Online deposit payments are coming soon.</p>}
+            {q.status === "accepted" && <Payments q={q} planner={planner} reload={load} />}
           </div>
         ))}
       </div>
