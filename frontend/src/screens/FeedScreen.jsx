@@ -280,7 +280,7 @@ export default function FeedScreen() {
         </div>
       </header>
 
-      <div className="container mx-auto px-4 py-4 max-w-2xl">
+      <div className="container mx-auto px-1.5 sm:px-4 py-4 max-w-2xl">
         {loading ? (
           <LoadingSpinner message="Loading feed..." />
         ) : savedOnly && visiblePosts.length === 0 ? (
