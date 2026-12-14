@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import FeedReelBackground from "@/components/FeedReelBackground";
+import ReelFrame from "@/components/ReelFrame";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -301,6 +302,7 @@ export default function FeedScreen() {
               {ad && (
                 <div data-testid="sponsored-post">
                   <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
+                  <ReelFrame>
                   <PostCard
                     post={ad}
                     viewerAuthId={authId}
@@ -310,8 +312,10 @@ export default function FeedScreen() {
                     onDelete={() => handleDelete(ad)}
                     onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
                   />
+                  </ReelFrame>
                 </div>
               )}
+              <ReelFrame>
               <PostCard
                 post={post}
                 viewerAuthId={authId}
@@ -325,6 +329,7 @@ export default function FeedScreen() {
                   }
                 }}
               />
+              </ReelFrame>
               </div>
               );
             })}
