@@ -12345,7 +12345,7 @@ try:
 
     try:
         from event_quote_routes import register_event_quote_routes
-        register_event_quote_routes(api_router, supabase)
+        register_event_quote_routes(api_router, supabase, lambda: float(_load_withdrawal_fee_settings().get("booking_commission_percentage") or 0))
     except Exception as e:
         logging.warning(f"event quote routes not loaded: {e}")
 

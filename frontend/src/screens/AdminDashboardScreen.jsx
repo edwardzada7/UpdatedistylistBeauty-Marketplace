@@ -493,6 +493,13 @@ export default function AdminDashboardScreen() {
             Feedback →
           </button>
           <button
+            onClick={() => navigate("/admin/event-payments")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-700 text-sm font-medium"
+            data-testid="admin-event-payments-link"
+          >
+            Event payments →
+          </button>
+          <button
             onClick={() => navigate("/admin/dropship")}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-medium"
             data-testid="admin-dropship-link"

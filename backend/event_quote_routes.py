@@ -1,15 +1,19 @@
 """Event planner quote requests: a customer describes an event, the planner replies with a price, the customer accepts.
-Needs migrations/phase88_event_quotes.sql. Money for accepted quotes is arranged with the planner for now
-(deposit and milestones are handled manually; the accepted price and deposit % are recorded here)."""
+Accepting creates payment milestones (deposit, balance). The customer pays each one with Paystack; iStylist holds the money
+(status 'paid') until the customer releases it to the planner or an admin releases/refunds it. The platform commission is
+taken when money is released. Needs migrations/phase88_event_quotes.sql and phase89_event_payments.sql."""
 import logging
+import os
 import threading
+import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+import requests
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from consultation_routes import _current_auth_id
+from consultation_routes import _current_auth_id, _admin_key
 
 logger = logging.getLogger("event_quotes")
 EVENT_TYPES = ["Wedding", "Birthday", "Corporate event", "Baby shower", "Burial / memorial", "Graduation", "Anniversary", "Launch / pop-up", "Other"]
@@ -35,7 +39,12 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def register_event_quote_routes(api_router: APIRouter, supabase: Any) -> None:
+class PayBody(BaseModel):
+    email: str = Field(..., min_length=3, max_length=200)
+    redirect_url: Optional[str] = None
+
+
+def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission_pct_fn: Any = None) -> None:
     def me(authorization: Optional[str]) -> dict:
         auth_id = _current_auth_id(authorization)
         rows = supabase.table("users").select("id, auth_id, name, role").eq("auth_id", auth_id).limit(1).execute().data or []
@@ -159,9 +168,181 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any) -> None:
         notify(other, title, text.format(name=u.get("name") or "The other side", event=q["event_type"].lower()), {"quote_id": quote_id})
         return res.data[0]
 
+    def make_milestones(q: dict) -> None:
+        total = float(q.get("quote_amount") or 0)
+        pct = int(q.get("deposit_percent") or 0)
+        if total <= 0:
+            return
+        rows = []
+        if 0 < pct < 100:
+            dep = round(total * pct / 100.0, 2)
+            rows = [{"quote_id": q["id"], "label": "Deposit", "amount": dep}, {"quote_id": q["id"], "label": "Balance", "amount": round(total - dep, 2)}]
+        else:
+            rows = [{"quote_id": q["id"], "label": "Full payment", "amount": total}]
+        try:
+            supabase.table("event_quote_payments").upsert(rows, on_conflict="quote_id,label", ignore_duplicates=True).execute()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("could not create event milestones (run phase89_event_payments.sql): %s", exc)
+
     @api_router.post("/event-quotes/{quote_id}/accept")
     def accept(quote_id: int, authorization: Optional[str] = Header(None)):
-        return close(quote_id, "customer", ("quoted",), "accepted", authorization, "Quote accepted", "{name} accepted your quote for the {event}. Agree the deposit and next steps in chat.")
+        row = close(quote_id, "customer", ("quoted",), "accepted", authorization, "Quote accepted", "{name} accepted your quote for the {event}. The payment steps are now on the request.")
+        make_milestones(row)
+        return row
+
+    # ---------------- payments ----------------
+    def paystack_headers() -> Optional[dict]:
+        key = os.environ.get("PAYSTACK_SECRET_KEY")
+        return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"} if key else None
+
+    def pay_row(pid: int) -> dict:
+        rows = supabase.table("event_quote_payments").select("*").eq("id", pid).limit(1).execute().data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="Payment not found")
+        return rows[0]
+
+    @api_router.get("/event-quotes/{quote_id}/payments")
+    def quote_payments(quote_id: int, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        q = get_row(quote_id)
+        if u["auth_id"] not in (q["customer_auth_id"], q["provider_auth_id"]):
+            raise HTTPException(status_code=403, detail="Not your request")
+        try:
+            rows = supabase.table("event_quote_payments").select("*").eq("quote_id", quote_id).order("id").execute().data or []
+        except Exception:  # noqa: BLE001
+            return []
+        if q["status"] == "accepted" and not rows and u["auth_id"] == q["customer_auth_id"]:
+            make_milestones(q)  # accepted before payments existed
+            rows = supabase.table("event_quote_payments").select("*").eq("quote_id", quote_id).order("id").execute().data or []
+        return [{k: r.get(k) for k in ("id", "quote_id", "label", "amount", "status", "paid_at", "released_at")} for r in rows]
+
+    @api_router.post("/event-quotes/payments/{pid}/pay")
+    def pay_init(pid: int, body: PayBody, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        p = pay_row(pid)
+        q = get_row(p["quote_id"])
+        if q["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        if q["status"] != "accepted" or p["status"] != "due":
+            raise HTTPException(status_code=409, detail="This payment cannot be made now")
+        if p["label"] == "Balance":
+            dep = supabase.table("event_quote_payments").select("status").eq("quote_id", q["id"]).eq("label", "Deposit").limit(1).execute().data or []
+            if dep and dep[0]["status"] == "due":
+                raise HTTPException(status_code=409, detail="Pay the deposit first")
+        headers = paystack_headers()
+        if not headers:
+            raise HTTPException(status_code=503, detail="Payment gateway not configured")
+        reference = f"istylist_evtpay_{uuid.uuid4().hex[:14]}"
+        amount = float(p["amount"])  # always the server amount, never one sent by the app
+        payload = {"email": body.email, "amount": int(round(amount * 100)), "reference": reference,
+                   "metadata": {"purpose": "event_milestone", "payment_id": pid, "quote_id": q["id"]}}
+        if body.redirect_url:
+            payload["callback_url"] = body.redirect_url
+        res = requests.post("https://api.paystack.co/transaction/initialize", json=payload, headers=headers, timeout=30)
+        data = res.json() if res.content else {}
+        if res.status_code != 200 or not data.get("status"):
+            logger.error("event payment init failed: %s", res.text[:300])
+            raise HTTPException(status_code=502, detail="Could not start the payment")
+        supabase.table("event_quote_payments").update({"reference": reference}).eq("id", pid).execute()
+        return {"authorization_url": data["data"].get("authorization_url"), "reference": reference, "amount": amount}
+
+    @api_router.post("/event-quotes/payments/{pid}/verify")
+    def pay_verify(pid: int, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        p = pay_row(pid)
+        q = get_row(p["quote_id"])
+        if q["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        if p["status"] != "due":
+            return {"status": p["status"], "message": "Already processed"}
+        if not p.get("reference"):
+            return {"status": "due", "message": "No payment started yet"}
+        headers = paystack_headers()
+        if not headers:
+            raise HTTPException(status_code=503, detail="Payment gateway not configured")
+        res = requests.get(f"https://api.paystack.co/transaction/verify/{p['reference']}", headers=headers, timeout=30)
+        if res.status_code != 200:
+            raise HTTPException(status_code=502, detail="Could not verify the payment")
+        tx = (res.json() or {}).get("data") or {}
+        if tx.get("status") != "success":
+            return {"status": "due", "message": f"Payment {tx.get('status') or 'not completed'}"}
+        if abs(float(tx.get("amount", 0)) / 100 - float(p["amount"])) > 0.01:
+            raise HTTPException(status_code=400, detail="Paid amount does not match this payment")
+        claimed = (supabase.table("event_quote_payments").update({"status": "paid", "processed": True, "paid_at": _now()})
+                   .eq("id", pid).eq("status", "due").eq("processed", False).execute().data)
+        if not claimed:
+            return {"status": "paid", "message": "Already processed"}
+        notify(q["provider_auth_id"], f"{p['label']} paid", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for the {q['event_type'].lower()} is held by iStylist and is released to you when the client confirms.", {"quote_id": q["id"]})
+        return {"status": "paid", "message": "Payment received and held safely"}
+
+    def release_payment(pid: int, by: str) -> dict:
+        p = pay_row(pid)
+        q = get_row(p["quote_id"])
+        claimed = (supabase.table("event_quote_payments").update({"status": "released", "released_at": _now()})
+                   .eq("id", pid).eq("status", "paid").execute().data)
+        if not claimed:
+            raise HTTPException(status_code=409, detail="Only a paid, unreleased payment can be released")
+        try:
+            pct = float(commission_pct_fn() or 0) if commission_pct_fn else 0.0
+            amount = float(p["amount"])
+            fee = round(amount * pct / 100.0, 2) if pct > 0 else 0.0
+            net = round(amount - fee, 2)
+            prov = q["provider_auth_id"]
+            w = supabase.table("wallets").select("*").eq("user_auth_id", prov).limit(1).execute().data or []
+            if w:
+                supabase.table("wallets").update({"balance": float(w[0].get("balance") or 0) + net}).eq("id", w[0]["id"]).execute()
+            else:
+                supabase.table("wallets").insert({"user_auth_id": prov, "balance": net, "escrow_balance": 0}).execute()
+            supabase.table("event_quote_payments").update({"commission": fee}).eq("id", pid).execute()
+            try:
+                supabase.table("wallet_transactions").insert({
+                    "user_auth_id": prov, "auth_id": prov, "type": "credit", "direction": "credit", "amount": net,
+                    "reference": f"evtpay_release_{pid}", "description": f"{p['label']} for {q['event_type']} released",
+                    "status": "completed", "created_at": _now()}).execute()
+            except Exception as tx_err:  # noqa: BLE001
+                logger.error("event payment %s: wallet history row failed (balance was credited): %s", pid, tx_err)
+        except Exception as exc:  # noqa: BLE001
+            supabase.table("event_quote_payments").update({"status": "paid", "released_at": None}).eq("id", pid).execute()
+            logger.error("event payment %s release failed: %s", pid, exc)
+            raise HTTPException(status_code=500, detail="Could not release the payment. Nothing was changed.")
+        notify(q["provider_auth_id"], "Payment released", f"₦{net:,.0f} was added to your wallet for the {q['event_type'].lower()} ({p['label'].lower()}).", {"quote_id": q["id"]})
+        return {"status": "released", "net": net, "commission": fee, "by": by}
+
+    @api_router.post("/event-quotes/payments/{pid}/release")
+    def customer_release(pid: int, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        p = pay_row(pid)
+        q = get_row(p["quote_id"])
+        if q["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Only the client can release this payment")
+        return release_payment(pid, "customer")
+
+    @api_router.get("/admin/event-payments", dependencies=[Depends(_admin_key)])
+    def admin_list(status: Optional[str] = Query(None)):
+        qy = supabase.table("event_quote_payments").select("*").order("id", desc=True).limit(200)
+        if status:
+            qy = qy.eq("status", status)
+        rows = qy.execute().data or []
+        qs = {q["id"]: q for q in (supabase.table("event_quotes").select("*").in_("id", list({r["quote_id"] for r in rows})).execute().data or [])} if rows else {}
+        nm = names(list(qs.values()), "customer_auth_id")
+        nm.update(names(list(qs.values()), "provider_auth_id"))
+        return [{**r, "event_type": (qs.get(r["quote_id"]) or {}).get("event_type"), "event_date": (qs.get(r["quote_id"]) or {}).get("event_date"),
+                 "customer": nm.get((qs.get(r["quote_id"]) or {}).get("customer_auth_id")), "planner": nm.get((qs.get(r["quote_id"]) or {}).get("provider_auth_id"))} for r in rows]
+
+    @api_router.post("/admin/event-payments/{pid}/release", dependencies=[Depends(_admin_key)])
+    def admin_release(pid: int):
+        return release_payment(pid, "admin")
+
+    @api_router.post("/admin/event-payments/{pid}/refund", dependencies=[Depends(_admin_key)])
+    def admin_refund(pid: int):
+        """Marks a held payment as refunded. The bank/card refund itself is still done by hand (Paystack dashboard)."""
+        p = pay_row(pid)
+        claimed = (supabase.table("event_quote_payments").update({"status": "refunded", "refunded_at": _now()}).eq("id", pid).eq("status", "paid").execute().data)
+        if not claimed:
+            raise HTTPException(status_code=409, detail="Only a paid, unreleased payment can be refunded")
+        q = get_row(p["quote_id"])
+        notify(q["customer_auth_id"], "Payment refunded", f"₦{float(p['amount']):,.0f} for your {q['event_type'].lower()} will be refunded to you.", {"quote_id": q["id"]})
+        return {"status": "refunded", "reference": p.get("reference"), "amount": p["amount"]}
 
     @api_router.post("/event-quotes/{quote_id}/decline")
     def decline(quote_id: int, who: str = "customer", authorization: Optional[str] = Header(None)):
