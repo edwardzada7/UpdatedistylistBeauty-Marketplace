@@ -82,6 +82,7 @@ const SafetyScreen = lazy(() => import("@/screens/SafetyScreen"));
 const AdminShopPayoutsScreen = lazy(() => import("@/screens/AdminShopPayoutsScreen"));
 const AdminOfficialScreen = lazy(() => import("@/screens/AdminOfficialScreen"));
 const AdminDropshipScreen = lazy(() => import("@/screens/AdminDropshipScreen"));
+const PlayScreen = lazy(() => import("@/screens/PlayScreen"));
 const AdminAlertsScreen = lazy(() => import("@/screens/AdminAlertsScreen"));
 const AdminEventPaymentsScreen = lazy(() => import("@/screens/AdminEventPaymentsScreen"));
 const AdminFeedbackScreen = lazy(() => import("@/screens/AdminFeedbackScreen"));
@@ -228,6 +229,7 @@ function AppRoutes() {
       {/* Transactional routes (wallet, bookings) remain protected. */}
       {/* ============================================= */}
       <Route path="/user/home" element={<HomeScreen />} />
+      <Route path="/play" element={<Suspense fallback={<LoadingSpinner fullScreen />}><PlayScreen /></Suspense>} />
       <Route path="/events" element={<Suspense fallback={<LoadingSpinner fullScreen />}><EventsScreen /></Suspense>} />
       <Route path="/events/purchase-complete" element={<ProtectedRoute><Suspense fallback={<LoadingSpinner fullScreen />}><EventPurchaseCompleteScreen /></Suspense></ProtectedRoute>} />
       <Route path="/events/:id" element={<Suspense fallback={<LoadingSpinner fullScreen />}><EventDetailScreen /></Suspense>} />
