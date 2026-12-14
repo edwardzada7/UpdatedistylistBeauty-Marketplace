@@ -281,6 +281,7 @@ const CustomerBookingsScreen = () => {
             Back
           </Button>
           <h1 className="text-xl font-semibold flex-1">My Bookings</h1>
+          <button type="button" onClick={() => navigate("/play")} className="rounded-full bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700" data-testid="bookings-play-link">🎮 Play while you wait</button>
         </div>
       </div>
 

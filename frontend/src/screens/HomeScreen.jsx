@@ -304,6 +304,22 @@ const HomeScreen = () => {
 
           <Card
             className="cursor-pointer hover:shadow-lg transition-all hover:scale-105"
+            onClick={() => navigate("/play")}
+            data-testid="home-play-card"
+          >
+            <CardContent className="flex items-center gap-4 p-6">
+              <div className="p-3 bg-purple-100 rounded-full">
+                <Sparkles className="h-6 w-6 text-purple-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-lg">Stylist Run</h3>
+                <p className="text-sm text-gray-600">Play while you wait</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card
+            className="cursor-pointer hover:shadow-lg transition-all hover:scale-105"
             onClick={() => navigate("/wallet")}
           >
             <CardContent className="flex items-center gap-4 p-6">
