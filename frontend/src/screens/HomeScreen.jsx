@@ -45,7 +45,7 @@ const HomeScreen = () => {
   const [recentProviders, setRecentProviders] = useState([]);
   const [providerTab, setProviderTab] = useState("all"); // all | individual | business
   const isBiz = (p) => p.provider_type === "business" || p.account_type === "business";
-  const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "creator" ? p.provider_type === "creator" : providerTab === "business" ? isBiz(p) : (!isBiz(p) && p.provider_type !== "creator")))).slice(0, providerTab === "all" ? 3 : 6);
+  const topProviders = (providerTab === "all" ? rankedProviders : rankedProviders.filter((p) => (providerTab === "creator" ? p.provider_type === "creator" : providerTab === "event_planner" ? p.provider_type === "event_planner" : providerTab === "business" ? isBiz(p) : (!isBiz(p) && p.provider_type !== "creator" && p.provider_type !== "event_planner")))).slice(0, providerTab === "all" ? 3 : 6);
   const [loading, setLoading] = useState(true);
   const [feedPreview, setFeedPreview] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
@@ -386,8 +386,8 @@ const HomeScreen = () => {
             </Button>
           </div>
 
-          <div className="flex gap-2 mb-4" data-testid="home-provider-tabs">
-            {[["all", "All"], ["individual", "Individual"], ["business", "Business"], ["creator", "Creators"]].map(([k, label]) => (
+          <div className="flex flex-wrap gap-2 mb-4" data-testid="home-provider-tabs">
+            {[["all", "All"], ["individual", "Individual"], ["business", "Business"], ["creator", "Creators"], ["event_planner", "Event Planners"]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setProviderTab(k)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-medium ${providerTab === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
                 {label}
