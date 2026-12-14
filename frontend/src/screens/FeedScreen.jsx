@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import FeedReelBackground from "@/components/FeedReelBackground";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -240,8 +241,7 @@ export default function FeedScreen() {
   return (
     <div className="min-h-screen relative isolate bg-white">
       {/* Clear balloon backdrop with only a light tint; post cards stay solid white */}
-      <div aria-hidden className="fixed inset-0 -z-10 bg-cover bg-center " style={{ backgroundImage: "url(/feed-bg.jpg)" }} />
-      <div aria-hidden className="fixed inset-0 -z-10 bg-white/15" />
+      <FeedReelBackground />
       {/* Header */}
       <header className="bg-white shadow-sm border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between max-w-2xl">
@@ -424,7 +424,7 @@ export function PostCard({
     .join(" • ");
 
   return (
-    <Card className="overflow-hidden" data-testid={`post-card-${post.id}`}>
+    <Card className="overflow-hidden bg-white/95" data-testid={`post-card-${post.id}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3">
         <button
