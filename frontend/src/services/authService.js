@@ -36,8 +36,8 @@ export async function signUpWithEmail({ email, password, phone, fullName, role, 
           phone,
           // Phase 5 - account_type stored in auth metadata, read by ensureUserExists
           // Content Creator is a provider type, not a KYC account type: KYC stays on the Individual form.
-          account_type: accountType === "creator" ? "individual" : (accountType || "individual"),
-          ...(accountType === "creator" ? { provider_type: "creator" } : {}),
+          account_type: accountType === "creator" || accountType === "event_planner" ? "individual" : (accountType || "individual"),
+          ...(accountType === "creator" || accountType === "event_planner" ? { provider_type: accountType } : {}),
         },
       },
     });

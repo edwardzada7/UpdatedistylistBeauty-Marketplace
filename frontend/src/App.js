@@ -4,6 +4,7 @@ import "@/App.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import BookingPrompts from "@/components/BookingPrompts";
+import EventRequestsScreen from "@/screens/EventRequestsScreen";
 import TourHost from "@/components/TourHost";
 import PresenceHeartbeat from "@/components/PresenceHeartbeat";
 import { SeasonThemeProvider } from "@/contexts/SeasonThemeContext";
@@ -250,6 +251,7 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route path="/event-requests" element={<ProtectedRoute><EventRequestsScreen /></ProtectedRoute>} />
       {/* Legacy route for customer bookings */}
       <Route
         path="/bookings"

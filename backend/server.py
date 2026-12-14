@@ -12344,6 +12344,12 @@ try:
         logging.warning(f"[startup] background routes NOT registered: {_bg}")
 
     try:
+        from event_quote_routes import register_event_quote_routes
+        register_event_quote_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"event quote routes not loaded: {e}")
+
+    try:
         from travel_rate_routes import register_travel_rate_routes
         register_travel_rate_routes(api_router, supabase)
     except Exception as e:

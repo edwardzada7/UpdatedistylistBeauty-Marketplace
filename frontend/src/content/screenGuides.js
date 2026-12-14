@@ -3,6 +3,9 @@ const nav = (n) => [`[data-testid="nav-${n}"]`];
 const s = (scene, title, text, target) => ({ scene, title, text, say: text, ...(target ? { target } : {}) });
 
 export const SCREEN_GUIDES = [
+  { match: /^\/event-requests$/, name: "Event requests", steps: [
+    s("booking", "Event requests", "Planners see new requests here and reply with a price and deposit. Customers see their quotes and can accept or decline them."),
+  ] },
   // ---- creator (content creators): these come first so they win over the general provider guides ----
   { match: /^\/(provider\/dashboard|dashboard)$/, name: "Creator dashboard", creatorOnly: true, steps: [
     s("booking", "Your projects at a glance", "See new project requests, work waiting for your delivery and your earnings."),

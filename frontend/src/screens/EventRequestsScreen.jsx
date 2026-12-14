@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/contexts/AuthContext";
+import api from "@/services/api";
+
+const money = (n) => `₦${Number(n || 0).toLocaleString()}`;
+const LABEL = { requested: "Waiting for quote", quoted: "Quote received", accepted: "Accepted", declined: "Declined", cancelled: "Cancelled" };
+const PROVIDER_LABEL = { requested: "New request", quoted: "Quote sent", accepted: "Accepted", declined: "Declined", cancelled: "Cancelled" };
+
+function QuoteForm({ q, onDone }) {
+  const [amount, setAmount] = useState(q.quote_amount || "");
+  const [deposit, setDeposit] = useState(q.deposit_percent ?? 30);
+  const [note, setNote] = useState(q.quote_note || "");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (!(Number(amount) > 0)) return toast.error("Enter the quote amount");
+    setBusy(true);
+    try {
+      await api.post(`/event-quotes/${q.id}/quote`, { amount: Number(amount), deposit_percent: deposit === "" ? null : Number(deposit), note: note || null });
+      toast.success("Quote sent"); onDone();
+    } catch (e) { toast.error(e?.response?.data?.detail || "Could not send"); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 space-y-2 border-t pt-3">
+      <div className="grid grid-cols-2 gap-2">
+        <Input type="number" min="0" placeholder="Total price (₦)" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Input type="number" min="0" max="100" placeholder="Deposit %" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+      </div>
+      <Textarea rows={2} maxLength={1500} placeholder="What is included, payment plan, validity" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button size="sm" onClick={send} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : q.status === "quoted" ? "Update quote" : "Send quote"}</Button>
+    </div>
+  );
+}
+
+/** Event requests: customers see the ones they sent; event planners see their inbox and reply with a quote. */
+export default function EventRequestsScreen() {
+  const navigate = useNavigate();
+  const { isProvider, providerData } = useAuth();
+  const planner = !!isProvider && providerData?.provider_type === "event_planner";
+  const [rows, setRows] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+
+  const load = useCallback(async () => {
+    try { const r = await api.get(planner ? "/event-quotes/provider" : "/event-quotes/mine"); setRows(r.data || []); }
+    catch { setRows([]); }
+  }, [planner]);
+  useEffect(() => { load(); }, [load]);
+
+  const act = async (q, path, msg) => {
+    setBusyId(q.id);
+    try { await api.post(`/event-quotes/${q.id}/${path}`); toast.success(msg); await load(); }
+    catch (e) { toast.error(e?.response?.data?.detail || "Something went wrong"); } finally { setBusyId(null); }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 pb-24">
+      <div className="max-w-2xl mx-auto p-4">
+        <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-gray-600 mb-3"><ArrowLeft className="h-4 w-4" /> Back</button>
+        <h1 className="text-xl font-bold mb-1">{planner ? "Event requests" : "My event requests"}</h1>
+        <p className="text-sm text-gray-600 mb-4">{planner ? "Reply to each request with a price. Accepted quotes are agreed in chat. Online deposit payments are coming soon." : "Quotes you asked event planners for. Accept one to confirm the planner."}</p>
+        {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
+          <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Open an event planner's profile and tap Request an event quote."}</p>
+        ) : rows.map((q) => (
+          <div key={q.id} className="rounded-xl border bg-white p-4 mb-3" data-testid="event-request">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold">{q.event_type}{q.event_date ? ` · ${q.event_date}` : ""}</p>
+                <p className="text-sm text-gray-600">{planner ? (q.customer_name || "Client") : (q.provider_name || "Planner")}{q.venue ? ` · ${q.venue}` : ""}</p>
+              </div>
+              <span className="text-xs rounded-full bg-amber-50 text-amber-700 px-2 py-1 whitespace-nowrap">{(planner ? PROVIDER_LABEL : LABEL)[q.status] || q.status}</span>
+            </div>
+            <p className="text-sm text-gray-600 mt-2">{q.guests ? `${q.guests} guests` : ""}{q.guests && q.budget ? " · " : ""}{q.budget ? `Budget ${money(q.budget)}` : ""}</p>
+            {q.notes && <p className="text-sm mt-1">{q.notes}</p>}
+            {q.quote_amount != null && (
+              <div className="mt-3 rounded-lg bg-green-50 p-3 text-sm">
+                <p>Quote: <b>{money(q.quote_amount)}</b>{q.deposit_percent != null ? ` · deposit ${q.deposit_percent}% (${money(q.quote_amount * q.deposit_percent / 100)})` : ""}</p>
+                {q.quote_note && <p className="mt-1 text-gray-700">{q.quote_note}</p>}
+              </div>
+            )}
+            {!planner && q.status === "quoted" && (
+              <div className="flex gap-2 mt-3">
+                <Button size="sm" disabled={busyId === q.id} onClick={() => act(q, "accept", "Quote accepted")}>Accept quote</Button>
+                <Button size="sm" variant="outline" disabled={busyId === q.id} onClick={() => act(q, "decline", "Quote declined")}>Decline</Button>
+              </div>
+            )}
+            {!planner && q.status === "requested" && <Button size="sm" variant="outline" className="mt-3" disabled={busyId === q.id} onClick={() => act(q, "cancel", "Request cancelled")}>Cancel request</Button>}
+            {planner && (q.status === "requested" || q.status === "quoted") && (
+              <>
+                <QuoteForm q={q} onDone={load} />
+                <Button size="sm" variant="ghost" className="mt-2" disabled={busyId === q.id} onClick={async () => { setBusyId(q.id); try { await api.post(`/event-quotes/${q.id}/decline?who=provider`); toast.success("Declined"); await load(); } catch (e) { toast.error(e?.response?.data?.detail || "Could not decline"); } finally { setBusyId(null); } }}>Decline request</Button>
+              </>
+            )}
+            {q.status === "accepted" && <p className="text-xs text-gray-500 mt-3">Agree the next steps in chat. Online deposit payments are coming soon.</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

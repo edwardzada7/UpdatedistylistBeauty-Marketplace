@@ -1,8 +1,9 @@
-import { Building2, User, Clapperboard, Users } from "lucide-react";
+import { Building2, User, Clapperboard, Users, PartyPopper } from "lucide-react";
 
 export function providerKind(p) {
   if (!p || (!p.provider_type && !p.account_type)) return null; // unknown: show nothing rather than guess
   if (p.provider_type === "creator") return "creator";
+  if (p.provider_type === "event_planner") return "event_planner";
   if (p.provider_type === "business" || p.account_type === "business") return "business";
   return "individual";
 }
@@ -11,6 +12,7 @@ const KIND = {
   individual: { label: "Individual", Icon: User, cls: "bg-purple-50 text-purple-700" },
   business: { label: "Business", Icon: Building2, cls: "bg-blue-50 text-blue-700" },
   creator: { label: "Creator", Icon: Clapperboard, cls: "bg-pink-50 text-pink-700" },
+  event_planner: { label: "Event Planner", Icon: PartyPopper, cls: "bg-amber-50 text-amber-700" },
 };
 
 function genderLabel(p) {
