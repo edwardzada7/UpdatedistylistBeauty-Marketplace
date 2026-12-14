@@ -312,8 +312,8 @@ const HomeScreen = () => {
                 <Sparkles className="h-6 w-6 text-purple-600" />
               </div>
               <div>
-                <h3 className="font-semibold text-lg">Stylist Run</h3>
-                <p className="text-sm text-gray-600">Play while you wait</p>
+                <h3 className="font-semibold text-lg">Games</h3>
+                <p className="text-sm text-gray-600">iStylist Run and Match</p>
               </div>
             </CardContent>
           </Card>
