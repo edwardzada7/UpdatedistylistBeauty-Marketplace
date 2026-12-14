@@ -62,6 +62,7 @@ const CURRENCY = currencySymbol();
 export default function AdminDashboardScreen() {
   const navigate = useNavigate();
   const [adminKey, setAdminKey] = useState("");
+  const [alertCount, setAlertCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -139,6 +140,14 @@ export default function AdminDashboardScreen() {
     },
     [handleUnauthorized]
   );
+
+  useEffect(() => {
+    if (!adminKey) return undefined;
+    const tick = () => adminAPI.alerts.count(adminKey).then((r) => setAlertCount(r.data?.unread || 0)).catch(() => {});
+    tick();
+    const t = setInterval(tick, 60000);
+    return () => clearInterval(t);
+  }, [adminKey]);
 
   useEffect(() => {
     if (adminKey) loadAll(adminKey);
@@ -491,6 +500,13 @@ export default function AdminDashboardScreen() {
             data-testid="admin-feedback-link"
           >
             Feedback →
+          </button>
+          <button
+            onClick={() => navigate("/admin/alerts")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 text-sm font-medium"
+            data-testid="admin-alerts-link"
+          >
+            🔔 Alerts{alertCount > 0 ? ` (${alertCount})` : ""} →
           </button>
           <button
             onClick={() => navigate("/admin/event-payments")}

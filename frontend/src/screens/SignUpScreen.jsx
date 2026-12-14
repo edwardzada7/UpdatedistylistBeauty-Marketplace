@@ -173,7 +173,8 @@ export default function SignUpScreen() {
           {/* Phase 5 - Account Type Selection */}
           {role === "provider" && (
           <div className="pt-2">
-            <p className="text-sm text-gray-600 mb-3">What kind of provider are you?</p>
+            <p className="text-sm font-medium text-gray-800">What best describes the services you offer?</p>
+            <p className="text-xs text-gray-500 mb-3">Choose the account type that best matches how you provide services on iStylist.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
@@ -192,7 +193,7 @@ export default function SignUpScreen() {
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
-                  For freelancers, independent professionals, and personal service providers.
+                  For independent professionals, freelancers and self-employed service providers offering services under their own name.
                 </span>
               </button>
 
@@ -213,7 +214,7 @@ export default function SignUpScreen() {
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
-                  For salons, spas, fashion houses, event companies, agencies, and registered businesses.
+                  For salons, spas, beauty studios, fashion brands, boutiques, agencies and other businesses offering services through a business or team.
                 </span>
               </button>
 
@@ -234,7 +235,7 @@ export default function SignUpScreen() {
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
-                  For videographers, photographers, editors and social media creators.
+                  For photographers, videographers, editors, influencers and digital creators who showcase their work and accept bookings.
                 </span>
               </button>
 
@@ -255,7 +256,7 @@ export default function SignUpScreen() {
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
-                  For wedding, party and corporate event planners who quote each event.
+                  For independent event planners and event management companies that plan and coordinate weddings, parties and corporate events, with customised event quotes.
                 </span>
               </button>
             </div>

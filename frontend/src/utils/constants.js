@@ -341,6 +341,11 @@ export const SERVICE_CATALOG = {
         icon: "📋",
         subServices: [
           { id: "weddings", name: "Weddings", defaultDuration: 480, defaultPrice: 200000 },
+          { id: "traditional-weddings", name: "Traditional Weddings (Engagement & Introduction)", defaultDuration: 480, defaultPrice: 180000 },
+          { id: "white-weddings", name: "White / Church Weddings", defaultDuration: 480, defaultPrice: 250000 },
+          { id: "court-weddings", name: "Court / Civil Weddings", defaultDuration: 180, defaultPrice: 80000 },
+          { id: "destination-weddings", name: "Destination Weddings", defaultDuration: 720, defaultPrice: 500000 },
+          { id: "wedding-day-coordination", name: "Wedding Day Coordination", defaultDuration: 600, defaultPrice: 120000 },
           { id: "birthday-parties", name: "Birthday Parties", defaultDuration: 240, defaultPrice: 50000 },
           { id: "corporate-events", name: "Corporate Events", defaultDuration: 360, defaultPrice: 150000 },
           { id: "baby-showers", name: "Baby Showers & Naming Ceremonies", defaultDuration: 180, defaultPrice: 60000 },

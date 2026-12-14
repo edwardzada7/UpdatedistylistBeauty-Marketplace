@@ -38,10 +38,11 @@ function Payments({ q, planner, reload }) {
     catch (e) { toast.error(e?.response?.data?.detail || "Could not release"); } finally { setBusy(null); }
   };
   if (!rows || rows.length === 0) return null;
+  const pct = Number(rows[0]?.commission_percent ?? 7);
   return (
     <div className="mt-3 rounded-lg border p-3 space-y-2" data-testid="event-payments">
       <p className="text-sm font-medium">Payments</p>
-      <p className="text-xs text-gray-500">{planner ? "The client pays into iStylist. Money is released to your wallet when the client confirms (a 7% iStylist fee applies on release, as for bookings)." : "You pay into iStylist, which holds the money. Release it to the planner when you are happy; support can help if there is a problem."}</p>
+      <p className="text-xs text-gray-500">{planner ? `The client pays into iStylist. Money is released to your wallet when the client confirms (a ${pct}% iStylist fee applies on release, as for bookings).` : "You pay into iStylist, which holds the money. Release it to the planner when you are happy; support can help if there is a problem."}</p>
       {rows.map((p) => (
         <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
           <span>{p.label}: <b>₦{Number(p.amount).toLocaleString()}</b> <span className="text-xs text-gray-500">· {PAY_LABEL[p.status] || p.status}</span></span>

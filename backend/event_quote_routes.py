@@ -214,7 +214,11 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         if q["status"] == "accepted" and not rows and u["auth_id"] == q["customer_auth_id"]:
             make_milestones(q)  # accepted before payments existed
             rows = supabase.table("event_quote_payments").select("*").eq("quote_id", quote_id).order("id").execute().data or []
-        return [{k: r.get(k) for k in ("id", "quote_id", "label", "amount", "status", "paid_at", "released_at")} for r in rows]
+        try:
+            pct = float(commission_pct_fn() or 0) if commission_pct_fn else 0.0
+        except Exception:  # noqa: BLE001
+            pct = 0.0
+        return [{**{k: r.get(k) for k in ("id", "quote_id", "label", "amount", "status", "paid_at", "released_at")}, "commission_percent": pct} for r in rows]
 
     @api_router.post("/event-quotes/payments/{pid}/pay")
     def pay_init(pid: int, body: PayBody, authorization: Optional[str] = Header(None)):
@@ -272,6 +276,11 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
                    .eq("id", pid).eq("status", "due").eq("processed", False).execute().data)
         if not claimed:
             return {"status": "paid", "message": "Already processed"}
+        try:
+            from admin_alerts_routes import add_admin_alert
+            add_admin_alert(supabase, "event_payment", "Event payment held", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for a {q['event_type'].lower()} is waiting for release.", "/admin/event-payments")
+        except Exception:  # noqa: BLE001
+            pass
         notify(q["provider_auth_id"], f"{p['label']} paid", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for the {q['event_type'].lower()} is held by iStylist and is released to you when the client confirms.", {"quote_id": q["id"]})
         return {"status": "paid", "message": "Payment received and held safely"}
 

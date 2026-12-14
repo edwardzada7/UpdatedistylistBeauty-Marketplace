@@ -3795,6 +3795,11 @@ async def request_withdrawal(
             )
         
         withdrawal_record = withdrawal_result.data[0]
+        try:
+            from admin_alerts_routes import add_admin_alert
+            add_admin_alert(supabase, "withdrawal", "Withdrawal request", f"A withdrawal of ₦{float(withdrawal_data.get('net_amount') or withdrawal_data.get('amount') or 0):,.0f} needs payout.", "/admin/withdrawals")
+        except Exception:
+            pass
         
         # 6. Log transaction (NO balance change - just for history)
         if check_table_exists("wallet_transactions"):
@@ -11482,6 +11487,11 @@ def create_report(body: ReportCreate):
             )
         logging.error(f"[reports] insert failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    try:
+        from admin_alerts_routes import add_admin_alert
+        add_admin_alert(supabase, "report", "New report", f"A {payload.get('target_type') or 'user'} was reported" + (f": {str(payload.get('reason'))[:120]}" if payload.get("reason") else "."), "/admin/reports")
+    except Exception:
+        pass
     return {"ok": True, "report_id": res.data[0]["id"] if res.data else None}
 
 
@@ -11598,6 +11608,11 @@ def create_support_ticket(body: SupportTicketCreate):
             )
         logging.error(f"[support] insert failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    try:
+        from admin_alerts_routes import add_admin_alert
+        add_admin_alert(supabase, "support", "New support ticket", str(payload.get("subject") or payload.get("message") or "A user needs help")[:160], "/admin/support")
+    except Exception:
+        pass
     return {"ok": True, "ticket_id": res.data[0]["id"] if res.data else None}
 
 
@@ -12342,6 +12357,12 @@ try:
         logging.info("[startup] background routes registered")
     except Exception as _bg:
         logging.warning(f"[startup] background routes NOT registered: {_bg}")
+
+    try:
+        from admin_alerts_routes import register_admin_alert_routes
+        register_admin_alert_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"admin alert routes not loaded: {e}")
 
     try:
         from event_quote_routes import register_event_quote_routes

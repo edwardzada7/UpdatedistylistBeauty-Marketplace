@@ -82,6 +82,7 @@ const SafetyScreen = lazy(() => import("@/screens/SafetyScreen"));
 const AdminShopPayoutsScreen = lazy(() => import("@/screens/AdminShopPayoutsScreen"));
 const AdminOfficialScreen = lazy(() => import("@/screens/AdminOfficialScreen"));
 const AdminDropshipScreen = lazy(() => import("@/screens/AdminDropshipScreen"));
+const AdminAlertsScreen = lazy(() => import("@/screens/AdminAlertsScreen"));
 const AdminEventPaymentsScreen = lazy(() => import("@/screens/AdminEventPaymentsScreen"));
 const AdminFeedbackScreen = lazy(() => import("@/screens/AdminFeedbackScreen"));
 const FeedbackScreen = lazy(() => import("@/screens/FeedbackScreen"));
@@ -478,6 +479,7 @@ function AppRoutes() {
       <Route path="/admin/official" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminOfficialScreen /></Suspense>} />
       <Route path="/admin/feedback" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminFeedbackScreen /></Suspense>} />
       <Route path="/feedback" element={<Suspense fallback={<LoadingSpinner fullScreen />}><FeedbackScreen /></Suspense>} />
+      <Route path="/admin/alerts" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminAlertsScreen /></Suspense>} />
       <Route path="/admin/event-payments" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminEventPaymentsScreen /></Suspense>} />
       <Route path="/admin/dropship" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminDropshipScreen /></Suspense>} />
       <Route path="/admin/promotions" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminPromotionsScreen /></Suspense>} />

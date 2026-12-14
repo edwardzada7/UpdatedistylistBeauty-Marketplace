@@ -82,6 +82,11 @@ def register_feedback_routes(api_router: APIRouter, supabase: Any) -> None:
                     supabase.table("app_feedback").insert(row).execute()
                 else:
                     raise
+            try:
+                from admin_alerts_routes import add_admin_alert
+                add_admin_alert(supabase, "feedback", "New feedback", "A user left feedback" + (f" ({row.get('rating')} stars)." if row.get("rating") else "."), "/admin/feedback", push=False)
+            except Exception:  # noqa: BLE001
+                pass
             return {"ok": True}
         return guard(run)
 
