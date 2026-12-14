@@ -101,6 +101,11 @@ def alert_new_dropship_order(supabase: Any, order_id: int) -> None:
         intl = any((by_pid[i["product_id"]].get("origin") or "local") != "local" for i in lines)
         title = "New dropship order"
         msg = f"Order #{order_id}: {count} item(s) to send to your supplier" + (" (international)." if intl else ".")
+        try:
+            from admin_alerts_routes import add_admin_alert
+            add_admin_alert(supabase, "dropship_order", title, msg, "/admin/dropship", push=False)
+        except Exception:  # noqa: BLE001
+            pass
         import os
         targets = {t.strip() for t in os.environ.get("ADMIN_PUSH_AUTH_IDS", "").split(",") if t.strip()}
         prods = supabase.table("products").select("id, name, stylist_auth_id").in_("id", [i["product_id"] for i in lines]).execute().data or []

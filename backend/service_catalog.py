@@ -298,6 +298,11 @@ SERVICE_CATALOG = {
                 "icon": "📋",
                 "sub_services": [
                     {"id": "weddings", "name": "Weddings", "default_duration": 480, "default_price": 200000},
+                    {"id": "traditional-weddings", "name": "Traditional Weddings (Engagement & Introduction)", "default_duration": 480, "default_price": 180000},
+                    {"id": "white-weddings", "name": "White / Church Weddings", "default_duration": 480, "default_price": 250000},
+                    {"id": "court-weddings", "name": "Court / Civil Weddings", "default_duration": 180, "default_price": 80000},
+                    {"id": "destination-weddings", "name": "Destination Weddings", "default_duration": 720, "default_price": 500000},
+                    {"id": "wedding-day-coordination", "name": "Wedding Day Coordination", "default_duration": 600, "default_price": 120000},
                     {"id": "birthday-parties", "name": "Birthday Parties", "default_duration": 240, "default_price": 50000},
                     {"id": "corporate-events", "name": "Corporate Events", "default_duration": 360, "default_price": 150000},
                     {"id": "baby-showers", "name": "Baby Showers & Naming Ceremonies", "default_duration": 180, "default_price": 60000},
