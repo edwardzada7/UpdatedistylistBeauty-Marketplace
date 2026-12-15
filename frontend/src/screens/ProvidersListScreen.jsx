@@ -44,7 +44,7 @@ const ProvidersListScreen = () => {
   const [aiHelp, setAiHelp] = useState(null);
   const [aiMaxPrice, setAiMaxPrice] = useState(null);
   const [filterVerified, setFilterVerified] = useState(FILTER_OPTIONS.ALL);
-  const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business | creator
+  const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business | creator | event_planner
   const [genderFilter, setGenderFilter] = useState("all"); // all | male | female
   const [sortBy, setSortBy] = useState(SORT_OPTIONS.RECOMMENDED);
   const { userData } = useAuth();
@@ -217,7 +217,7 @@ const ProvidersListScreen = () => {
       filtered = filtered.filter((p) => (p.available_genders || []).includes(genderFilter));
     }
     if (typeFilter !== "all") {
-      filtered = filtered.filter((p) => (p.provider_type === "creator" ? "creator" : (p.provider_type === "business" || p.account_type === "business") ? "business" : "individual") === typeFilter);
+      filtered = filtered.filter((p) => (p.provider_type === "creator" ? "creator" : p.provider_type === "event_planner" ? "event_planner" : (p.provider_type === "business" || p.account_type === "business") ? "business" : "individual") === typeFilter);
     }
     setFilteredProviders(filtered);
   }, [providers, searchQuery, filterVerified, sortBy, typeFilter, genderFilter, aiMaxPrice]);
@@ -269,7 +269,7 @@ const ProvidersListScreen = () => {
           </div>
 
           <div className="flex gap-2" data-testid="provider-type-tabs">
-            {[["all", "All"], ["individual", "Independent"], ["business", "Business"], ["creator", "Creators"]].map(([k, label]) => (
+            {[["all", "All"], ["individual", "Independent"], ["business", "Business"], ["creator", "Creators"], ["event_planner", "Event Planners"]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setTypeFilter(k)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-medium ${typeFilter === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
                 {label}

@@ -5428,8 +5428,14 @@ def get_providers_with_services(
 
         for stylist in (dict(r) for r in loaded["stylists"]):
             provider_id = stylist["user_id"]
-            if (stylist.get("users") or {}).get("is_deleted") is True:
-                continue  # deleted accounts are not listed anywhere
+            _u = stylist.get("users") or {}
+            if (
+                _u.get("is_deleted") is True
+                or not _u  # stylist row whose user no longer exists
+                or str(_u.get("name") or "").strip().lower() == "deleted user"
+                or str(_u.get("email") or "").lower().endswith("@deleted.invalid")
+            ):
+                continue  # deleted accounts are not listed anywhere (also catches ones scrubbed but never flagged)
             
             active_services = []
             for svc in services_by_stylist.get(provider_id, []):
