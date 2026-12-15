@@ -69,8 +69,9 @@ export const providerShopApi = {
         seller_listing_id: l.id,
         seller_name: sellerName(s),
         isOfficial: s.seller_type === "official" || s.seller_type === "platform",
-        buyable: l.provider_purchase_enabled === true && l.provider_purchase_price != null,
-        purchase_price: l.provider_purchase_price != null ? Number(l.provider_purchase_price) : null,
+        // Official stock needs Buy-for-My-Shop switched on; another provider's product can always be bought by a provider.
+        buyable: (l.provider_purchase_enabled === true && l.provider_purchase_price != null) || (s.seller_type === "provider" && Number(l.price) > 0),
+        purchase_price: l.provider_purchase_enabled === true && l.provider_purchase_price != null ? Number(l.provider_purchase_price) : Number(l.price),
         alreadyListed: mineProductIds.has(Number(p.id)),
       }];
     });

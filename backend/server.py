@@ -6215,7 +6215,12 @@ async def _get_available_slots_internal(
     slots = []
     slot_time = window_start
     
-    while slot_time + service_duration <= window_end:
+    # Long services (events, weddings: 3-12 hours) can run past the provider's working hours, so they only
+    # need to START inside the working day (with at least an hour left). Shorter services must fit fully.
+    # Clash checks below still use the full duration.
+    LONG_SERVICE_MINUTES = 180
+    latest_start = (window_end - 60) if service_duration >= LONG_SERVICE_MINUTES else (window_end - service_duration)
+    while slot_time <= latest_start:
         slot_end = slot_time + service_duration
         
         # Check min notice (only for today)
@@ -12560,7 +12565,7 @@ try:
 
     try:
         from official_shop_routes import register_official_routes
-        register_official_routes(api_router, supabase)
+        register_official_routes(api_router, supabase, _credit_wallet, lambda: float(_load_withdrawal_fee_settings().get("shop_commission_percentage") or 0))
         logging.info("[startup] official shop / provider inventory routes registered")
     except Exception as _oe:
         logging.warning("[startup] official shop routes NOT registered: %s", _oe)
