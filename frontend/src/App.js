@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import lazy from "@/utils/lazyWithRetry";
+import AppErrorBoundary from "@/components/AppErrorBoundary";
 import "@/App.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -512,7 +514,7 @@ function App() {
           <SeasonThemeProvider>
           <CartProvider>
             <Toaster position="top-center" />
-            <AppRoutes />
+            <AppErrorBoundary><AppRoutes /></AppErrorBoundary>
             <BookingPrompts />
             <TourHost />
             <PresenceHeartbeat />

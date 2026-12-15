@@ -45,6 +45,14 @@ export async function signUpWithEmail({ email, password, phone, fullName, role, 
     if (error) {
       // Extract error message safely without accessing response body
       const errorMsg = error.message || error.error_description || "Failed to sign up";
+      // Supabase could not email the confirmation code (SMTP/rate-limit hiccup). The account may
+      // already exist, so try once to send the code again before giving up.
+      if (/error sending (confirmation|signup)? ?e?mail|sending confirmation/i.test(errorMsg)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const retry = await freshClient.auth.resend({ type: "signup", email });
+        if (!retry.error) return { user: null, session: null, emailResent: true };
+        throw new Error("We couldn't send your confirmation code right now. Please wait a minute and try again, or contact support if it keeps happening.");
+      }
       throw new Error(errorMsg);
     }
     return data;
