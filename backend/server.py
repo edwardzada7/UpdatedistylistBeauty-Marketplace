@@ -12567,6 +12567,12 @@ try:
         logging.warning("[startup] dropship routes NOT registered: %s", _de)
 
     try:
+        from game_routes import register_game_routes
+        register_game_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"game routes not loaded: {e}")
+
+    try:
         from feedback_routes import register_feedback_routes
         register_feedback_routes(api_router, supabase)
         logging.info("[startup] feedback routes registered")
