@@ -1044,7 +1044,7 @@ const ProviderProfileScreen = () => {
                         <CheckCircle2 className="h-3 w-3 mr-1" />
                         {provider.account_type === "business"
                           ? "Verified Business"
-                          : "Verified Individual"}
+                          : "Verified Independent Professional"}
                       </Badge>
                     )}
                     {provider.is_verified && (

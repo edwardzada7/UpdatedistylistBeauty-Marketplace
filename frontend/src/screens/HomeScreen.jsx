@@ -403,7 +403,7 @@ const HomeScreen = () => {
           </div>
 
           <div className="flex flex-wrap gap-2 mb-4" data-testid="home-provider-tabs">
-            {[["all", "All"], ["individual", "Individual"], ["business", "Business"], ["creator", "Creators"], ["event_planner", "Event Planners"]].map(([k, label]) => (
+            {[["all", "All"], ["individual", "Independent"], ["business", "Business"], ["creator", "Creators"], ["event_planner", "Event Planners"]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setProviderTab(k)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-medium ${providerTab === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
                 {label}

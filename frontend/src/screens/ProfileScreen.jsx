@@ -408,7 +408,7 @@ const ProfileScreen = () => {
                           <Shield className="h-3 w-3 mr-1" />
                           {userData?.account_type === "business"
                             ? "Verified Business"
-                            : "Verified Individual"}
+                            : "Verified Independent Professional"}
                         </Badge>
                       ) : (
                         userData?.account_type && (
@@ -615,7 +615,7 @@ const ProfileScreen = () => {
                     <div>
                       <Label>Provider Type</Label>
                       <p className="mt-2 text-sm font-medium" data-testid="provider-type-fixed">
-                        {providerFormData.provider_type === "business" ? "Business" : providerFormData.provider_type === "creator" ? "Content Creator" : "Individual"}
+                        {providerFormData.provider_type === "business" ? "Business" : providerFormData.provider_type === "creator" ? "Content Creator" : "Independent Professional"}
                       </p>
                       <p className="text-xs text-gray-500">Your provider type was chosen when you signed up and cannot be changed.</p>
                     </div>
@@ -715,7 +715,7 @@ const ProfileScreen = () => {
                         <p className="font-medium capitalize">
                           {providerData?.provider_type === "business" 
                             ? `Business${providerData?.business_name ? ` - ${providerData.business_name}` : ''}` 
-                            : providerData?.provider_type === "creator" ? "Content Creator" : "Individual"}
+                            : providerData?.provider_type === "creator" ? "Content Creator" : "Independent Professional"}
                         </p>
                       </div>
                     </div>

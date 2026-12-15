@@ -16,7 +16,7 @@ const CLIENT = [
 ];
 
 const PROVIDER = [
-  ["Set up your profile", "You choose Individual or Business when you sign up, and it cannot be changed later. Individuals are one professional; Businesses are salons, spas, studios and companies. Add a photo, your bio and your area, then follow the setup checklist on your dashboard."],
+  ["Set up your profile", "You choose Independent Professional or Business when you sign up, and it cannot be changed later. Independent Professionals work under their own name; Businesses are salons, spas, studios and companies. Add a photo, your bio and your area, then follow the setup checklist on your dashboard."],
   ["Add your services", "Pick your categories and add each service with a price and how long it takes. Clients can only book what you list."],
   ["Set your opening days", "Choose the days and hours you work, and your travel range if you do home service."],
   ["Show your work", "Upload portfolio photos. Profiles with real work photos get more bookings."],

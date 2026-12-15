@@ -263,7 +263,7 @@ const StylistDashboard = () => {
           <h1 className="text-lg font-semibold flex items-center gap-2">
             {providerData?.provider_type === "creator" ? "Creator Dashboard" : providerData?.provider_type === "event_planner" ? "Event Planner Dashboard" : "Stylist Dashboard"}
             <span className="text-[10px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 bg-white/25">
-              {providerData?.provider_type === "creator" ? "Creator" : (providerData?.provider_type === "business" || userData?.account_type === "business") ? "Business" : "Individual"}
+              {providerData?.provider_type === "creator" ? "Creator" : (providerData?.provider_type === "business" || userData?.account_type === "business") ? "Business" : "Independent Professional"}
             </span>
           </h1>
           <LiveClock className="block text-[11px] text-white/85" />
