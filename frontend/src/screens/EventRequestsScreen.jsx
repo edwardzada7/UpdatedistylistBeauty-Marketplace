@@ -87,6 +87,7 @@ export default function EventRequestsScreen() {
   const planner = !!isProvider && providerData?.provider_type === "event_planner";
   const [rows, setRows] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const focusId = Number(params.get("quote")) || null;
 
   const load = useCallback(async () => {
     try { const r = await api.get(planner ? "/event-quotes/provider" : "/event-quotes/mine"); setRows(r.data || []); }
@@ -101,8 +102,15 @@ export default function EventRequestsScreen() {
     api.post(`/event-quotes/payments/${pid}/verify`)
       .then((r) => toast[r.data?.status === "paid" ? "success" : "info"](r.data?.message || "Payment checked"))
       .catch((e) => toast.error(e?.response?.data?.detail || "Could not check the payment"))
-      .finally(() => { setParams({}, { replace: true }); load(); });
+      .finally(() => { const keep = params.get("quote"); setParams(keep ? { quote: keep } : {}, { replace: true }); load(); });
   }, [params, setParams, load]);
+
+  // Opened from a notification: bring that quote into view
+  useEffect(() => {
+    if (!focusId || !rows) return;
+    const el = document.getElementById(`event-request-${focusId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusId, rows]);
 
   const act = async (q, path, msg) => {
     setBusyId(q.id);
@@ -119,7 +127,7 @@ export default function EventRequestsScreen() {
         {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
           <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Open an event planner's profile and tap Request an event quote."}</p>
         ) : rows.map((q) => (
-          <div key={q.id} className="rounded-xl border bg-white p-4 mb-3" data-testid="event-request">
+          <div key={q.id} id={`event-request-${q.id}`} className={`rounded-xl border bg-white p-4 mb-3 ${q.id === focusId ? "ring-2 ring-purple-500" : ""}`} data-testid="event-request">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-semibold">{q.event_type}{q.event_date ? ` · ${q.event_date}` : ""}</p>

@@ -112,7 +112,7 @@ def _notify(auth_id: str, kind: str, title: str, message: str, metadata: Optiona
         logger.warning("notify failed: %s", exc)
 
 
-def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
+def register_official_routes(api_router: APIRouter, supabase: Any, credit_wallet: Any = None, commission_pct_fn: Any = None) -> None:
     # ------------------------------------------------------------------ helpers
     def first(query) -> Optional[dict]:
         data = query.limit(1).execute().data or []
@@ -314,11 +314,20 @@ def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
         listing = first(supabase.table("product_listings").select("*").eq("id", payload.listing_id))
         if not listing or str(listing.get("status") or "active").lower() != "active":
             raise HTTPException(status_code=404, detail="This product is not available")
-        if not listing.get("provider_purchase_enabled") or not listing.get("provider_purchase_price"):
+        seller = first(supabase.table("shop_sellers").select("*").eq("id", listing.get("seller_id"))) or {}
+        peer = seller.get("seller_type") == "provider"
+        if peer and seller.get("provider_auth_id") == auth_id:
+            raise HTTPException(status_code=400, detail="You can't buy your own product")
+        # Official stock needs Buy-for-My-Shop switched on; another provider's product can always be bought
+        # by a provider (at the seller's own price unless they set a separate provider price).
+        if listing.get("provider_purchase_enabled") and listing.get("provider_purchase_price"):
+            unit = float(listing["provider_purchase_price"])
+        elif peer and float(listing.get("price") or 0) > 0:
+            unit = float(listing["price"])
+        else:
             raise HTTPException(status_code=400, detail="This product can't be bought for your shop")
         if int(listing.get("stock") or 0) < payload.quantity:
             raise HTTPException(status_code=400, detail="Not enough stock available")
-        unit = float(listing["provider_purchase_price"])
         total = round(unit * payload.quantity, 2)
         reference = f"istylist_provbuy_{uuid.uuid4().hex[:14]}"
         res = requests.post(
@@ -354,7 +363,7 @@ def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
         return {"status": True, "authorization_url": body["data"].get("authorization_url"), "reference": reference, "amount": total}
 
     @api_router.get("/payments/paystack/provider-purchase/verify")
-    def provider_purchase_verify(reference: str = Query(...), authorization: Optional[str] = Header(None)):
+    async def provider_purchase_verify(reference: str = Query(...), authorization: Optional[str] = Header(None)):
         auth_id = _current_auth_id(authorization)
         purchase = first(supabase.table("provider_purchases").select("*").eq("reference", reference))
         if not purchase or purchase.get("provider_auth_id") != auth_id:
@@ -394,6 +403,29 @@ def register_official_routes(api_router: APIRouter, supabase: Any) -> None:
                 "reserved_quantity": 0,
                 "quantity_allocated_to_listings": 0,
             }).execute()
+        # Buying from another provider: pay the seller (minus the shop commission) and tell them.
+        seller = first(supabase.table("shop_sellers").select("*").eq("id", listing.get("seller_id"))) if listing else None
+        if seller and seller.get("seller_type") == "provider" and seller.get("provider_auth_id") and seller["provider_auth_id"] != auth_id:
+            seller_auth = seller["provider_auth_id"]
+            gross = float(purchase["total_amount"])
+            try:
+                pct = float(commission_pct_fn()) if commission_pct_fn else 0.0
+            except Exception:  # noqa: BLE001
+                pct = 0.0
+            net = round(gross - round(gross * pct / 100.0, 2), 2)
+            try:
+                if credit_wallet and net > 0:
+                    await credit_wallet(seller_auth, net, "SHOP_PAYOUT", f"provider_sale_{reference}")
+                # Their stock for this product is now sold, so take it out of their inventory too.
+                sinv = first(supabase.table("provider_inventory").select("*").eq("provider_auth_id", seller_auth).eq("product_id", purchase["product_id"]))
+                if sinv:
+                    supabase.table("provider_inventory").update({
+                        "quantity": max(0, int(sinv.get("quantity") or 0) - qty),
+                        "quantity_allocated_to_listings": max(0, int(sinv.get("quantity_allocated_to_listings") or 0) - qty),
+                        "updated_at": _now()}).eq("id", sinv["id"]).execute()
+            except Exception as exc:  # noqa: BLE001
+                logger.error("crediting provider sale %s failed: %s", reference, exc)
+            _notify(seller_auth, "shop_sale", "A provider bought your product", f"{qty} item(s) were bought by another provider. ₦{net:,.0f} was added to your wallet.", {"reference": reference})
         _notify(auth_id, "shop_purchase", "Inventory purchased", f"{qty} item(s) were added to your inventory. List them in My Shop to start selling.", {"reference": reference})
         return {"status": "success", "message": "Payment verified", "reference": reference, "quantity": qty}
 

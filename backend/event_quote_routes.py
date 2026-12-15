@@ -53,19 +53,14 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         return rows[0]
 
     def notify(auth_id: str, title: str, message: str, meta: Optional[dict] = None) -> None:
-        try:
-            supabase.table("notifications").insert({"auth_id": auth_id, "type": "event_quote", "title": title, "message": message,
-                                                    "read": False, "created_at": _now()}).execute()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("quote notification failed: %s", exc)
-
-        def push():
+        # Saved WITH the quote id so tapping the notification can open that quote (the old insert dropped it).
+        def run():
             try:
-                from push_and_public import send_push_sync
-                send_push_sync(auth_id, title, message, {"type": "event_quote", **(meta or {})})
+                from push_and_public import notify_user_sync
+                notify_user_sync(auth_id, "event_quote", title, message, {"quote_id": (meta or {}).get("quote_id"), **(meta or {})})
             except Exception as exc:  # noqa: BLE001
-                logger.warning("quote push failed: %s", exc)
-        threading.Thread(target=push, daemon=True).start()
+                logger.warning("quote notification failed: %s", exc)
+        threading.Thread(target=run, daemon=True).start()
 
     def get_row(quote_id: int) -> dict:
         rows = supabase.table("event_quotes").select("*").eq("id", quote_id).limit(1).execute().data or []
