@@ -9,7 +9,7 @@ export function providerKind(p) {
 }
 
 const KIND = {
-  individual: { label: "Individual", Icon: User, cls: "bg-purple-50 text-purple-700" },
+  individual: { label: "Independent Pro", Icon: User, cls: "bg-purple-50 text-purple-700" },
   business: { label: "Business", Icon: Building2, cls: "bg-blue-50 text-blue-700" },
   creator: { label: "Creator", Icon: Clapperboard, cls: "bg-pink-50 text-pink-700" },
   event_planner: { label: "Event Planner", Icon: PartyPopper, cls: "bg-amber-50 text-amber-700" },
@@ -25,7 +25,7 @@ function genderLabel(p) {
   return uniq[0] === "male" ? "Male" : "Female";
 }
 
-/** Account type (Individual / Business / Creator) and gender, shown on every provider card. */
+/** Account type (Independent Professional / Business / Creator) and gender, shown on every provider card. */
 export default function ProviderBadges({ provider, className = "" }) {
   const k = providerKind(provider);
   const kind = k ? KIND[k] : null;

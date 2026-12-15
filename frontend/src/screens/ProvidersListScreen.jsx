@@ -269,7 +269,7 @@ const ProvidersListScreen = () => {
           </div>
 
           <div className="flex gap-2" data-testid="provider-type-tabs">
-            {[["all", "All"], ["individual", "Individual"], ["business", "Business"], ["creator", "Creators"]].map(([k, label]) => (
+            {[["all", "All"], ["individual", "Independent"], ["business", "Business"], ["creator", "Creators"]].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setTypeFilter(k)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-medium ${typeFilter === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>
                 {label}

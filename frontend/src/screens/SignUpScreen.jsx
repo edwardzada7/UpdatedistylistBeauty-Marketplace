@@ -189,7 +189,7 @@ export default function SignUpScreen() {
                 <div className="flex items-center gap-2 mb-1">
                   <User className={`h-5 w-5 ${accountType === "individual" ? "text-purple-500" : "text-gray-400"}`} />
                   <span className={`font-medium ${accountType === "individual" ? "text-purple-700" : "text-gray-700"}`}>
-                    Individual
+                    Independent Professional
                   </span>
                 </div>
                 <span className="text-xs text-gray-500 leading-snug">
