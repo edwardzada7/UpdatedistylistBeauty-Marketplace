@@ -12365,6 +12365,12 @@ try:
         logging.warning(f"admin alert routes not loaded: {e}")
 
     try:
+        from auth_email_routes import register_auth_email_routes
+        register_auth_email_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"auth email routes not loaded: {e}")
+
+    try:
         from event_quote_routes import register_event_quote_routes
         register_event_quote_routes(api_router, supabase, lambda: float(_load_withdrawal_fee_settings().get("booking_commission_percentage") or 0))
     except Exception as e:
