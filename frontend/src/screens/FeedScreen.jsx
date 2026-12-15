@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useState } from "react";
 import FeedReelBackground from "@/components/FeedReelBackground";
 import ReelFrame from "@/components/ReelFrame";
 import { useNavigate, useParams } from "react-router-dom";
@@ -87,7 +87,8 @@ export default function FeedScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
+  const postsRef = useRef([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState(getSavedPostIds);
@@ -112,12 +113,17 @@ export default function FeedScreen() {
       } else {
         setRefreshing(true);
       }
-      const offset = append ? posts.length : 0;
+      const offset = append ? postsRef.current.length : 0;
       const res = await feedAPI.list(authId, PAGE_SIZE, offset);
       const items = res.data?.posts || [];
-      setPosts((prev) => (append ? [...prev, ...items] : items));
-      const total = res.data?.total ?? items.length;
-      setHasMore((append ? posts.length : 0) + items.length < total);
+      const known = new Set(append ? postsRef.current.map((p) => String(p.id)) : []);
+      const fresh = items.filter((p) => !known.has(String(p.id)));
+      const merged = append ? [...postsRef.current, ...fresh] : items;
+      postsRef.current = merged;
+      setPosts(merged);
+      const total = res.data?.total;
+      // More posts only if this page was full, something new arrived, and we have not reached the total.
+      setHasMore(items.length >= PAGE_SIZE && (append ? fresh.length > 0 : true) && (total == null || merged.length < total));
     } catch (e) {
       const msg = e?.response?.data?.detail || e?.message;
       if (e?.response?.status === 503) {
@@ -172,6 +178,7 @@ export default function FeedScreen() {
 
   const handleCreated = (post) => {
     if (!post) return;
+    postsRef.current = [post, ...postsRef.current];
     setPosts((prev) => [post, ...prev]);
     // Show it straight away, then re-read the feed so the list matches the server exactly.
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -232,6 +239,7 @@ export default function FeedScreen() {
     if (!ok) return;
     try {
       await feedAPI.remove(post.id, authId, false);
+      postsRef.current = postsRef.current.filter((p) => p.id !== post.id);
       setPosts((prev) => prev.filter((p) => p.id !== post.id));
       toast.success("Post deleted");
     } catch (e) {
