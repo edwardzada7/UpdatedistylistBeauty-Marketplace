@@ -21,49 +21,32 @@ function getErrorMessage(error, fallback = "An error occurred") {
  * Sign up with email and password
  */
 export async function signUpWithEmail({ email, password, phone, fullName, role, accountType, username }) {
+  // The server creates the account and emails the confirmation code itself (Supabase's built-in
+  // mailer is unreliable: "Error sending confirmation email" / mail that never arrives).
+  let res;
   try {
-    // Use a fresh client to avoid potential body stream issues
-    const freshClient = createFreshSupabaseClient();
-    
-    const { data, error } = await freshClient.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          full_name: fullName,
-          ...(username ? { username: username.trim().replace(/^@/, "").toLowerCase() } : {}),
-          role,
-          phone,
-          // Phase 5 - account_type stored in auth metadata, read by ensureUserExists
-          // Content Creator is a provider type, not a KYC account type: KYC stays on the Individual form.
-          account_type: accountType === "creator" || accountType === "event_planner" ? "individual" : (accountType || "individual"),
-          ...(accountType === "creator" || accountType === "event_planner" ? { provider_type: accountType } : {}),
-        },
-      },
+    res = await fetch(`${API_ROOT}/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: String(email).trim(),
+        password,
+        full_name: fullName,
+        phone: phone || undefined,
+        username: username ? username.trim().replace(/^@/, "").toLowerCase() : undefined,
+        role,
+        account_type: accountType || "individual",
+      }),
     });
-
-    if (error) {
-      // Extract error message safely without accessing response body
-      const errorMsg = error.message || error.error_description || "Failed to sign up";
-      // Supabase could not email the confirmation code (SMTP/rate-limit hiccup). The account may
-      // already exist, so try once to send the code again before giving up.
-      if (/error sending (confirmation|signup)? ?e?mail|sending confirmation/i.test(errorMsg)) {
-        await new Promise((r) => setTimeout(r, 1500));
-        const retry = await freshClient.auth.resend({ type: "signup", email });
-        if (!retry.error) return { user: null, session: null, emailResent: true };
-        throw new Error("We couldn't send your confirmation code right now. Please wait a minute and try again, or contact support if it keeps happening.");
-      }
-      throw new Error(errorMsg);
-    }
-    return data;
-  } catch (err) {
-    // Avoid re-throwing objects that might have consumed body streams
-    if (err instanceof Error) {
-      throw err;
-    }
-    const msg = typeof err === 'string' ? err : (err?.message || "Failed to sign up");
-    throw new Error(msg);
+  } catch (e) {
+    throw new Error("Could not reach the server. Check your connection and try again.");
   }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = Array.isArray(body.detail) ? "Please check your details and try again." : body.detail;
+    throw new Error(detail || "Failed to sign up. Please try again.");
+  }
+  return body;
 }
 
 /**
@@ -253,17 +236,32 @@ export async function verifyPhoneOTP(phone, token) {
  * Confirm a new account with the code emailed at sign up (creates the session on success).
  */
 export async function verifySignupCode(email, token) {
-  const { data, error } = await supabase.auth.verifyOtp({ email, token: String(token).trim(), type: "signup" });
-  if (error) throw new Error(getErrorMessage(error, "That code is wrong or has expired"));
-  return data;
+  const code = String(token).trim();
+  let lastError;
+  // The code can be a sign-up or a magic-link style token depending on whether the account
+  // was just created or its code was re-sent, so accept either.
+  for (const type of ["signup", "email", "magiclink"]) {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type });
+    if (!error) return data;
+    lastError = error;
+  }
+  throw new Error(getErrorMessage(lastError, "That code is wrong or has expired"));
 }
 
 /**
- * Email a fresh sign-up code.
+ * Email a fresh sign-up code (sent by our server, not Supabase's mailer).
  */
 export async function resendSignupCode(email) {
-  const { error } = await supabase.auth.resend({ type: "signup", email });
-  if (error) throw new Error(getErrorMessage(error, "Could not send a new code"));
+  const res = await fetch(`${API_ROOT}/auth/resend-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: String(email).trim() }),
+  }).catch(() => null);
+  if (!res) throw new Error("Could not reach the server. Check your connection and try again.");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : "Could not send a new code");
+  }
 }
 
 /**
