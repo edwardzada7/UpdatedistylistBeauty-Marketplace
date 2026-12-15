@@ -665,6 +665,16 @@ const StylistDashboard = () => {
           </Card>
         </div>
 
+        <Card className="cursor-pointer hover:shadow-md transition-all mb-4" onClick={() => navigate("/play")} data-testid="provider-play-card">
+          <CardContent className="flex items-center gap-4 p-4">
+            <div className="p-3 bg-purple-100 rounded-full"><Sparkles className="h-5 w-5 text-purple-600" /></div>
+            <div>
+              <h3 className="font-semibold text-gray-900">Games</h3>
+              <p className="text-sm text-gray-500">iStylist Run and Match. Play while you wait for your next client.</p>
+            </div>
+          </CardContent>
+        </Card>
+
         <Block id="staff">
         {/* Manage Staff Section - Phase 4 (Multi-Staff) */}
         {(providerData?.provider_type === "business" || userData?.account_type === "business") && (
