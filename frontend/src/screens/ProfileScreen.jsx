@@ -28,7 +28,7 @@ import EmptyState from "@/components/EmptyState";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
 import AvatarUploader from "@/components/AvatarUploader";
 import CertifiedBadge, { useOwnCertified } from "@/components/CertifiedBadge";
-import { avatarOf, isVerifiedProfile } from "@/utils/profile";
+import { avatarOf, isVerifiedProfile, providerKindLabel, verifiedKindLabel } from "@/utils/profile";
 import NotificationBell from "@/components/NotificationBell";
 import ThemePicker from "@/components/ThemePicker";
 import { currencySymbol } from "@/utils/money";
@@ -400,23 +400,21 @@ const ProfileScreen = () => {
                         </Badge>
                       )}
                       {/* Phase 5/6 - Verified badge w/ account type */}
-                      {kycStatus === "verified" ? (
+                      {/* Providers get their kind (Business, Creator, Event Planner, Independent Professional).
+                          Customers get nothing extra: the KYC "Verified" badge below already says it. */}
+                      {isProvider && (kycStatus === "verified" ? (
                         <Badge
                           className="bg-emerald-50 text-emerald-700 border-emerald-200"
                           data-testid="verified-account-badge"
                         >
                           <Shield className="h-3 w-3 mr-1" />
-                          {userData?.account_type === "business"
-                            ? "Verified Business"
-                            : "Verified Independent Professional"}
+                          {verifiedKindLabel({ isProvider, providerType: providerData?.provider_type, accountType: userData?.account_type })}
                         </Badge>
                       ) : (
-                        userData?.account_type && (
-                          <Badge variant="outline" className="capitalize" data-testid="account-type-badge">
-                            {userData.account_type}
-                          </Badge>
-                        )
-                      )}
+                        <Badge variant="outline" data-testid="account-type-badge">
+                          {providerKindLabel({ isProvider, providerType: providerData?.provider_type, accountType: userData?.account_type })}
+                        </Badge>
+                      ))}
                       <button onClick={() => navigate("/profile/kyc")} data-testid="kyc-link-from-profile">
                         <KYCStatusBadge status={kycStatus} />
                       </button>
@@ -715,7 +713,7 @@ const ProfileScreen = () => {
                         <p className="font-medium capitalize">
                           {providerData?.provider_type === "business" 
                             ? `Business${providerData?.business_name ? ` - ${providerData.business_name}` : ''}` 
-                            : providerData?.provider_type === "creator" ? "Content Creator" : "Independent Professional"}
+                            : providerData?.provider_type === "creator" ? "Content Creator" : providerData?.provider_type === "event_planner" ? "Event Planner" : "Independent Professional"}
                         </p>
                       </div>
                     </div>

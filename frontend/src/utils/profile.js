@@ -47,3 +47,21 @@ export const avatarColorFor = (name) => {
   for (const ch of String(name || "")) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 };
+
+/**
+ * What kind of provider someone is, for badges and labels. Customers are not "independent professionals":
+ * that describes a solo provider. Returns null for a customer so the caller shows nothing extra.
+ */
+export function providerKindLabel({ isProvider, providerType, accountType }) {
+  if (!isProvider) return null;
+  if (providerType === "business" || accountType === "business") return "Business";
+  if (providerType === "creator") return "Content Creator";
+  if (providerType === "event_planner") return "Event Planner";
+  return "Independent Professional";
+}
+
+/** "Verified Business", "Verified Event Planner"... or null for a customer (the KYC "Verified" badge covers them). */
+export function verifiedKindLabel(args) {
+  const kind = providerKindLabel(args);
+  return kind ? `Verified ${kind}` : null;
+}
