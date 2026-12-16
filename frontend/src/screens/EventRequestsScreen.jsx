@@ -14,6 +14,69 @@ const PROVIDER_LABEL = { requested: "New request", quoted: "Quote sent", accepte
 
 const PAY_LABEL = { due: "To pay", paid: "Paid, held safely", released: "Released to planner", refunded: "Refunded" };
 
+/** Chat about this one event request. Its own thread, separate from booking chat. */
+function QuoteChat({ q, planner, startOpen, unread, onRead }) {
+  const [open, setOpen] = useState(!!startOpen);
+  const [msgs, setMsgs] = useState([]);
+  const [meId, setMeId] = useState(null);
+  const [canSend, setCanSend] = useState(true);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const endRef = useRef(null);
+  const load = useCallback(async () => {
+    try {
+      const r = await api.get(`/event-quotes/${q.id}/messages`);
+      setMsgs(r.data?.messages || []); setMeId(r.data?.me || null); setCanSend(r.data?.open !== false);
+      if (onRead) onRead(q.id);
+    } catch { /* keep what we have */ }
+  }, [q.id, onRead]);
+  useEffect(() => {
+    if (!open) return undefined;
+    load();
+    const t = setInterval(load, 8000);
+    return () => clearInterval(t);
+  }, [open, load]);
+  useEffect(() => { if (open && endRef.current) endRef.current.scrollIntoView({ block: "nearest" }); }, [msgs, open]);
+  const send = async (e) => {
+    if (e) e.preventDefault();
+    const body = text.trim();
+    if (!body) return;
+    setSending(true);
+    try { await api.post(`/event-quotes/${q.id}/messages`, { body }); setText(""); await load(); }
+    catch (err) { const d = err?.response?.data?.detail; toast.error(typeof d === "string" ? d : "Could not send the message"); } finally { setSending(false); }
+  };
+  return (
+    <div className="mt-3" data-testid="event-chat">
+      <Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)}>
+        {open ? "Hide messages" : `Message ${planner ? "client" : "planner"}${unread > 0 ? ` (${unread} new)` : ""}`}
+      </Button>
+      {open && (
+        <div className="mt-2 rounded-lg border bg-gray-50 p-3">
+          <div className="max-h-64 overflow-y-auto space-y-2" data-testid="event-chat-thread">
+            {msgs.length === 0 && <p className="text-xs text-gray-500">No messages yet. Ask a question about the event here.</p>}
+            {msgs.map((m) => (
+              <div key={m.id} className={`flex ${m.sender_auth_id === meId ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.sender_auth_id === meId ? "bg-purple-600 text-white" : "bg-white border"}`}>
+                  <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                  <p className={`text-[10px] mt-1 ${m.sender_auth_id === meId ? "text-purple-200" : "text-gray-400"}`}>{new Date(m.created_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
+                </div>
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+          {canSend ? (
+            <form onSubmit={send} className="mt-2 flex gap-2">
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Write a message" className="flex-1 rounded-md border px-3 py-2 text-sm" data-testid="event-chat-input" />
+              <Button size="sm" type="submit" disabled={sending || !text.trim()}>Send</Button>
+            </form>
+          ) : <p className="mt-2 text-xs text-gray-500">This request is closed, so you can no longer send messages.</p>}
+          <p className="mt-1 text-[11px] text-gray-400">Phone numbers, emails and links can’t be shared. Keep everything in iStylist so you stay protected.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const fmtDate = (v) => { try { return new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
 
 // Downloads an .ics file so the event lands in the phone/computer calendar.
