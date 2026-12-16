@@ -1,7 +1,7 @@
 -- Game leaderboards (iStylist Run, iStylist Match). Safe to run more than once.
 create table if not exists game_scores (
   auth_id text not null,
-  game text not null,            -- run | match
+  game text not null,            -- run | match | memory
   name text,
   score integer not null default 0,
   updated_at timestamptz not null default now(),

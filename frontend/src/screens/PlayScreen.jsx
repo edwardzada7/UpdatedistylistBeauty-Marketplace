@@ -5,10 +5,12 @@ import api, { bookingsAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { STYLIST_RUNNER_HTML } from "@/games/stylistRunnerHtml";
 import { STYLIST_MATCH_HTML } from "@/games/stylistMatchHtml";
+import { STYLIST_MEMORY_HTML } from "@/games/stylistMemoryHtml";
 
 const GAMES = [
   { id: "run", title: "iStylist Run", blurb: "Outrun the storm cloud. Jump over the ticking logo bombs!", emoji: "🏃‍♀️", html: STYLIST_RUNNER_HTML, hint: "Tap or press space to jump" },
   { id: "match", title: "iStylist Match", blurb: "Climb the level map, make special pieces and defuse the logo bomb.", emoji: "💄", html: STYLIST_MATCH_HTML, hint: "Swipe or tap two neighbours to swap" },
+  { id: "memory", title: "iStylist Memory Match", blurb: "Memorize the beauty cards before they flip, then find every pair. 50 levels.", emoji: "🃏", html: STYLIST_MEMORY_HTML, hint: "Tap two cards to find a pair" },
 ];
 
 function Leaderboard({ game }) {
@@ -92,6 +94,11 @@ export default function PlayScreen() {
     return () => window.removeEventListener("message", onMessage);
   }, [onMessage]);
 
+  // Pause the game when the appointment alert pops up so nothing is lost while the player reads it.
+  useEffect(() => {
+    if (alert) frame.current?.contentWindow?.postMessage({ type: "istylist-pause" }, "*");
+  }, [alert]);
+
   const back = () => { if (g) setGame(null); else if (board) setBoard(null); else navigate(-1); };
   return (
     <div className="flex h-screen flex-col bg-purple-50">
@@ -121,7 +128,7 @@ export default function PlayScreen() {
         <div className="mx-auto w-full max-w-md overflow-y-auto"><Leaderboard game={board} /></div>
       ) : (
         <div className="mx-auto w-full max-w-md space-y-3 p-4">
-          <p className="text-sm text-gray-600">Something fun while you wait for your appointment. Pick Easy, Medium or Hard in each game.</p>
+          <p className="text-sm text-gray-600">Something fun while you wait for your appointment. Pick Easy, Medium or Hard in each game, and pause any time.</p>
           {GAMES.map((x) => (
             <div key={x.id} className="rounded-2xl border bg-white p-4 shadow-sm">
               <button onClick={() => setGame(x.id)} className="flex w-full items-center gap-4 text-left" data-testid={`play-${x.id}`}>
