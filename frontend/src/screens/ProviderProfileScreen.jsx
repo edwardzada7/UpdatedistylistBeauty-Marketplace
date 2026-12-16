@@ -49,6 +49,7 @@ const ProviderProfileScreen = () => {
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlot, setSelectedSlot] = useState('');
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [eventBlocked, setEventBlocked] = useState(false); // the date is taken by a paid event
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [bookingNotes, setBookingNotes] = useState('');
   const [submittingBooking, setSubmittingBooking] = useState(false);
@@ -204,6 +205,7 @@ const ProviderProfileScreen = () => {
 
     setLoadingSlots(true);
     setAvailableSlots([]);
+    setEventBlocked(false);
     setSelectedSlot('');
 
     try {
@@ -214,6 +216,7 @@ const ProviderProfileScreen = () => {
         response = await providersAPI.getAvailableSlots(userId, date, totalDuration);
       }
       setAvailableSlots(response.data?.slots || []);
+      setEventBlocked(response.data?.blocked_reason === "event");
     } catch (error) {
       console.error("Failed to fetch slots:", error);
       toast.error("Failed to load available times");
@@ -762,8 +765,8 @@ const ProviderProfileScreen = () => {
                   ) : (
                     <div className="text-center py-8 text-gray-500">
                       <Calendar className="h-12 w-12 mx-auto text-gray-300 mb-3" />
-                      <p className="font-medium">No available slots</p>
-                      <p className="text-sm">Try selecting a different date</p>
+                      <p className="font-medium">{eventBlocked ? "Booked for an event" : "No available slots"}</p>
+                      <p className="text-sm">{eventBlocked ? "This provider is working a private event on this date. Please pick another day." : "Try selecting a different date"}</p>
                     </div>
                   )}
                 </CardContent>
