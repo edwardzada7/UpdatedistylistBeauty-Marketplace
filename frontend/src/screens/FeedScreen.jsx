@@ -1,7 +1,6 @@
 import { useRef, useCallback, useEffect, useState } from "react";
 import FeedReelBackground from "@/components/FeedReelBackground";
 import ReelFrame from "@/components/ReelFrame";
-import ReelPager from "@/components/ReelPager";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,8 +12,6 @@ import {
   Plus,
   RefreshCcw,
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   MapPin,
   Sparkles,
   Image as ImageIcon,
@@ -56,20 +53,17 @@ const PAGE_SIZE = 20;
 /** Swipeable photos with a "1/3" counter and dots so people can tell there is more to see. */
 function PostGallery({ post, images, compact }) {
   const [i, setI] = useState(0);
-  const ref = useRef(null);
-  // The reel pager sends "gallery-step" events when the viewer swipes across this gallery.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const onStep = (e) => setI((c) => Math.max(0, Math.min(images.length - 1, c + e.detail)));
-    el.addEventListener("gallery-step", onStep);
-    return () => el.removeEventListener("gallery-step", onStep);
-  }, [images.length]);
   return (
-    <div ref={ref} data-gallery data-idx={i} data-count={images.length} className="relative overflow-hidden" data-testid={`post-gallery-${post.id}`}>
-      <div className="flex transition-transform duration-300 ease-out" style={{ transform: `translateX(-${i * 100}%)` }}>
+    <div className="relative" data-testid={`post-gallery-${post.id}`}>
+      <div
+        className="flex overflow-x-auto snap-x snap-mandatory"
+        onScroll={(e) => {
+          const w = e.currentTarget.clientWidth || 1;
+          setI(Math.round(e.currentTarget.scrollLeft / w));
+        }}
+      >
         {images.map((src, n) => (
-          <img key={src + n} src={src} draggable={false} alt={`${post.caption || "Post"} ${n + 1} of ${images.length}`} className={`w-full flex-shrink-0 object-cover ${compact ? "max-h-64" : "max-h-[520px]"}`} loading="lazy" />
+          <img key={src + n} src={src} alt={`${post.caption || "Post"} ${n + 1} of ${images.length}`} className={`w-full flex-shrink-0 snap-center object-cover ${compact ? "max-h-64" : "max-h-[520px]"}`} loading="lazy" />
         ))}
       </div>
       <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-bold text-white" data-testid="post-gallery-count">{i + 1}/{images.length}</span>
@@ -99,7 +93,6 @@ export default function FeedScreen() {
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState(getSavedPostIds);
   const [sponsoredPosts, setSponsoredPosts] = useState([]);
-  const [frameIdx, setFrameIdx] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,7 +161,8 @@ export default function FeedScreen() {
       setPosts((prev) => [sharedPost, ...prev]);
       return;
     }
-    // The shared post is pinned first, so it is already the first frame.
+    const t = setTimeout(() => document.getElementById("shared-post")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    return () => clearTimeout(t);
   }, [sharedPost, posts]);
 
   const handleSaveToggle = (post) => {
@@ -253,22 +247,6 @@ export default function FeedScreen() {
     }
   };
 
-  // The feed is a film strip: one post per frame, swipe or tap sideways between frames.
-  const goFrame = (dir) => setFrameIdx((i) => Math.max(0, i + dir));
-  useEffect(() => {
-    // Keep the reel rolling: fetch the next page when the viewer is near the end.
-    if (hasMore && !loadingMore && !savedOnly && frameIdx >= visiblePosts.length - 3) load({ append: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameIdx, hasMore]);
-  const frames = [];
-  visiblePosts.forEach((post, index) => {
-    // A boosted post after the 2nd post, then after every 5th one
-    const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
-    const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
-    if (ad) frames.push({ key: `ad-${ad.id}`, post: ad, ad: true });
-    frames.push({ key: post.id, post, shared: !!sharedPost && String(post.id) === String(sharedPost.id) });
-  });
-
   return (
     <div className="min-h-screen relative isolate bg-white">
       {/* Clear balloon backdrop with only a light tint; post cards stay solid white */}
@@ -318,52 +296,64 @@ export default function FeedScreen() {
         ) : posts.length === 0 ? (
           <EmptyFeed isProvider={isProvider} onCreate={() => setComposerOpen(true)} />
         ) : (
-          <div className="relative -mx-1.5 sm:-mx-4" data-testid="feed-reel-strip">
-            <ReelPager index={frameIdx} onIndexChange={setFrameIdx}>
-              {frames.map((f) => (
-                <div
-                  key={f.key}
-                  id={f.shared ? "shared-post" : undefined}
-                  data-testid={f.ad ? "sponsored-post" : undefined}
-                  className={`rounded-xl ${f.shared ? "ring-2 ring-purple-400" : ""}`}
-                >
-                  {f.ad && (
-                    <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
-                  )}
+          <div className="space-y-4">
+            {visiblePosts.map((post, index) => {
+              // A boosted post after the 2nd post, then after every 5th one
+              const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
+              const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
+              return (
+              <div
+                key={post.id}
+                id={sharedPost && String(post.id) === String(sharedPost.id) ? "shared-post" : undefined}
+                className={`space-y-4 ${sharedPost && String(post.id) === String(sharedPost.id) ? "rounded-xl ring-2 ring-purple-400 ring-offset-2" : ""}`}
+              >
+              {ad && (
+                <div data-testid="sponsored-post">
+                  <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
                   <ReelFrame>
-                    <PostCard
-                      post={f.post}
-                      viewerAuthId={authId}
-                      saved={savedIds.includes(String(f.post.id))}
-                      onSaveToggle={() => handleSaveToggle(f.post)}
-                      onLikeToggle={() => handleLikeToggle(f.post)}
-                      onDelete={() => handleDelete(f.post)}
-                      onOpenProvider={() => f.post.provider?.id && navigate(`/user/providers/${f.post.provider.id}`)}
-                    />
+                  <PostCard
+                    post={ad}
+                    viewerAuthId={authId}
+                    saved={savedIds.includes(String(ad.id))}
+                    onSaveToggle={() => handleSaveToggle(ad)}
+                    onLikeToggle={() => handleLikeToggle(ad)}
+                    onDelete={() => handleDelete(ad)}
+                    onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
+                  />
                   </ReelFrame>
                 </div>
-              ))}
-              {hasMore && !savedOnly && (
-                <div className="flex h-40 items-center justify-center">
-                  <Button variant="outline" onClick={() => load({ append: true })} disabled={loadingMore} data-testid="feed-load-more">
-                    {loadingMore ? "Loading..." : "Load more"}
-                  </Button>
-                </div>
               )}
-            </ReelPager>
-            {frameIdx > 0 && (
-              <button type="button" onClick={() => goFrame(-1)} aria-label="Previous post" className="hidden sm:flex absolute left-2 top-1/3 h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow ring-1 ring-purple-200 text-purple-700" data-testid="feed-prev">
-                <ChevronLeft className="h-5 w-5" />
-              </button>
+              <ReelFrame>
+              <PostCard
+                post={post}
+                viewerAuthId={authId}
+                saved={savedIds.includes(String(post.id))}
+                onSaveToggle={() => handleSaveToggle(post)}
+                onLikeToggle={() => handleLikeToggle(post)}
+                onDelete={() => handleDelete(post)}
+                onOpenProvider={() => {
+                  if (post.provider?.id) {
+                    navigate(`/user/providers/${post.provider.id}`);
+                  }
+                }}
+              />
+              </ReelFrame>
+              </div>
+              );
+            })}
+
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => load({ append: true })}
+                  disabled={loadingMore}
+                  data-testid="feed-load-more"
+                >
+                  {loadingMore ? "Loading..." : "Load more"}
+                </Button>
+              </div>
             )}
-            {frameIdx < frames.length - 1 && (
-              <button type="button" onClick={() => goFrame(1)} aria-label="Next post" className="hidden sm:flex absolute right-2 top-1/3 h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow ring-1 ring-purple-200 text-purple-700" data-testid="feed-next">
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            )}
-            <p className="mt-1 text-center text-xs text-purple-700/80" data-testid="feed-frame-counter">
-              {Math.min(frameIdx + 1, Math.max(frames.length, 1))} / {frames.length}{hasMore ? "+" : ""} · swipe or tap the edges
-            </p>
           </div>
         )}
       </div>
