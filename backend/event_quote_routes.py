@@ -250,6 +250,15 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
     def accept(quote_id: int, authorization: Optional[str] = Header(None)):
         row = close(quote_id, "customer", ("quoted",), "accepted", authorization, "Quote accepted", "{name} accepted your quote for the {event}. The payment steps are now on the request.")
         make_milestones(row)
+        # Tell the planner if that day already has bookings, so they can sort it out before the event.
+        try:
+            if row.get("event_date"):
+                clash = supabase.table("bookings").select("id").eq("provider_id", row["provider_auth_id"]).eq("booking_date", row["event_date"]).in_("status", ["pending", "confirmed"]).execute().data or []
+                if clash:
+                    notify(row["provider_auth_id"], "Clash with an existing booking",
+                           f"You already have {len(clash)} booking(s) on {row['event_date']}, the date of this {row['event_type'].lower()}. Once the client pays, no new bookings are accepted that day, but existing ones stay.", {"quote_id": quote_id})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("event clash check failed: %s", exc)
         return row
 
     # ---------------- payments ----------------
@@ -340,7 +349,8 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
             add_admin_alert(supabase, "event_payment", "Event payment held", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for a {q['event_type'].lower()} is waiting for release.", "/admin/event-payments")
         except Exception:  # noqa: BLE001
             pass
-        notify(q["provider_auth_id"], f"{p['label']} paid", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for the {q['event_type'].lower()} is held by iStylist and is released to you when the client confirms.", {"quote_id": q["id"]})
+        blocked_note = f" {q['event_date']} is now blocked for new bookings." if q.get("event_date") else ""
+        notify(q["provider_auth_id"], f"{p['label']} paid", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for the {q['event_type'].lower()} is held by iStylist and is released to you when the client confirms.{blocked_note}", {"quote_id": q["id"]})
         return {"status": "paid", "message": "Payment received and held safely"}
 
     def release_payment(pid: int, by: str) -> dict:

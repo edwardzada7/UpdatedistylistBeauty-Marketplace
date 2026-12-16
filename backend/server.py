@@ -6053,6 +6053,21 @@ async def set_provider_rules(provider_id: int, request: BookingRules):
         )
 
 
+def _event_booked_on(provider_auth_id: str, day: str) -> bool:
+    """True when an event planner has an ACCEPTED event quote on this date and the client has already paid
+    (deposit or full payment held/released). That day is taken by the event, so no new bookings are offered.
+    A quote that is only requested/quoted, or accepted but unpaid, does not block anything."""
+    try:
+        quotes = supabase.table("event_quotes").select("id").eq("provider_auth_id", provider_auth_id).eq("event_date", day).eq("status", "accepted").execute().data or []
+        if not quotes:
+            return False
+        paid = supabase.table("event_quote_payments").select("id").in_("quote_id", [q["id"] for q in quotes]).in_("status", ["paid", "released"]).limit(1).execute().data or []
+        return bool(paid)
+    except Exception as exc:  # tables missing (older database) -> no block
+        logging.debug(f"event date check skipped: {exc}")
+        return False
+
+
 async def _get_available_slots_internal(
     provider_id: int,
     requested_date: str,
@@ -6136,6 +6151,10 @@ async def _get_available_slots_internal(
     
     if not is_available:
         return {"date": requested_date, "slots": [], "timezone": "UTC"}
+
+    # An event this planner has been paid for takes the whole day
+    if _event_booked_on(provider_uuid, requested_date):
+        return {"date": requested_date, "slots": [], "timezone": "UTC", "blocked_reason": "event"}
     
     # Check for exception on this date
     if check_table_exists("provider_availability_exceptions"):
