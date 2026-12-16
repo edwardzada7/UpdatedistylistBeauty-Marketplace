@@ -8,7 +8,7 @@ import { STYLIST_MATCH_HTML } from "@/games/stylistMatchHtml";
 
 const GAMES = [
   { id: "run", title: "iStylist Run", blurb: "Outrun the storm cloud. Jump over the ticking logo bombs!", emoji: "🏃‍♀️", html: STYLIST_RUNNER_HTML, hint: "Tap or press space to jump" },
-  { id: "match", title: "iStylist Match", blurb: "Match 3 beauty items and defuse the logo bomb.", emoji: "💄", html: STYLIST_MATCH_HTML, hint: "Swipe or tap two neighbours to swap" },
+  { id: "match", title: "iStylist Match", blurb: "Climb the level map, make special pieces and defuse the logo bomb.", emoji: "💄", html: STYLIST_MATCH_HTML, hint: "Swipe or tap two neighbours to swap" },
 ];
 
 function Leaderboard({ game }) {
