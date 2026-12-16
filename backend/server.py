@@ -12820,6 +12820,20 @@ async def _start_reminder_scheduler():
             misfire_grace_time=300,
             replace_existing=True,
         )
+        # Release held event-quote payments that were delivered/finished and not disputed (hourly)
+        try:
+            from event_quote_routes import run_event_auto_release
+            scheduler.add_job(
+                run_event_auto_release,
+                "interval",
+                minutes=60,
+                id="event_auto_release_job",
+                coalesce=True,
+                max_instances=1,
+                replace_existing=True,
+            )
+        except Exception as _er:
+            logger.warning("[event_auto_release] not scheduled: %s", _er)
         # Run no-show finalization every 5 minutes (lightweight, idempotent)
         scheduler.add_job(
             finalize_expired_no_shows,
