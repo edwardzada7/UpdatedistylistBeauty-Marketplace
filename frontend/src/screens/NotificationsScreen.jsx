@@ -93,7 +93,7 @@ const NotificationsScreen = () => {
 
     // Event quotes → the request page, scrolled to and highlighting that quote
     if (type === "event_quote") {
-      navigate(meta.quote_id ? `/event-requests?quote=${meta.quote_id}` : "/event-requests");
+      navigate(meta.quote_id ? `/event-requests?quote=${meta.quote_id}${meta.chat ? "&chat=1" : ""}` : "/event-requests");
       return;
     }
 
