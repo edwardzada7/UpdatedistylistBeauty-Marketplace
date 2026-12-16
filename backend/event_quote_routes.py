@@ -486,6 +486,69 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
     global _RUN_AUTO_RELEASE
     _RUN_AUTO_RELEASE = run_auto_release
 
+    # ---------------- chat about one quote (its own table, not booking chat) ----------------
+    CHAT_OPEN = ("requested", "quoted", "accepted")
+
+    def chat_party(quote_id: int, authorization: Optional[str]) -> tuple:
+        u = me(authorization)
+        q = get_row(quote_id)
+        if u["auth_id"] not in (q["customer_auth_id"], q["provider_auth_id"]):
+            raise HTTPException(status_code=403, detail="Not your request")
+        return u, q
+
+    @api_router.get("/event-quotes/{quote_id}/messages")
+    def list_messages(quote_id: int, after_id: int = Query(0, ge=0), authorization: Optional[str] = Header(None)):
+        u, q = chat_party(quote_id, authorization)
+        try:
+            qy = supabase.table("event_quote_messages").select("*").eq("quote_id", quote_id).order("id").limit(500)
+            if after_id:
+                qy = qy.gt("id", after_id)
+            rows = qy.execute().data or []
+        except Exception:  # noqa: BLE001  (table not created yet)
+            return {"messages": [], "open": q["status"] in CHAT_OPEN, "me": u["auth_id"]}
+        unread = [r["id"] for r in rows if r["sender_auth_id"] != u["auth_id"] and not r.get("read_at")]
+        if unread:
+            try:
+                supabase.table("event_quote_messages").update({"read_at": _now()}).in_("id", unread).execute()
+            except Exception:  # noqa: BLE001
+                pass
+        return {"messages": rows, "open": q["status"] in CHAT_OPEN, "me": u["auth_id"]}
+
+    @api_router.post("/event-quotes/{quote_id}/messages", status_code=201)
+    def send_message(quote_id: int, body: MessageBody, authorization: Optional[str] = Header(None)):
+        u, q = chat_party(quote_id, authorization)
+        if q["status"] not in CHAT_OPEN:
+            raise HTTPException(status_code=409, detail="This request is closed, so messages can no longer be sent")
+        text = body.body.strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="Write a message first")
+        from contact_guard import enforce_no_contact_sharing
+        enforce_no_contact_sharing(text)  # same no phone/email/social/link rule as booking chat
+        try:
+            res = supabase.table("event_quote_messages").insert({"quote_id": quote_id, "sender_auth_id": u["auth_id"], "body": text, "created_at": _now()}).execute()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase94): {exc}")
+        other = q["provider_auth_id"] if u["auth_id"] == q["customer_auth_id"] else q["customer_auth_id"]
+        notify(other, f"New message about the {q['event_type'].lower()}", f"{u.get('name') or 'Someone'}: {text[:120]}", {"quote_id": quote_id, "chat": True})
+        return res.data[0]
+
+    @api_router.get("/event-quotes/messages/unread")
+    def unread_counts(authorization: Optional[str] = Header(None)):
+        """{quote_id: unread messages} for the signed-in person, so the lists can show a badge."""
+        u = me(authorization)
+        try:
+            mine = supabase.table("event_quotes").select("id").or_(f"customer_auth_id.eq.{u['auth_id']},provider_auth_id.eq.{u['auth_id']}").execute().data or []
+            ids = [m["id"] for m in mine]
+            if not ids:
+                return {}
+            rows = supabase.table("event_quote_messages").select("quote_id").in_("quote_id", ids).is_("read_at", "null").neq("sender_auth_id", u["auth_id"]).execute().data or []
+        except Exception:  # noqa: BLE001
+            return {}
+        out: dict = {}
+        for r in rows:
+            out[str(r["quote_id"])] = out.get(str(r["quote_id"]), 0) + 1
+        return out
+
     @api_router.post("/event-quotes/{quote_id}/decline")
     def decline(quote_id: int, who: str = "customer", authorization: Optional[str] = Header(None)):
         if who == "provider":

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -136,6 +136,11 @@ export default function EventRequestsScreen() {
   const [rows, setRows] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const focusId = Number(params.get("quote")) || null;
+  const openChat = params.get("chat") === "1";
+  const [unread, setUnread] = useState({});
+  const loadUnread = useCallback(async () => { try { const r = await api.get("/event-quotes/messages/unread"); setUnread(r.data || {}); } catch { /* badge is optional */ } }, []);
+  useEffect(() => { loadUnread(); }, [loadUnread]);
+  const markRead = useCallback((id) => setUnread((u) => (u[id] ? { ...u, [id]: 0 } : u)), []);
 
   const load = useCallback(async () => {
     try { const r = await api.get(planner ? "/event-quotes/provider" : "/event-quotes/mine"); setRows(r.data || []); }
@@ -150,7 +155,7 @@ export default function EventRequestsScreen() {
     api.post(`/event-quotes/payments/${pid}/verify`)
       .then((r) => toast[r.data?.status === "paid" ? "success" : "info"](r.data?.message || "Payment checked"))
       .catch((e) => toast.error(e?.response?.data?.detail || "Could not check the payment"))
-      .finally(() => { const keep = params.get("quote"); setParams(keep ? { quote: keep } : {}, { replace: true }); load(); });
+      .finally(() => { const keep = params.get("quote"); setParams(keep ? { quote: keep, ...(params.get("chat") ? { chat: params.get("chat") } : {}) } : {}, { replace: true }); load(); });
   }, [params, setParams, load]);
 
   // Opened from a notification: bring that quote into view
@@ -204,6 +209,7 @@ export default function EventRequestsScreen() {
                 <Button size="sm" variant="ghost" className="mt-2" disabled={busyId === q.id} onClick={async () => { setBusyId(q.id); try { await api.post(`/event-quotes/${q.id}/decline?who=provider`); toast.success("Declined"); await load(); } catch (e) { toast.error(e?.response?.data?.detail || "Could not decline"); } finally { setBusyId(null); } }}>Decline request</Button>
               </>
             )}
+            {["requested", "quoted", "accepted"].includes(q.status) && <QuoteChat q={q} planner={planner} startOpen={openChat && q.id === focusId} unread={unread[q.id] || 0} onRead={markRead} />}
             {q.status === "accepted" && <Payments q={q} planner={planner} reload={load} />}
           </div>
         ))}
