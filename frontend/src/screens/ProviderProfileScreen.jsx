@@ -25,7 +25,7 @@ import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation
 import ReportButton from "@/components/ReportButton";
 import PersonAvatar, { PersonVerified } from "@/components/PersonAvatar";
 import HomeVisitCard from "@/components/HomeVisitCard";
-import { avatarOf, locationOf } from "@/utils/profile";
+import { avatarOf, locationOf, verifiedKindLabel } from "@/utils/profile";
 import CertifiedBadge from "@/components/CertifiedBadge";
 import ProBadge from "@/components/ProBadge";
 import LevelBadge from "@/components/LevelBadge";
@@ -1045,9 +1045,7 @@ const ProviderProfileScreen = () => {
                         data-testid="provider-kyc-verified-badge"
                       >
                         <CheckCircle2 className="h-3 w-3 mr-1" />
-                        {provider.account_type === "business"
-                          ? "Verified Business"
-                          : "Verified Independent Professional"}
+                        {verifiedKindLabel({ isProvider: true, providerType: provider.provider_type, accountType: provider.account_type })}
                       </Badge>
                     )}
                     {provider.is_verified && (
