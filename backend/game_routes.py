@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from consultation_routes import _current_auth_id
 
 logger = logging.getLogger(__name__)
-GAMES = {"run", "match"}
+GAMES = {"run", "match", "memory"}
 MAX_SCORE = 5_000_000
 
 
