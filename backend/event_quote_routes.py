@@ -35,6 +35,60 @@ class QuoteReply(BaseModel):
     note: Optional[str] = Field(default=None, max_length=1500)
 
 
+def _auto_release_days() -> tuple:
+    """(days after the planner marks it delivered, days after the event date if never marked). Env-tunable."""
+    def _i(name: str, default: int) -> int:
+        try:
+            return max(1, int(os.environ.get(name, default)))
+        except ValueError:
+            return default
+    return _i("EVENT_AUTO_RELEASE_DAYS", 3), _i("EVENT_AUTO_RELEASE_NO_DELIVERY_DAYS", 7)
+
+
+def _parse_ts(v: Any) -> Optional[datetime]:
+    if not v:
+        return None
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def auto_release_at(q: dict) -> Optional[str]:
+    """When held money is released on its own: N days after delivery, or M days after the event date. None if held back."""
+    if q.get("status") != "accepted" or q.get("disputed_at"):
+        return None
+    after_delivery, after_event = _auto_release_days()
+    from datetime import timedelta
+    delivered = _parse_ts(q.get("delivered_at"))
+    if delivered:
+        return (delivered + timedelta(days=after_delivery)).isoformat()
+    if q.get("event_date"):
+        try:
+            ev = datetime.fromisoformat(str(q["event_date"])).replace(tzinfo=timezone.utc)
+            return (ev + timedelta(days=1 + after_event)).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+class DeliverBody(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+class DisputeBody(BaseModel):
+    note: str = Field(..., min_length=3, max_length=1000)
+
+
+_RUN_AUTO_RELEASE = None
+
+
+def run_event_auto_release() -> int:
+    """Entry point for the scheduler (no-op until the routes are registered)."""
+    return _RUN_AUTO_RELEASE() if _RUN_AUTO_RELEASE else 0
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -45,6 +99,19 @@ class PayBody(BaseModel):
 
 
 def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission_pct_fn: Any = None) -> None:
+    def commission_pct() -> float:
+        """Events can have their own platform fee: set EVENT_COMMISSION_PERCENT. Otherwise the shop commission applies."""
+        raw = os.environ.get("EVENT_COMMISSION_PERCENT")
+        if raw not in (None, ""):
+            try:
+                return max(0.0, min(100.0, float(raw)))
+            except ValueError:
+                pass
+        try:
+            return float(commission_pct_fn() or 0) if commission_pct_fn else 0.0
+        except Exception:  # noqa: BLE001
+            return 0.0
+
     def me(authorization: Optional[str]) -> dict:
         auth_id = _current_auth_id(authorization)
         rows = supabase.table("users").select("id, auth_id, name, role").eq("auth_id", auth_id).limit(1).execute().data or []
@@ -116,13 +183,13 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         u = me(authorization)
         rows = supabase.table("event_quotes").select("*").eq("customer_auth_id", u["auth_id"]).order("created_at", desc=True).limit(100).execute().data or []
         nm = names(rows, "provider_auth_id")
-        return [{**r, "provider_name": nm.get(r["provider_auth_id"])} for r in rows]
+        return [{**r, "provider_name": nm.get(r["provider_auth_id"]), "auto_release_at": auto_release_at(r)} for r in rows]
 
     @api_router.get("/event-quotes/provider")
     def provider_inbox(authorization: Optional[str] = Header(None)):
         u = me(authorization)
         rows = supabase.table("event_quotes").select("*").eq("provider_auth_id", u["auth_id"]).order("created_at", desc=True).limit(200).execute().data or []
-        return rows
+        return [{**r, "auto_release_at": auto_release_at(r)} for r in rows]
 
     @api_router.get("/event-quotes/provider/summary")
     def provider_summary(authorization: Optional[str] = Header(None)):
@@ -209,10 +276,7 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         if q["status"] == "accepted" and not rows and u["auth_id"] == q["customer_auth_id"]:
             make_milestones(q)  # accepted before payments existed
             rows = supabase.table("event_quote_payments").select("*").eq("quote_id", quote_id).order("id").execute().data or []
-        try:
-            pct = float(commission_pct_fn() or 0) if commission_pct_fn else 0.0
-        except Exception:  # noqa: BLE001
-            pct = 0.0
+        pct = commission_pct()
         return [{**{k: r.get(k) for k in ("id", "quote_id", "label", "amount", "status", "paid_at", "released_at")}, "commission_percent": pct} for r in rows]
 
     @api_router.post("/event-quotes/payments/{pid}/pay")
@@ -287,7 +351,7 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         if not claimed:
             raise HTTPException(status_code=409, detail="Only a paid, unreleased payment can be released")
         try:
-            pct = float(commission_pct_fn() or 0) if commission_pct_fn else 0.0
+            pct = commission_pct()
             amount = float(p["amount"])
             fee = round(amount * pct / 100.0, 2) if pct > 0 else 0.0
             net = round(amount - fee, 2)
@@ -347,6 +411,80 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         q = get_row(p["quote_id"])
         notify(q["customer_auth_id"], "Payment refunded", f"₦{float(p['amount']):,.0f} for your {q['event_type'].lower()} will be refunded to you.", {"quote_id": q["id"]})
         return {"status": "refunded", "reference": p.get("reference"), "amount": p["amount"]}
+
+    @api_router.post("/event-quotes/{quote_id}/delivered")
+    def mark_delivered(quote_id: int, body: DeliverBody, authorization: Optional[str] = Header(None)):
+        """Planner says the event is done. Tells the client to release the money, and starts the auto-release clock."""
+        u = me(authorization)
+        q = get_row(quote_id)
+        if q["provider_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        if q["status"] != "accepted":
+            raise HTTPException(status_code=409, detail="Only an accepted quote can be marked as delivered")
+        if q.get("delivered_at"):
+            raise HTTPException(status_code=409, detail="Already marked as delivered")
+        upd = {"delivered_at": _now(), "delivery_note": (body.note or "").strip() or None, "updated_at": _now()}
+        try:
+            res = supabase.table("event_quotes").update(upd).eq("id", quote_id).execute()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase93): {exc}")
+        row = res.data[0]
+        days = _auto_release_days()[0]
+        notify(q["customer_auth_id"], "Your event was marked as delivered",
+               f"{u.get('name') or 'Your planner'} says the {q['event_type'].lower()} is done. Open the request to release the payment, or report a problem. "
+               f"If you do nothing, held payments are released to the planner in {days} days.", {"quote_id": quote_id})
+        return {**row, "auto_release_at": auto_release_at(row)}
+
+    @api_router.post("/event-quotes/{quote_id}/dispute")
+    def report_problem(quote_id: int, body: DisputeBody, authorization: Optional[str] = Header(None)):
+        """Client reports a problem: automatic release stops and admin is alerted to step in."""
+        u = me(authorization)
+        q = get_row(quote_id)
+        if q["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        if q["status"] != "accepted":
+            raise HTTPException(status_code=409, detail="Only an accepted quote can be disputed")
+        try:
+            res = supabase.table("event_quotes").update({"disputed_at": _now(), "dispute_note": body.note.strip(), "updated_at": _now()}).eq("id", quote_id).execute()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase93): {exc}")
+        try:
+            from admin_alerts_routes import add_admin_alert
+            add_admin_alert(supabase, "event_dispute", "Event payment disputed", f"A client reported a problem with a {q['event_type'].lower()}: {body.note.strip()[:160]}", "/admin/event-payments")
+        except Exception:  # noqa: BLE001
+            pass
+        notify(q["provider_auth_id"], "Client reported a problem", f"The client reported a problem with the {q['event_type'].lower()}. Held payments are paused while iStylist looks into it.", {"quote_id": quote_id})
+        return res.data[0]
+
+    def run_auto_release() -> int:
+        """Scheduled hourly: release held event payments whose release time has passed and that nobody disputed."""
+        released = 0
+        try:
+            quotes = supabase.table("event_quotes").select("*").eq("status", "accepted").is_("disputed_at", "null").execute().data or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("event auto-release skipped (run phase93_event_delivery.sql): %s", exc)
+            return 0
+        now = datetime.now(timezone.utc)
+        for q in quotes:
+            due = _parse_ts(auto_release_at(q))
+            if not due or due > now:
+                continue
+            try:
+                held = supabase.table("event_quote_payments").select("id").eq("quote_id", q["id"]).eq("status", "paid").execute().data or []
+            except Exception:  # noqa: BLE001
+                continue
+            for pay in held:
+                try:
+                    release_payment(pay["id"], "auto")
+                    released += 1
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("event auto-release of payment %s failed: %s", pay["id"], exc)
+        if released:
+            logger.info("event auto-release: released %s payment(s)", released)
+        return released
+
+    global _RUN_AUTO_RELEASE
+    _RUN_AUTO_RELEASE = run_auto_release
 
     @api_router.post("/event-quotes/{quote_id}/decline")
     def decline(quote_id: int, who: str = "customer", authorization: Optional[str] = Header(None)):

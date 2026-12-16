@@ -14,6 +14,25 @@ const PROVIDER_LABEL = { requested: "New request", quoted: "Quote sent", accepte
 
 const PAY_LABEL = { due: "To pay", paid: "Paid, held safely", released: "Released to planner", refunded: "Refunded" };
 
+const fmtDate = (v) => { try { return new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
+
+// Downloads an .ics file so the event lands in the phone/computer calendar.
+function addToCalendar(q) {
+  if (!q.event_date) return;
+  const d = String(q.event_date).replace(/-/g, "");
+  const next = new Date(`${q.event_date}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1);
+  const end = next.toISOString().slice(0, 10).replace(/-/g, "");
+  const esc = (t) => String(t || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//iStylist//Events//EN", "BEGIN:VEVENT", `UID:event-quote-${q.id}@istylist.online`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${end}`,
+    `SUMMARY:${esc(q.event_type)} (iStylist)`, q.venue ? `LOCATION:${esc(q.venue)}` : "", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+  a.download = `event-${q.id}.ics`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 function Payments({ q, planner, reload }) {
   const { userData } = useAuth();
   const [rows, setRows] = useState(null);
@@ -37,7 +56,22 @@ function Payments({ q, planner, reload }) {
     try { await api.post(`/event-quotes/payments/${p.id}/release`); toast.success("Released to the planner"); await load(); reload(); }
     catch (e) { toast.error(e?.response?.data?.detail || "Could not release"); } finally { setBusy(null); }
   };
+  const markDelivered = async () => {
+    const note = window.prompt("Mark this event as delivered? The client is asked to release payment. Add a note for them (optional):", "");
+    if (note === null) return;
+    setBusy("deliver");
+    try { await api.post(`/event-quotes/${q.id}/delivered`, { note: note || null }); toast.success("Marked as delivered. The client has been notified."); reload(); }
+    catch (e) { toast.error(e?.response?.data?.detail || "Could not mark as delivered"); } finally { setBusy(null); }
+  };
+  const reportProblem = async () => {
+    const note = window.prompt("What went wrong? Automatic release stops and iStylist will look into it.", "");
+    if (!note || note.trim().length < 3) return;
+    setBusy("dispute");
+    try { await api.post(`/event-quotes/${q.id}/dispute`, { note: note.trim() }); toast.success("Reported. Payments are on hold while iStylist looks into it."); reload(); }
+    catch (e) { toast.error(e?.response?.data?.detail || "Could not send the report"); } finally { setBusy(null); }
+  };
   if (!rows || rows.length === 0) return null;
+  const anyPaid = rows.some((r) => r.status === "paid");
   const pct = Number(rows[0]?.commission_percent ?? 7);
   return (
     <div className="mt-3 rounded-lg border p-3 space-y-2" data-testid="event-payments">
@@ -50,6 +84,20 @@ function Payments({ q, planner, reload }) {
           {!planner && p.status === "paid" && <Button size="sm" variant="outline" disabled={busy === p.id} onClick={() => release(p)}>Release</Button>}
         </div>
       ))}
+      {q.disputed_at ? (
+        <p className="text-xs rounded-md bg-red-50 text-red-700 p-2" data-testid="event-disputed">A problem was reported on {fmtDate(q.disputed_at)}. Held payments are paused while iStylist looks into it.</p>
+      ) : q.delivered_at ? (
+        <p className="text-xs rounded-md bg-green-50 text-green-800 p-2" data-testid="event-delivered">
+          Marked as delivered on {fmtDate(q.delivered_at)}.{q.delivery_note ? ` “${q.delivery_note}”` : ""}{anyPaid && q.auto_release_at ? ` Held payments are released to the planner automatically on ${fmtDate(q.auto_release_at)} unless the client reports a problem.` : ""}
+        </p>
+      ) : anyPaid && q.auto_release_at ? (
+        <p className="text-xs text-gray-500">If the client does nothing, held payments are released to the planner on {fmtDate(q.auto_release_at)}.</p>
+      ) : null}
+      <div className="flex flex-wrap gap-2 pt-1">
+        {planner && !q.delivered_at && anyPaid && <Button size="sm" disabled={busy === "deliver"} onClick={markDelivered} data-testid="event-mark-delivered">Mark event as delivered</Button>}
+        {!planner && anyPaid && !q.disputed_at && <Button size="sm" variant="ghost" className="text-red-600" disabled={busy === "dispute"} onClick={reportProblem} data-testid="event-report-problem">Report a problem</Button>}
+        {q.event_date && <Button size="sm" variant="ghost" onClick={() => addToCalendar(q)} data-testid="event-add-calendar">Add to calendar</Button>}
+      </div>
     </div>
   );
 }
