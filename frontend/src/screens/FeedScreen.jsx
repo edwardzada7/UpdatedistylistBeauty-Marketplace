@@ -12,6 +12,8 @@ import {
   Plus,
   RefreshCcw,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   Sparkles,
   Image as ImageIcon,
@@ -161,7 +163,7 @@ export default function FeedScreen() {
       setPosts((prev) => [sharedPost, ...prev]);
       return;
     }
-    const t = setTimeout(() => document.getElementById("shared-post")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    const t = setTimeout(() => document.getElementById("shared-post")?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }), 150);
     return () => clearTimeout(t);
   }, [sharedPost, posts]);
 
@@ -247,6 +249,32 @@ export default function FeedScreen() {
     }
   };
 
+  // The feed is a film strip: one post per frame, swipe sideways between frames.
+  const stripRef = useRef(null);
+  const [frameIdx, setFrameIdx] = useState(0);
+  const frameStep = () => {
+    const first = stripRef.current?.querySelector("[data-frame]");
+    return first ? first.offsetWidth + 12 : 0;
+  };
+  const onStripScroll = () => {
+    const step = frameStep();
+    if (step) setFrameIdx(Math.round(stripRef.current.scrollLeft / step));
+  };
+  const goFrame = (dir) => stripRef.current?.scrollBy({ left: dir * frameStep(), behavior: "smooth" });
+  useEffect(() => {
+    // Keep the reel rolling: fetch the next page when the viewer is near the end.
+    if (hasMore && !loadingMore && !savedOnly && frameIdx >= visiblePosts.length - 3) load({ append: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameIdx, hasMore]);
+  const frames = [];
+  visiblePosts.forEach((post, index) => {
+    // A boosted post after the 2nd post, then after every 5th one
+    const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
+    const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
+    if (ad) frames.push({ key: `ad-${ad.id}`, post: ad, ad: true });
+    frames.push({ key: post.id, post, shared: !!sharedPost && String(post.id) === String(sharedPost.id) });
+  });
+
   return (
     <div className="min-h-screen relative isolate bg-white">
       {/* Clear balloon backdrop with only a light tint; post cards stay solid white */}
@@ -296,64 +324,58 @@ export default function FeedScreen() {
         ) : posts.length === 0 ? (
           <EmptyFeed isProvider={isProvider} onCreate={() => setComposerOpen(true)} />
         ) : (
-          <div className="space-y-4">
-            {visiblePosts.map((post, index) => {
-              // A boosted post after the 2nd post, then after every 5th one
-              const slot = index === 1 ? 0 : index > 1 && (index - 1) % 5 === 0 ? (index - 1) / 5 : -1;
-              const ad = !savedOnly && slot >= 0 ? sponsoredPosts.find((sp, k) => k === slot && !visiblePosts.some((p) => p.id === sp.id)) : null;
-              return (
-              <div
-                key={post.id}
-                id={sharedPost && String(post.id) === String(sharedPost.id) ? "shared-post" : undefined}
-                className={`space-y-4 ${sharedPost && String(post.id) === String(sharedPost.id) ? "rounded-xl ring-2 ring-purple-400 ring-offset-2" : ""}`}
-              >
-              {ad && (
-                <div data-testid="sponsored-post">
-                  <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
+          <div className="relative" data-testid="feed-reel-strip">
+            <div
+              ref={stripRef}
+              onScroll={onStripScroll}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 px-[6%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ scrollPaddingInline: "6%" }}
+            >
+              {frames.map((f) => (
+                <div
+                  key={f.key}
+                  data-frame
+                  id={f.shared ? "shared-post" : undefined}
+                  data-testid={f.ad ? "sponsored-post" : undefined}
+                  className={`snap-center shrink-0 w-[88%] max-h-[calc(100vh-210px)] overflow-y-auto overscroll-x-contain rounded-xl ${f.shared ? "ring-2 ring-purple-400" : ""}`}
+                >
+                  {f.ad && (
+                    <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
+                  )}
                   <ReelFrame>
-                  <PostCard
-                    post={ad}
-                    viewerAuthId={authId}
-                    saved={savedIds.includes(String(ad.id))}
-                    onSaveToggle={() => handleSaveToggle(ad)}
-                    onLikeToggle={() => handleLikeToggle(ad)}
-                    onDelete={() => handleDelete(ad)}
-                    onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
-                  />
+                    <PostCard
+                      post={f.post}
+                      viewerAuthId={authId}
+                      saved={savedIds.includes(String(f.post.id))}
+                      onSaveToggle={() => handleSaveToggle(f.post)}
+                      onLikeToggle={() => handleLikeToggle(f.post)}
+                      onDelete={() => handleDelete(f.post)}
+                      onOpenProvider={() => f.post.provider?.id && navigate(`/user/providers/${f.post.provider.id}`)}
+                    />
                   </ReelFrame>
                 </div>
+              ))}
+              {hasMore && !savedOnly && (
+                <div data-frame className="snap-center shrink-0 w-[88%] flex items-center justify-center">
+                  <Button variant="outline" onClick={() => load({ append: true })} disabled={loadingMore} data-testid="feed-load-more">
+                    {loadingMore ? "Loading..." : "Load more"}
+                  </Button>
+                </div>
               )}
-              <ReelFrame>
-              <PostCard
-                post={post}
-                viewerAuthId={authId}
-                saved={savedIds.includes(String(post.id))}
-                onSaveToggle={() => handleSaveToggle(post)}
-                onLikeToggle={() => handleLikeToggle(post)}
-                onDelete={() => handleDelete(post)}
-                onOpenProvider={() => {
-                  if (post.provider?.id) {
-                    navigate(`/user/providers/${post.provider.id}`);
-                  }
-                }}
-              />
-              </ReelFrame>
-              </div>
-              );
-            })}
-
-            {hasMore && (
-              <div className="flex justify-center pt-2">
-                <Button
-                  variant="outline"
-                  onClick={() => load({ append: true })}
-                  disabled={loadingMore}
-                  data-testid="feed-load-more"
-                >
-                  {loadingMore ? "Loading..." : "Load more"}
-                </Button>
-              </div>
+            </div>
+            {frameIdx > 0 && (
+              <button type="button" onClick={() => goFrame(-1)} aria-label="Previous post" className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow ring-1 ring-purple-200 text-purple-700" data-testid="feed-prev">
+                <ChevronLeft className="h-5 w-5" />
+              </button>
             )}
+            {frameIdx < frames.length - 1 && (
+              <button type="button" onClick={() => goFrame(1)} aria-label="Next post" className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow ring-1 ring-purple-200 text-purple-700" data-testid="feed-next">
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            )}
+            <p className="text-center text-xs text-purple-700/80" data-testid="feed-frame-counter">
+              {Math.min(frameIdx + 1, Math.max(frames.length, 1))} / {frames.length}{hasMore ? "+" : ""} · swipe sideways
+            </p>
           </div>
         )}
       </div>
