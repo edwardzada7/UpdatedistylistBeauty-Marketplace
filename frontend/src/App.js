@@ -7,6 +7,9 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import BookingPrompts from "@/components/BookingPrompts";
 import EventRequestsScreen from "@/screens/EventRequestsScreen";
+import CustomRequestNewScreen from "@/screens/CustomRequestNewScreen";
+import CustomRequestsScreen from "@/screens/CustomRequestsScreen";
+import CustomRequestDetailScreen from "@/screens/CustomRequestDetailScreen";
 import TourHost from "@/components/TourHost";
 import PresenceHeartbeat from "@/components/PresenceHeartbeat";
 import { SeasonThemeProvider } from "@/contexts/SeasonThemeContext";
@@ -258,6 +261,9 @@ function AppRoutes() {
         }
       />
       <Route path="/event-requests" element={<ProtectedRoute><EventRequestsScreen /></ProtectedRoute>} />
+      <Route path="/custom-request/new" element={<ProtectedRoute><CustomRequestNewScreen /></ProtectedRoute>} />
+      <Route path="/custom-requests" element={<ProtectedRoute><CustomRequestsScreen /></ProtectedRoute>} />
+      <Route path="/custom-requests/:id" element={<ProtectedRoute><CustomRequestDetailScreen /></ProtectedRoute>} />
       {/* Legacy route for customer bookings */}
       <Route
         path="/bookings"

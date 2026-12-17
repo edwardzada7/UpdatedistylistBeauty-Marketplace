@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import CountryPicker from "@/components/CountryPicker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { CustomRequestBanner } from "@/components/CustomRequestEntry";
 import { ArrowLeft, User, Mail, Phone, Save, Loader2, LogOut, Shield, Star, MapPin, FileText, Building2, CalendarClock, CalendarDays, Ticket, PartyPopper, ShieldCheck, ShoppingBag, AlertTriangle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { usersAPI, stylistsAPI, kycAPI } from "@/services/api";
@@ -581,6 +582,8 @@ const ProfileScreen = () => {
           <PresenceToggle />
 
           <CountryPicker value={userData?.country_code} />
+
+          <CustomRequestBanner />
 
           <Card>
             <CardHeader><CardTitle className="text-lg">Events &amp; Tickets</CardTitle></CardHeader>

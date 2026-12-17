@@ -3,6 +3,19 @@ const nav = (n) => [`[data-testid="nav-${n}"]`];
 const s = (scene, title, text, target) => ({ scene, title, text, say: text, ...(target ? { target } : {}) });
 
 export const SCREEN_GUIDES = [
+  { match: /^\/custom-request\/new$/, name: "Request (Custom)", steps: [
+    s("search", "Pick the service", "Choose a category, then the service you need."),
+    s("booking", "Describe it and add photos", "Write what you want and add photos or a short video as a mood board. Add your area, budget and the date you need it."),
+    s("group", "Providers reply", "We send it to providers who offer that service. Their offers appear on your request."),
+  ] },
+  { match: /^\/custom-requests$/, name: "Custom requests", steps: [
+    s("booking", "Your requests and offers", "Customers see their requests and how many offers each has. Providers see requests for their services under Requests for you, and the offers they sent under My offers."),
+    s("shield", "Keep it in iStylist", "Phone numbers, emails and links are blocked in chat so your booking and payment stay protected."),
+  ] },
+  { match: /^\/custom-requests\/[^/]+$/, name: "Custom request", steps: [
+    s("group", "Compare offers", "Each provider sends a price and a message. Open Chat to ask questions, then Accept the ones you like. You can accept more than one."),
+    s("calendar", "Book your pick", "After accepting, tap Book on the provider to book and pay inside iStylist so your money is protected. Providers: apply with your price, add sample photos and chat with the customer."),
+  ] },
   { match: /^\/event-requests$/, name: "Event requests", steps: [
     s("booking", "Event requests", "Planners see new requests here and reply with a price and deposit. Customers see their quotes and can accept or decline them."),
   ] },

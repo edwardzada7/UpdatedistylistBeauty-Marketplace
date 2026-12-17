@@ -891,3 +891,20 @@ export const shopBundlesAPI = {
   update: (id, body) => api.put(`/me/shop-bundles/${id}`, body),
   remove: (id) => api.delete(`/me/shop-bundles/${id}`),
 };
+
+// Custom requests: a customer posts a job with a mood board, relevant providers apply, they chat, the customer accepts.
+export const customRequestsAPI = {
+  create: (body) => api.post("/custom-requests", body),
+  mine: () => api.get("/custom-requests/mine"),
+  inbox: () => api.get("/custom-requests/inbox"),
+  applied: () => api.get("/custom-requests/applied"),
+  unreadCount: () => api.get("/custom-requests/unread-count"),
+  get: (id) => api.get(`/custom-requests/${id}`),
+  apply: (id, body) => api.post(`/custom-requests/${id}/apply`, body),
+  withdraw: (id) => api.post(`/custom-requests/${id}/withdraw`, {}),
+  accept: (id, aid) => api.post(`/custom-requests/${id}/applications/${aid}/accept`, {}),
+  decline: (id, aid) => api.post(`/custom-requests/${id}/applications/${aid}/decline`, {}),
+  close: (id) => api.post(`/custom-requests/${id}/close`, {}),
+  messages: (aid) => api.get(`/custom-requests/applications/${aid}/messages`),
+  sendMessage: (aid, body) => api.post(`/custom-requests/applications/${aid}/messages`, { body }),
+};
