@@ -44,7 +44,7 @@ const ProvidersListScreen = () => {
   const [aiHelp, setAiHelp] = useState(null);
   const [aiMaxPrice, setAiMaxPrice] = useState(null);
   const [filterVerified, setFilterVerified] = useState(FILTER_OPTIONS.ALL);
-  const [typeFilter, setTypeFilter] = useState("all"); // all | individual | business | creator | event_planner
+  const [typeFilter, setTypeFilter] = useState(searchParams.get("type") === "event_planner" ? "event_planner" : "all"); // all | individual | business | creator | event_planner
   const [genderFilter, setGenderFilter] = useState("all"); // all | male | female
   const [sortBy, setSortBy] = useState(SORT_OPTIONS.RECOMMENDED);
   const { userData } = useAuth();

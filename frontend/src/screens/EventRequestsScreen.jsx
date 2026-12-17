@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, PartyPopper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -240,8 +240,14 @@ export default function EventRequestsScreen() {
         <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-gray-600 mb-3"><ArrowLeft className="h-4 w-4" /> Back</button>
         <h1 className="text-xl font-bold mb-1">{planner ? "Event requests" : "My event requests"}</h1>
         <p className="text-sm text-gray-600 mb-4">{planner ? "Reply to each request with a price. When a client accepts, the deposit and balance are paid into iStylist and released to you when the client confirms." : "Quotes you asked event planners for. Accept one to confirm the planner."}</p>
+        {!planner && (
+          <div className="mb-4">
+            <Button onClick={() => navigate("/providers?type=event_planner")} data-testid="requests-new-quote"><PartyPopper className="h-4 w-4 mr-2" /> Request an event quote</Button>
+            <p className="mt-2 text-xs text-gray-500">Choose a planner and send your details. Their quote will show up on this page.</p>
+          </div>
+        )}
         {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
-          <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Open an event planner's profile and tap Request an event quote."}</p>
+          <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Tap Request an event quote above to get started."}</p>
         ) : rows.map((q) => (
           <div key={q.id} id={`event-request-${q.id}`} className={`rounded-xl border bg-white p-4 mb-3 ${q.id === focusId ? "ring-2 ring-purple-500" : ""}`} data-testid="event-request">
             <div className="flex items-start justify-between gap-2">
