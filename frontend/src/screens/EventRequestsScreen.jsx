@@ -195,7 +195,8 @@ export default function EventRequestsScreen() {
   const navigate = useNavigate();
   const { isProvider, providerData } = useAuth();
   const [params, setParams] = useSearchParams();
-  const planner = !!isProvider && providerData?.provider_type === "event_planner";
+  const asProvider = params.get("as") === "provider";
+  const planner = !!isProvider && (providerData?.provider_type === "event_planner" || asProvider);
   const [rows, setRows] = useState(null);
   const [noAcct, setNoAcct] = useState(false);
   useEffect(() => { if (planner) api.get("/payout/account").then((r) => setNoAcct(!r.data?.account)).catch(() => {}); }, [planner]);
@@ -260,7 +261,7 @@ export default function EventRequestsScreen() {
           <div key={q.id} id={`event-request-${q.id}`} className={`rounded-xl border bg-white p-4 mb-3 ${q.id === focusId ? "ring-2 ring-purple-500" : ""}`} data-testid="event-request">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="font-semibold">{q.event_type}{q.event_date ? ` · ${q.event_date}` : ""}</p>
+                <p className="font-semibold">{q.source === "custom_request" && <span className="mr-2 text-[10px] rounded-full bg-purple-50 text-purple-700 px-2 py-0.5 align-middle">Custom job</span>}{q.event_type}{q.event_date ? ` · ${q.event_date}` : ""}</p>
                 <p className="text-sm text-gray-600">{planner ? (q.customer_name || "Client") : (q.provider_name || "Planner")}{q.venue ? ` · ${q.venue}` : ""}</p>
               </div>
               <span className="text-xs rounded-full bg-amber-50 text-amber-700 px-2 py-1 whitespace-nowrap">{(planner ? PROVIDER_LABEL : LABEL)[q.status] || q.status}</span>

@@ -14,7 +14,8 @@ export const SCREEN_GUIDES = [
   ] },
   { match: /^\/custom-requests\/[^/]+$/, name: "Custom request", steps: [
     s("group", "Compare offers", "Each provider sends a price and a message. Open Chat to ask questions, then Accept the ones you like. You can accept more than one."),
-    s("calendar", "Book your pick", "After accepting, tap Book on the provider to book and pay inside iStylist so your money is protected. Providers: apply with your price, add sample photos and chat with the customer."),
+    s("calendar", "Pay & book", "After accepting, tap Pay & book. The deposit goes to the provider at once and the balance is held until the job is delivered. Requests expire after 14 days, tap Extend to reopen one."),
+    s("booking", "For providers", "Apply with your price and sample photos, chat with the customer, then open the job from your offer once they pay. Mark it delivered when done so the balance is released."),
   ] },
   { match: /^\/event-requests$/, name: "Event requests", steps: [
     s("booking", "Event requests", "Planners see new requests here and reply with a price and deposit. Customers see their quotes and can accept or decline them."),
