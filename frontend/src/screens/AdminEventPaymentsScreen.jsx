@@ -15,6 +15,7 @@ export default function AdminEventPaymentsScreen() {
   const [status, setStatus] = useState("paid");
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [ready, setReady] = useState(null);
 
   useEffect(() => {
     const key = sessionStorage.getItem(ADMIN_KEY_STORAGE);
@@ -28,7 +29,21 @@ export default function AdminEventPaymentsScreen() {
     try { const r = await adminAPI.eventPayments.list(adminKey, status); setRows(r.data || []); }
     catch (e) { toast.error(e?.response?.data?.detail || "Could not load"); setRows([]); }
   }, [adminKey, status]);
-  useEffect(() => { load(); }, [load]);
+  const loadReady = useCallback(async () => {
+    if (!adminKey) return;
+    try { const r = await adminAPI.eventPayments.ready(adminKey); setReady(r.data || []); } catch { setReady([]); }
+  }, [adminKey]);
+  useEffect(() => { load(); loadReady(); }, [load, loadReady]);
+
+  const settle = async (g) => {
+    if (!window.confirm(`Credit ${g.planner} with ₦${Number(g.total).toLocaleString()} (less commission)? It goes to their wallet, ready for withdrawal.`)) return;
+    setBusy(g.provider_auth_id);
+    try {
+      const r = await adminAPI.eventPayments.settle(adminKey, { provider_auth_id: g.provider_auth_id });
+      toast.success(`Settled ${r.data.released} payment(s), ₦${Number(r.data.total).toLocaleString()}${r.data.failed ? `, ${r.data.failed} failed` : ""}`);
+      await Promise.all([load(), loadReady()]);
+    } catch (e) { toast.error(e?.response?.data?.detail || "Could not settle"); } finally { setBusy(null); }
+  };
 
   const act = async (p, kind) => {
     const text = kind === "release"
@@ -45,6 +60,27 @@ export default function AdminEventPaymentsScreen() {
     <div className="max-w-3xl mx-auto p-4 space-y-3" data-testid="admin-event-payments">
       <button type="button" onClick={() => navigate("/admin")} className="flex items-center gap-1 text-sm text-gray-600"><ArrowLeft className="h-4 w-4" /> Admin</button>
       <h1 className="text-xl font-bold">Event payments</h1>
+      <div className="rounded-xl border bg-green-50 p-4" data-testid="ready-to-settle">
+        <p className="font-semibold">Ready to settle</p>
+        <p className="text-xs text-gray-600 mb-2">Held payments where the event was marked delivered or its date has passed, and the client has no open complaint. Settling credits the planner's wallet.</p>
+        {ready === null ? <Loader2 className="h-5 w-5 animate-spin" /> : ready.length === 0 ? <p className="text-sm text-gray-500">Nobody to settle right now.</p> : ready.map((g) => (
+          <div key={g.provider_auth_id} className="rounded-lg border bg-white p-3 mb-2 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold">{g.planner} · ₦{Number(g.total).toLocaleString()}</p>
+                <p className="text-xs text-gray-600">
+                  KYC: <b className={g.kyc_status === "verified" ? "text-green-700" : "text-amber-700"}>{g.kyc_status}</b> · Payout account: <b className={g.has_payout_account ? "text-green-700" : "text-red-600"}>{g.has_payout_account ? "added" : "missing"}</b>
+                  {g.other_open_disputes > 0 ? <span className="text-red-600"> · {g.other_open_disputes} other open complaint(s)</span> : null}
+                </p>
+              </div>
+              <Button size="sm" disabled={busy === g.provider_auth_id} onClick={() => settle(g)} data-testid="settle-planner">Settle</Button>
+            </div>
+            <ul className="mt-2 text-xs text-gray-600 list-disc pl-4">
+              {g.payments.map((p) => <li key={p.id}>{p.event_type}{p.event_date ? ` · ${p.event_date}` : ""} · {p.label} ₦{Number(p.amount).toLocaleString()} <span className="text-gray-400">({p.reason})</span></li>)}
+            </ul>
+          </div>
+        ))}
+      </div>
       <div className="flex gap-2 flex-wrap">
         {STATUS.map(([k, l]) => <Button key={k} size="sm" variant={status === k ? "default" : "outline"} onClick={() => setStatus(k)}>{l}</Button>)}
       </div>

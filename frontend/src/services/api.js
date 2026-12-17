@@ -546,6 +546,8 @@ export const adminAPI = {
   eventPayments: {
     list: (k, status) => api.get(`/admin/event-payments${status ? `?status=${status}` : ""}`, withAdminKey(k)),
     release: (k, id) => api.post(`/admin/event-payments/${id}/release`, {}, withAdminKey(k)),
+    ready: (k) => api.get(`/admin/event-payments/ready`, withAdminKey(k)),
+    settle: (k, body) => api.post(`/admin/event-payments/settle`, body, withAdminKey(k)),
     refund: (k, id) => api.post(`/admin/event-payments/${id}/refund`, {}, withAdminKey(k)),
   },
   dropship: {
