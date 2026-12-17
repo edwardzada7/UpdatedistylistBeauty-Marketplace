@@ -1,0 +1,368 @@
+"""Custom requests (phase 1).
+
+A customer describes a job and attaches a mood board (photos/videos). Every provider who offers that service sees it in their
+inbox, can apply with a price and a message, and the customer can chat with each applicant, then accept one or several.
+Booking and payment of an accepted provider still goes through the normal iStylist booking flow (phase 2 will pre-fill it).
+Needs migrations/phase95_custom_requests.sql."""
+from __future__ import annotations
+
+import logging
+import threading
+from datetime import datetime, timezone
+from typing import Any, List, Optional
+
+from fastapi import APIRouter, Header, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from consultation_routes import _current_auth_id
+
+logger = logging.getLogger(__name__)
+
+MAX_MEDIA = 10
+
+
+class MediaItem(BaseModel):
+    url: str = Field(..., max_length=600)
+    kind: str = Field(default="image")
+
+
+class RequestBody(BaseModel):
+    service_id: str = Field(..., min_length=2, max_length=100)
+    service_name: Optional[str] = Field(default=None, max_length=120)
+    category_id: Optional[str] = Field(default=None, max_length=100)
+    title: str = Field(..., min_length=3, max_length=90)
+    details: Optional[str] = Field(default=None, max_length=2000)
+    area: Optional[str] = Field(default=None, max_length=120)
+    budget: Optional[float] = Field(default=None, ge=0, le=1_000_000_000)
+    needed_by: Optional[str] = None  # YYYY-MM-DD
+    media: List[MediaItem] = Field(default_factory=list)
+
+
+class ApplyBody(BaseModel):
+    price: float = Field(..., gt=0, le=1_000_000_000)
+    message: Optional[str] = Field(default=None, max_length=1500)
+    media: List[MediaItem] = Field(default_factory=list)
+
+
+class MessageBody(BaseModel):
+    body: str = Field(..., min_length=1, max_length=1000)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _clean_media(items: List[MediaItem]) -> list:
+    out = []
+    for m in items[:MAX_MEDIA]:
+        if not m.url.startswith("https://"):
+            raise HTTPException(status_code=422, detail="Attachments must be uploaded files")
+        out.append({"url": m.url, "kind": "video" if m.kind == "video" else "image"})
+    return out
+
+
+def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None:
+    def me(authorization: Optional[str]) -> dict:
+        auth_id = _current_auth_id(authorization)
+        rows = supabase.table("users").select("id, auth_id, name, role").eq("auth_id", auth_id).limit(1).execute().data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="User not found")
+        return rows[0]
+
+    def notify(auth_id: str, title: str, message: str, meta: Optional[dict] = None) -> None:
+        def run():
+            try:
+                from push_and_public import notify_user_sync
+                notify_user_sync(auth_id, "custom_request", title, message, meta or {})
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("custom request notification failed: %s", exc)
+        threading.Thread(target=run, daemon=True).start()
+
+    def guard(*texts: Optional[str]) -> None:
+        from contact_guard import enforce_no_contact_sharing
+        for t in texts:
+            if t:
+                enforce_no_contact_sharing(t)  # same no phone/email/social/link rule as chat
+
+    def has_payout_account(auth_id: str) -> bool:
+        try:
+            return bool(supabase.table("payout_accounts").select("auth_id").eq("auth_id", auth_id).limit(1).execute().data)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("payout account lookup failed: %s", exc)
+            return True
+
+    def my_service_ids(u: dict) -> list:
+        """Service ids (e.g. 'hair-braiders') this provider has switched on."""
+        try:
+            rows = supabase.table("provider_services").select("service_id").eq("provider_id", u["id"]).eq("is_active", True).execute().data or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("provider services lookup failed: %s", exc)
+            return []
+        return sorted({r["service_id"] for r in rows if r.get("service_id")})
+
+    def matching_providers(service_id: str, exclude: str) -> list:
+        try:
+            ps = supabase.table("provider_services").select("provider_id").eq("service_id", service_id).eq("is_active", True).execute().data or []
+            ids = list({p["provider_id"] for p in ps})
+            if not ids:
+                return []
+            st = supabase.table("stylists").select("auth_id, user_id").in_("user_id", ids).execute().data or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("provider match failed: %s", exc)
+            return []
+        return sorted({s["auth_id"] for s in st if s.get("auth_id") and s["auth_id"] != exclude})
+
+    def get_request(rid: int) -> dict:
+        rows = supabase.table("custom_requests").select("*").eq("id", rid).limit(1).execute().data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="Request not found")
+        return rows[0]
+
+    def get_app(aid: int) -> dict:
+        rows = supabase.table("custom_request_applications").select("*").eq("id", aid).limit(1).execute().data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="Application not found")
+        return rows[0]
+
+    def unread_by_app(app_ids: list, me_auth: str) -> dict:
+        if not app_ids:
+            return {}
+        try:
+            rows = (supabase.table("custom_request_messages").select("application_id").in_("application_id", app_ids)
+                    .is_("read_at", "null").neq("sender_auth_id", me_auth).execute().data or [])
+        except Exception:  # noqa: BLE001
+            return {}
+        out: dict = {}
+        for r in rows:
+            out[r["application_id"]] = out.get(r["application_id"], 0) + 1
+        return out
+
+    # ---------------- customer ----------------
+    @api_router.post("/custom-requests", status_code=201)
+    def create_request(body: RequestBody, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        guard(body.title, body.details, body.area)
+        if body.needed_by:
+            try:
+                datetime.fromisoformat(body.needed_by)
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Use the date format YYYY-MM-DD")
+        row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "category_id": body.category_id, "service_id": body.service_id,
+               "service_name": body.service_name, "title": body.title.strip(), "details": (body.details or "").strip() or None,
+               "area": (body.area or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
+               "media": _clean_media(body.media)}
+        try:
+            res = supabase.table("custom_requests").insert(row).execute()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase95): {exc}")
+        created = res.data[0]
+        targets = matching_providers(body.service_id, u["auth_id"])
+        label = body.service_name or "your service"
+        for pid in targets:
+            notify(pid, f"New request: {created['title'][:60]}", f"A customer needs {label}" + (f" in {created['area']}" if created.get("area") else "") + ". Open it to apply.", {"custom_request_id": created["id"]})
+        return {**created, "matched": len(targets)}
+
+    @api_router.get("/custom-requests/mine")
+    def my_requests(authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        try:
+            rows = supabase.table("custom_requests").select("*").eq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or []
+        except Exception:  # noqa: BLE001  (table not created yet)
+            return []
+        if not rows:
+            return []
+        apps = supabase.table("custom_request_applications").select("id, request_id, status").in_("request_id", [r["id"] for r in rows]).neq("status", "withdrawn").execute().data or []
+        unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
+        out = []
+        for r in rows:
+            mine = [a for a in apps if a["request_id"] == r["id"]]
+            out.append({**r, "applicant_count": len(mine), "accepted_count": sum(1 for a in mine if a["status"] == "accepted"),
+                        "unread": sum(unread.get(a["id"], 0) for a in mine)})
+        return out
+
+    @api_router.get("/custom-requests/inbox")
+    def inbox(authorization: Optional[str] = Header(None)):
+        """Open requests for the services this provider offers."""
+        u = me(authorization)
+        services = my_service_ids(u)
+        payout = has_payout_account(u["auth_id"])
+        if not services:
+            return {"requests": [], "services": [], "has_payout_account": payout}
+        try:
+            rows = (supabase.table("custom_requests").select("*").in_("service_id", services).eq("status", "open")
+                    .neq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or [])
+        except Exception:  # noqa: BLE001
+            return {"requests": [], "services": services, "has_payout_account": payout}
+        mine = {}
+        if rows:
+            for a in supabase.table("custom_request_applications").select("*").eq("provider_auth_id", u["auth_id"]).in_("request_id", [r["id"] for r in rows]).execute().data or []:
+                mine[a["request_id"]] = a
+        unread = unread_by_app([a["id"] for a in mine.values()], u["auth_id"])
+        return {"requests": [{**r, "my_application": ({"id": mine[r["id"]]["id"], "status": mine[r["id"]]["status"], "price": mine[r["id"]]["price"],
+                                                       "unread": unread.get(mine[r["id"]]["id"], 0)} if r["id"] in mine else None)} for r in rows],
+                "services": services, "has_payout_account": payout}
+
+    @api_router.get("/custom-requests/applied")
+    def my_applications(authorization: Optional[str] = Header(None)):
+        """Everything this provider applied to (kept even after the request closes)."""
+        u = me(authorization)
+        try:
+            apps = supabase.table("custom_request_applications").select("*").eq("provider_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or []
+        except Exception:  # noqa: BLE001
+            return []
+        if not apps:
+            return []
+        reqs = {r["id"]: r for r in supabase.table("custom_requests").select("*").in_("id", list({a["request_id"] for a in apps})).execute().data or []}
+        unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
+        return [{**a, "request": reqs.get(a["request_id"]), "unread": unread.get(a["id"], 0)} for a in apps if reqs.get(a["request_id"])]
+
+    @api_router.get("/custom-requests/unread-count")
+    def unread_count(authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        try:
+            mine_reqs = [r["id"] for r in supabase.table("custom_requests").select("id").eq("customer_auth_id", u["auth_id"]).execute().data or []]
+            app_ids = [a["id"] for a in supabase.table("custom_request_applications").select("id").eq("provider_auth_id", u["auth_id"]).execute().data or []]
+            if mine_reqs:
+                app_ids += [a["id"] for a in supabase.table("custom_request_applications").select("id").in_("request_id", mine_reqs).execute().data or []]
+        except Exception:  # noqa: BLE001
+            return {"count": 0}
+        return {"count": sum(unread_by_app(list(set(app_ids)), u["auth_id"]).values())}
+
+    @api_router.get("/custom-requests/{rid}")
+    def request_detail(rid: int, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        r = get_request(rid)
+        if r["customer_auth_id"] == u["auth_id"]:
+            apps = supabase.table("custom_request_applications").select("*").eq("request_id", rid).neq("status", "withdrawn").order("id").execute().data or []
+            unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
+            return {"role": "customer", "request": r, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in apps]}
+        mine = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
+        offers = r["service_id"] in my_service_ids(u)
+        if not mine and not offers:
+            raise HTTPException(status_code=403, detail="This request is not for your services")
+        unread = unread_by_app([a["id"] for a in mine], u["auth_id"])
+        return {"role": "provider", "request": r, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in mine],
+                "can_apply": r["status"] == "open" and (not mine or mine[0]["status"] in ("applied", "withdrawn", "declined")) and offers,
+                "has_payout_account": has_payout_account(u["auth_id"])}
+
+    def owned(rid: int, u: dict) -> dict:
+        r = get_request(rid)
+        if r["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        return r
+
+    @api_router.post("/custom-requests/{rid}/close")
+    def close_request(rid: int, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        r = owned(rid, u)
+        if r["status"] != "open":
+            raise HTTPException(status_code=409, detail="Already closed")
+        res = supabase.table("custom_requests").update({"status": "closed", "updated_at": _now()}).eq("id", rid).execute()
+        return res.data[0]
+
+    def decide(rid: int, aid: int, status: str, authorization: Optional[str]) -> dict:
+        u = me(authorization)
+        r = owned(rid, u)
+        a = get_app(aid)
+        if a["request_id"] != rid:
+            raise HTTPException(status_code=404, detail="Application not found")
+        if a["status"] not in ("applied", "declined", "accepted"):
+            raise HTTPException(status_code=409, detail="This application can no longer be changed")
+        if status == "accepted" and r["status"] != "open":
+            raise HTTPException(status_code=409, detail="This request is closed")
+        res = supabase.table("custom_request_applications").update({"status": status, "updated_at": _now()}).eq("id", aid).execute()
+        if status == "accepted":
+            notify(a["provider_auth_id"], "You were chosen", f"{u.get('name') or 'The customer'} accepted your offer for \"{r['title'][:60]}\". Open it to chat and agree the booking.", {"custom_request_id": rid, "application_id": aid})
+        else:
+            notify(a["provider_auth_id"], "Offer not taken", f"The customer chose not to go ahead with your offer for \"{r['title'][:60]}\".", {"custom_request_id": rid, "application_id": aid})
+        return res.data[0]
+
+    @api_router.post("/custom-requests/{rid}/applications/{aid}/accept")
+    def accept_application(rid: int, aid: int, authorization: Optional[str] = Header(None)):
+        return decide(rid, aid, "accepted", authorization)
+
+    @api_router.post("/custom-requests/{rid}/applications/{aid}/decline")
+    def decline_application(rid: int, aid: int, authorization: Optional[str] = Header(None)):
+        return decide(rid, aid, "declined", authorization)
+
+    # ---------------- provider ----------------
+    @api_router.post("/custom-requests/{rid}/apply", status_code=201)
+    def apply(rid: int, body: ApplyBody, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        r = get_request(rid)
+        if r["customer_auth_id"] == u["auth_id"]:
+            raise HTTPException(status_code=403, detail="You cannot apply to your own request")
+        if r["status"] != "open":
+            raise HTTPException(status_code=409, detail="This request is closed")
+        if r["service_id"] not in my_service_ids(u):
+            raise HTTPException(status_code=403, detail="This request is not for your services")
+        if not has_payout_account(u["auth_id"]):
+            raise HTTPException(status_code=409, detail="Add your payout account details first (Wallet > Payout account), then apply.")
+        guard(body.message)
+        st = supabase.table("stylists").select("business_name, name").eq("auth_id", u["auth_id"]).limit(1).execute().data or []
+        display = (st[0].get("business_name") or st[0].get("name")) if st else None
+        row = {"request_id": rid, "provider_auth_id": u["auth_id"], "provider_user_id": u["id"], "provider_name": display or u.get("name"),
+               "price": body.price, "message": (body.message or "").strip() or None, "media": _clean_media(body.media), "status": "applied", "updated_at": _now()}
+        existing = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
+        if existing:
+            if existing[0]["status"] == "accepted":
+                raise HTTPException(status_code=409, detail="You were already accepted for this request")
+            res = supabase.table("custom_request_applications").update(row).eq("id", existing[0]["id"]).execute()
+            title = "Offer updated"
+        else:
+            res = supabase.table("custom_request_applications").insert(row).execute()
+            title = "New offer on your request"
+        notify(r["customer_auth_id"], title, f"{row['provider_name'] or 'A provider'} offered ₦{body.price:,.0f} for \"{r['title'][:60]}\".", {"custom_request_id": rid, "application_id": res.data[0]["id"]})
+        return res.data[0]
+
+    @api_router.post("/custom-requests/{rid}/withdraw")
+    def withdraw(rid: int, authorization: Optional[str] = Header(None)):
+        u = me(authorization)
+        rows = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="You have not applied")
+        if rows[0]["status"] == "accepted":
+            raise HTTPException(status_code=409, detail="You were accepted. Message the customer to cancel instead.")
+        res = supabase.table("custom_request_applications").update({"status": "withdrawn", "updated_at": _now()}).eq("id", rows[0]["id"]).execute()
+        return res.data[0]
+
+    # ---------------- chat per application ----------------
+    def chat_party(aid: int, authorization: Optional[str]) -> tuple:
+        u = me(authorization)
+        a = get_app(aid)
+        r = get_request(a["request_id"])
+        if u["auth_id"] not in (r["customer_auth_id"], a["provider_auth_id"]):
+            raise HTTPException(status_code=403, detail="Not your conversation")
+        return u, a, r
+
+    @api_router.get("/custom-requests/applications/{aid}/messages")
+    def list_messages(aid: int, authorization: Optional[str] = Header(None)):
+        u, a, r = chat_party(aid, authorization)
+        try:
+            rows = supabase.table("custom_request_messages").select("*").eq("application_id", aid).order("id").limit(500).execute().data or []
+        except Exception:  # noqa: BLE001
+            return {"messages": [], "open": False, "me": u["auth_id"]}
+        unread = [m["id"] for m in rows if m["sender_auth_id"] != u["auth_id"] and not m.get("read_at")]
+        if unread:
+            try:
+                supabase.table("custom_request_messages").update({"read_at": _now()}).in_("id", unread).execute()
+            except Exception:  # noqa: BLE001
+                pass
+        return {"messages": rows, "open": a["status"] in ("applied", "accepted") and r["status"] != "cancelled", "me": u["auth_id"]}
+
+    @api_router.post("/custom-requests/applications/{aid}/messages", status_code=201)
+    def send_message(aid: int, body: MessageBody, authorization: Optional[str] = Header(None)):
+        u, a, r = chat_party(aid, authorization)
+        if a["status"] not in ("applied", "accepted"):
+            raise HTTPException(status_code=409, detail="This conversation is closed")
+        text = body.body.strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="Write a message first")
+        guard(text)
+        try:
+            res = supabase.table("custom_request_messages").insert({"application_id": aid, "sender_auth_id": u["auth_id"], "body": text, "created_at": _now()}).execute()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase95): {exc}")
+        other = a["provider_auth_id"] if u["auth_id"] == r["customer_auth_id"] else r["customer_auth_id"]
+        notify(other, f"New message: {r['title'][:50]}", f"{u.get('name') or 'Someone'}: {text[:120]}", {"custom_request_id": r["id"], "application_id": aid, "chat": True})
+        return res.data[0]
