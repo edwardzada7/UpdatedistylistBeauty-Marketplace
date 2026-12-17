@@ -8,7 +8,7 @@ var LOGO=new Image();LOGO.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEg
 function emit(o){try{o.type='istylist-game';if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(o));else if(window.parent&&window.parent!==window)window.parent.postMessage(o,'*');}catch(e){}}
 
 /* ---------- settings & saved progress ---------- */
-var DIFFS={easy:{n:'Easy',mv:6,g:0.8,bt:10,mult:1,from:8,h:4},medium:{n:'Medium',mv:0,g:1,bt:8,mult:1.5,from:4,h:3},hard:{n:'Hard',mv:-4,g:1.2,bt:6,mult:2,from:2,h:2}};
+var DIFFS={easy:{n:'Easy',mv:6,g:0.8,bt:10,mult:1,from:8,h:4,hc:0,ah:99},medium:{n:'Medium',mv:0,g:1,bt:8,mult:1.5,from:4,h:99,hc:1,ah:2},hard:{n:'Hard',mv:-4,g:1.2,bt:6,mult:2,from:2,h:99,hc:2,ah:0}};
 var diff='medium';try{diff=localStorage.getItem('istylist_match_diff')||'medium';}catch(e){}
 if(!DIFFS[diff])diff='medium';
 var D=DIFFS[diff],chips=[],startBtn=null,mapBtn=null,backBtn=null,total=0,lostMsg='Out of moves';
@@ -60,7 +60,7 @@ function resize(){W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*
 window.addEventListener('resize',resize);resize();
 
 var EM=['💄','✂️','💅','🧴','🌸'],COL=[['#F472B6','#DB2777'],['#60A5FA','#2563EB'],['#C084FC','#7C3AED'],['#2DD4BF','#0D9488'],['#FB923C','#EA580C']];
-var hintsLeft=3,hintPair=null,hintT=0,idleT=0,hintBtn=null,paused=false,pauseBtns=null,pauseBtn=null,level=1,grid=[],glass=[],moves=0,goals=[],score=0,state='map',sel=null,phase='idle',phT=0,swapA=null,swapB=null,swapBack=false,pops=[],floaters=[],fx=[],shake=0,drag=null,t=0;
+var autoUsed=0,hintsLeft=3,hintPair=null,hintT=0,idleT=0,hintBtn=null,paused=false,pauseBtns=null,pauseBtn=null,level=1,grid=[],glass=[],moves=0,goals=[],score=0,state='map',sel=null,phase='idle',phT=0,swapA=null,swapB=null,swapBack=false,pops=[],floaters=[],fx=[],shake=0,drag=null,t=0;
 function rnd(n){return Math.floor(Math.random()*n);}
 function key(r,c){return r+','+c;}
 function inb(r,c){return r>=0&&c>=0&&r<N&&c<N;}
@@ -107,7 +107,7 @@ function setupLevel(){
   for(var gi=0;gi<cfg.glass;gi++){var gp=take();if(gp)glass[gp[0]][gp[1]]=1;}
   tries++;
  }while(!hasMove()&&tries<40);
- sel=null;phase='idle';state='play';pops=[];floaters=[];fx=[];paused=false;hintsLeft=D.h;hintPair=null;hintT=0;idleT=0;
+ sel=null;phase='idle';state='play';pops=[];floaters=[];fx=[];paused=false;hintsLeft=D.h;hintPair=null;hintT=0;idleT=0;autoUsed=0;
 }
 function openLevel(l){level=Math.max(1,Math.min(MAXL,l));setupLevel();state='ready';}
 
@@ -156,9 +156,13 @@ function findHint(){
  }
  return best;
 }
-function useHint(){
- if(state!=='play'||paused||phase!=='idle'||hintsLeft<=0)return false;
- var h=findHint();if(!h)return false;hintsLeft--;hintPair=h;hintT=3;return true;
+/* easy: a few free hints; medium: costs 1 move; hard: costs 2 moves (never takes your last move) */
+function useHint(auto){
+ if(state!=='play'||paused||phase!=='idle')return false;
+ if(!auto){if(D.hc>0){if(moves<=D.hc)return false;}else if(hintsLeft<=0)return false;}
+ var h=findHint();if(!h)return false;
+ if(!auto){if(D.hc>0){moves-=D.hc;say('Hint! -'+D.hc+' move'+(D.hc>1?'s':''));}else hintsLeft--;}
+ hintPair=h;hintT=3;return true;
 }
 function hasMove(){for(var r=0;r<N;r++)for(var c=0;c<N;c++){if(c+1<N&&swapOk(r,c,r,c+1))return true;if(r+1<N&&swapOk(r,c,r+1,c))return true;}return false;}
 
@@ -303,7 +307,7 @@ function tickBombs(){for(var r=0;r<N;r++)for(var c=0;c<N;c++){var q=grid[r][c];i
 function step(dt){
  if(paused)return;
  t+=dt;
- if(state==='play'&&phase==='idle'){idleT+=dt;if(hintPair){hintT-=dt;if(hintT<=0)hintPair=null;}else if(idleT>12){hintPair=findHint();hintT=3;idleT=0;}}else{idleT=0;if(phase!=='idle')hintPair=null;}
+ if(state==='play'&&phase==='idle'){idleT+=dt;if(hintPair){hintT-=dt;if(hintT<=0)hintPair=null;}else if(idleT>12){idleT=0;if(autoUsed<D.ah){var ah=findHint();if(ah){hintPair=ah;hintT=3;autoUsed++;}}}}else{idleT=0;if(phase!=='idle')hintPair=null;}
  for(var r=0;r<N;r++)for(var c=0;c<N;c++){var g=grid[r]&&grid[r][c];if(!g)continue;
   if(g.oy){var v=Math.max(6,Math.abs(g.oy)*9)*dt;if(Math.abs(g.oy)<=v)g.oy=0;else g.oy+=g.oy<0?v:-v;}
   if(g.ox){var v2=Math.max(6,Math.abs(g.ox)*14)*dt;if(Math.abs(g.ox)<=v2)g.ox=0;else g.ox+=g.ox<0?v2:-v2;}}
@@ -489,14 +493,14 @@ function drawPause(){
 }
 function setPaused(v){if(v&&state!=='play')return;paused=v;sel=null;drag=null;}
 function drawHintBtn(){
- var can=hintsLeft>0&&!paused&&phase==='idle',by=Math.min(H-44,oy+cs*N+12),w=124;
+ var can=(D.hc>0?moves>D.hc:hintsLeft>0)&&!paused&&phase==='idle',by=Math.min(H-44,oy+cs*N+12),w=D.hc>0?150:124;
  hintBtn={x:W/2-w/2,y:by,w:w,h:34};ctx.fillStyle=can?'#F59E0B':(DARK?'#3B2F6B':'#EDE9FE');rr(hintBtn.x,hintBtn.y,w,34,17);ctx.fill();
- ctx.fillStyle=can?'#fff':CHIPT;ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('\ud83d\udca1 Hint ('+hintsLeft+')',W/2,hintBtn.y+18);ctx.textBaseline='alphabetic';
+ ctx.fillStyle=can?'#fff':CHIPT;ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(D.hc>0?'\ud83d\udca1 Hint  (-'+D.hc+' move'+(D.hc>1?'s':'')+')':'\ud83d\udca1 Hint ('+hintsLeft+')',W/2,hintBtn.y+18);ctx.textBaseline='alphabetic';
 }
 function maskPath(pad){ctx.beginPath();for(var r=0;r<N;r++)for(var c=0;c<N;c++)if(mask[r][c])ctx.rect(ox+c*cs-pad,oy+r*cs-pad,cs+2*pad,cs+2*pad);}
 function drawCard(ch){
  ctx.fillStyle='rgba(76,29,149,0.45)';ctx.fillRect(0,0,W,H);
- var bw=Math.min(W-30,320),bh=298,bx=(W-bw)/2,by=Math.max(14,Math.min(H*0.2,H-bh-14));
+ var bw=Math.min(W-30,320),bh=316,bx=(W-bw)/2,by=Math.max(14,Math.min(H*0.2,H-bh-14));
  ctx.fillStyle=DARK?'#241B45':'#fff';rr(bx,by,bw,bh,22);ctx.fill();ctx.textAlign='center';ctx.fillStyle=T1;ctx.font='bold 22px system-ui';
  var title=state==='ready'?'Level '+level:state==='won'?'Level complete!':lostMsg;ctx.fillText(title,W/2,by+36);
  ctx.font='12px system-ui';ctx.fillStyle=T2;
@@ -508,12 +512,12 @@ function drawCard(ch){
  else{ctx.font='13px system-ui';ctx.fillText('So close! Give it another go.',W/2,by+66);}
  chips=[];var cw=(bw-40-16)/3,k=0;
  for(var key2 in DIFFS){var cx2=bx+20+k*(cw+8),cy2=by+116;chips.push({k:key2,x:cx2,y:cy2,w:cw,h:34});ctx.fillStyle=key2===diff?'#7C3AED':CHIP;rr(cx2,cy2,cw,34,17);ctx.fill();ctx.fillStyle=key2===diff?'#fff':CHIPT;ctx.font='bold 13px system-ui';ctx.fillText(DIFFS[key2].n,cx2+cw/2,cy2+22);k++;}
- ctx.fillStyle=ACC;ctx.font='12px system-ui';ctx.fillText('Points x'+D.mult+' · bomb timer '+D.bt+' moves from level '+D.from,W/2,by+170);
+ ctx.fillStyle=ACC;ctx.font='12px system-ui';ctx.fillText('Points x'+D.mult+' · bomb timer '+D.bt+' moves from level '+D.from,W/2,by+168);ctx.font='11px system-ui';ctx.fillText(D.hc>0?(D.ah>0?D.ah+' free auto-hints, then hints cost '+D.hc+' move':'No auto-hints · each hint costs '+D.hc+' moves'):'Free hints and gentle nudges',W/2,by+184);
  var last=state==='won'&&level>=MAXL;
- startBtn={x:W/2-80,y:by+186,w:160,h:46};ctx.fillStyle='#EC4899';rr(startBtn.x,startBtn.y,160,46,23);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 17px system-ui';
- ctx.fillText(state==='ready'?'Start level '+level:state==='won'?(last?'Level map':'Next level'):'Try again',W/2,by+215);
+ startBtn={x:W/2-80,y:by+198,w:160,h:46};ctx.fillStyle='#EC4899';rr(startBtn.x,startBtn.y,160,46,23);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 17px system-ui';
+ ctx.fillText(state==='ready'?'Start level '+level:state==='won'?(last?'Level map':'Next level'):'Try again',W/2,by+227);
  mapBtn=null;
- if(!(state==='won'&&last)){mapBtn={x:W/2-70,y:by+246,w:140,h:34};ctx.fillStyle=CHIP;rr(mapBtn.x,mapBtn.y,140,34,17);ctx.fill();ctx.fillStyle=CHIPT;ctx.font='bold 14px system-ui';ctx.fillText('Level map',W/2,by+268);}
+ if(!(state==='won'&&last)){mapBtn={x:W/2-70,y:by+258,w:140,h:34};ctx.fillStyle=CHIP;rr(mapBtn.x,mapBtn.y,140,34,17);ctx.fill();ctx.fillStyle=CHIPT;ctx.font='bold 14px system-ui';ctx.fillText('Level map',W/2,by+280);}
 }
 
 /* ---------- input ---------- */
@@ -552,7 +556,7 @@ window.addEventListener('pointercancel',function(){mdrag=null;drag=null;});
 cv.addEventListener('wheel',function(e){if(state==='map'){mapScroll=clampS(mapScroll-e.deltaY);e.preventDefault();}},{passive:false});
 
 window.__pause=function(){setPaused(true);};
-window.__hint=function(){return useHint();};
+window.__hint=function(){return useHint(false);};
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='istylist-pause')setPaused(true);});
 document.addEventListener('visibilitychange',function(){if(document.hidden)setPaused(true);});
 window.addEventListener('keydown',function(e){if(e.key==='Escape'||e.key==='p'){if(state==='play')setPaused(!paused);}});
@@ -565,7 +569,7 @@ window.__m={
  setState:function(s){state=s;},setMoves:function(m){moves=m;},openLevel:openLevel,setupLevel:setupLevel,
  analyze:analyze,comboAt:comboAt,doCombo:doCombo,resolve:resolve,gravity:gravity,step:step,checkEnd:checkEnd,hasMove:hasMove,swapOk:swapOk,trySwap:trySwap,mapTap:mapTap,nodePos:nodePos,levelCfg:levelCfg,
  setGrid:function(g){grid=g;},curLevel:curLevel,
- setBase:function(){D=DIFFS[diff];},get mask(){return mask},get hintsLeft(){return hintsLeft},get hintPair(){return hintPair},findHint:findHint,useHint:useHint,get paused(){return paused},setPaused:setPaused,WORLDS:WORLDS,worldOf:worldOf,pauseBtn:function(){return pauseBtn;},pauseBtns:function(){return pauseBtns;}
+ setBase:function(){D=DIFFS[diff];},setDiff:function(k){diff=k;D=DIFFS[k];},get mask(){return mask},get hintsLeft(){return hintsLeft},get autoUsed(){return autoUsed},get hintPair(){return hintPair},findHint:findHint,useHint:useHint,get paused(){return paused},setPaused:setPaused,WORLDS:WORLDS,worldOf:worldOf,pauseBtn:function(){return pauseBtn;},pauseBtns:function(){return pauseBtns;}
 };
 })();
 
