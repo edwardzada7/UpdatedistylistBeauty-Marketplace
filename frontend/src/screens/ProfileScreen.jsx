@@ -14,7 +14,7 @@ import CountryPicker from "@/components/CountryPicker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { CustomRequestBanner } from "@/components/CustomRequestEntry";
-import { ArrowLeft, User, Mail, Phone, Save, Loader2, LogOut, Shield, Star, MapPin, FileText, Building2, CalendarClock, CalendarDays, Ticket, ShieldCheck, ShoppingBag, AlertTriangle, Trash2 } from "lucide-react";
+import { ArrowLeft, User, Mail, Phone, Save, Loader2, LogOut, Shield, Star, MapPin, FileText, Building2, CalendarClock, CalendarDays, Ticket, PartyPopper, ShieldCheck, ShoppingBag, AlertTriangle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { usersAPI, stylistsAPI, kycAPI } from "@/services/api";
 import PresenceToggle from "@/components/PresenceToggle";
@@ -588,6 +588,10 @@ const ProfileScreen = () => {
           <Card>
             <CardHeader><CardTitle className="text-lg">Events &amp; Tickets</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <Button className="w-full justify-start h-12" onClick={() => navigate("/providers?type=event_planner")} data-testid="profile-request-event-quote"><PartyPopper className="h-4 w-4 mr-2" /> Request an event quote</Button>
+                <p className="mt-2 text-xs text-gray-500">Pick an event planner and send your details. When they reply, view your quote in My Event Requests.</p>
+              </div>
               <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/event-requests")} data-testid="profile-event-requests"><CalendarDays className="h-4 w-4 mr-2" /> My Event Requests</Button>
               <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/tickets")} data-testid="profile-my-tickets"><Ticket className="h-4 w-4 mr-2" /> My Tickets</Button>
               <Button variant="outline" className="justify-start h-12" onClick={() => navigate("/safety/contact")} data-testid="profile-safety"><ShieldCheck className="h-4 w-4 mr-2" /> Safety &amp; emergency contact</Button>

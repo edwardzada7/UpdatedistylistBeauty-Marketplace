@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, PartyPopper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -197,6 +197,8 @@ export default function EventRequestsScreen() {
   const [params, setParams] = useSearchParams();
   const planner = !!isProvider && providerData?.provider_type === "event_planner";
   const [rows, setRows] = useState(null);
+  const [noAcct, setNoAcct] = useState(false);
+  useEffect(() => { if (planner) api.get("/payout/account").then((r) => setNoAcct(!r.data?.account)).catch(() => {}); }, [planner]);
   const [busyId, setBusyId] = useState(null);
   const focusId = Number(params.get("quote")) || null;
   const openChat = params.get("chat") === "1";
@@ -237,11 +239,23 @@ export default function EventRequestsScreen() {
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
       <div className="max-w-2xl mx-auto p-4">
+        {planner && noAcct && (
+          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="payout-needed">
+            Add your payout account details before you send quotes. Deposits and released payments are paid out to that account.
+            <div className="mt-2"><Button size="sm" onClick={() => navigate("/wallet")}>Add account details</Button></div>
+          </div>
+        )}
         <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-gray-600 mb-3"><ArrowLeft className="h-4 w-4" /> Back</button>
         <h1 className="text-xl font-bold mb-1">{planner ? "Event requests" : "My event requests"}</h1>
         <p className="text-sm text-gray-600 mb-4">{planner ? "Reply to each request with a price. When a client accepts, the deposit and balance are paid into iStylist and released to you when the client confirms." : "Quotes you asked event planners for. Accept one to confirm the planner."}</p>
+        {!planner && (
+          <div className="mb-4">
+            <Button onClick={() => navigate("/providers?type=event_planner")} data-testid="requests-new-quote"><PartyPopper className="h-4 w-4 mr-2" /> Request an event quote</Button>
+            <p className="mt-2 text-xs text-gray-500">Choose a planner and send your details. Their quote will show up on this page.</p>
+          </div>
+        )}
         {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
-          <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Open an event planner's profile and tap Request an event quote."}</p>
+          <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Tap Request an event quote above to get started."}</p>
         ) : rows.map((q) => (
           <div key={q.id} id={`event-request-${q.id}`} className={`rounded-xl border bg-white p-4 mb-3 ${q.id === focusId ? "ring-2 ring-purple-500" : ""}`} data-testid="event-request">
             <div className="flex items-start justify-between gap-2">

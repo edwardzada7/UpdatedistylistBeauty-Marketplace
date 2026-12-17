@@ -135,6 +135,13 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
             raise HTTPException(status_code=404, detail="Request not found")
         return rows[0]
 
+    def has_payout_account(auth_id: str) -> bool:
+        try:
+            return bool(supabase.table("payout_accounts").select("auth_id").eq("auth_id", auth_id).limit(1).execute().data)
+        except Exception as exc:  # noqa: BLE001  (never block a provider because of a lookup error)
+            logger.warning("payout account lookup failed: %s", exc)
+            return True
+
     def names(rows: list, key: str) -> dict:
         ids = list({r[key] for r in rows if r.get(key)})
         if not ids:
@@ -212,6 +219,8 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
             raise HTTPException(status_code=403, detail="Not your request")
         if q["status"] not in ("requested", "quoted"):
             raise HTTPException(status_code=409, detail="This request is already closed")
+        if not has_payout_account(u["auth_id"]):
+            raise HTTPException(status_code=409, detail="Add your payout account details first (Wallet > Payout account). Clients are paid out to that account.")
         res = supabase.table("event_quotes").update({"status": "quoted", "quote_amount": body.amount, "deposit_percent": body.deposit_percent,
                                                      "quote_note": (body.note or "").strip() or None, "quoted_at": _now(), "updated_at": _now()}).eq("id", quote_id).execute()
         notify(q["customer_auth_id"], "Your event quote is ready", f"{u.get('name') or 'Your planner'} sent a quote of ₦{body.amount:,.0f} for your {q['event_type'].lower()}.", {"quote_id": quote_id})
@@ -344,6 +353,15 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
                    .eq("id", pid).eq("status", "due").eq("processed", False).execute().data)
         if not claimed:
             return {"status": "paid", "message": "Already processed"}
+        if p["label"] == "Deposit":
+            # The deposit is for the planner's upfront costs, so it is credited at once (less commission). Only the balance is held.
+            try:
+                out = release_payment(pid, "deposit")
+                notify(q["provider_auth_id"], "Deposit paid", f"The client paid the deposit for the {q['event_type'].lower()}. ₦{out['net']:,.0f} was added to your wallet (less commission). The balance is held until the event is delivered."
+                       + (f" {q['event_date']} is now blocked for new bookings." if q.get("event_date") else ""), {"quote_id": q["id"]})
+                return {"status": "released", "message": "Deposit paid. The planner has been credited."}
+            except Exception as exc:  # noqa: BLE001  (stays held; admin can settle it)
+                logger.warning("deposit %s could not be credited straight away: %s", pid, exc)
         try:
             from admin_alerts_routes import add_admin_alert
             add_admin_alert(supabase, "event_payment", "Event payment held", f"₦{float(p['amount']):,.0f} {p['label'].lower()} for a {q['event_type'].lower()} is waiting for release.", "/admin/event-payments")
@@ -406,6 +424,80 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         nm.update(names(list(qs.values()), "provider_auth_id"))
         return [{**r, "event_type": (qs.get(r["quote_id"]) or {}).get("event_type"), "event_date": (qs.get(r["quote_id"]) or {}).get("event_date"),
                  "customer": nm.get((qs.get(r["quote_id"]) or {}).get("customer_auth_id")), "planner": nm.get((qs.get(r["quote_id"]) or {}).get("provider_auth_id"))} for r in rows]
+
+    def settle_groups(provider_auth_id: Optional[str] = None) -> list:
+        """Held payments that are safe to pay out: accepted, not disputed, and the event is delivered or its date has passed."""
+        today = date.today().isoformat()
+        held = supabase.table("event_quote_payments").select("*").eq("status", "paid").limit(1000).execute().data or []
+        if not held:
+            return []
+        qs = {q["id"]: q for q in (supabase.table("event_quotes").select("*").in_("id", list({r["quote_id"] for r in held})).execute().data or [])}
+        disputed_by: dict = {}
+        for q in qs.values():
+            if q.get("disputed_at"):
+                disputed_by[q["provider_auth_id"]] = disputed_by.get(q["provider_auth_id"], 0) + 1
+        groups: dict = {}
+        for r in held:
+            q = qs.get(r["quote_id"])
+            if not q or q["status"] != "accepted" or q.get("disputed_at"):
+                continue
+            if provider_auth_id and q["provider_auth_id"] != provider_auth_id:
+                continue
+            ended = bool(q.get("delivered_at")) or (bool(q.get("event_date")) and str(q["event_date"]) < today)
+            if not ended:
+                continue
+            g = groups.setdefault(q["provider_auth_id"], {"provider_auth_id": q["provider_auth_id"], "payments": [], "total": 0.0})
+            g["payments"].append({"id": r["id"], "quote_id": q["id"], "label": r["label"], "amount": float(r["amount"]), "event_type": q["event_type"], "event_date": q.get("event_date"),
+                                  "delivered_at": q.get("delivered_at"), "reason": "Marked delivered" if q.get("delivered_at") else "Event date passed"})
+            g["total"] += float(r["amount"])
+        out = list(groups.values())
+        if not out:
+            return []
+        ids = [g["provider_auth_id"] for g in out]
+        nm = names([{"x": i} for i in ids], "x")
+        try:
+            kyc = {k["user_auth_id"]: k["status"] for k in (supabase.table("kyc_submissions").select("user_auth_id, status").in_("user_auth_id", ids).execute().data or [])}
+        except Exception:  # noqa: BLE001
+            kyc = {}
+        try:
+            acct = {a["auth_id"] for a in (supabase.table("payout_accounts").select("auth_id").in_("auth_id", ids).execute().data or [])}
+        except Exception:  # noqa: BLE001
+            acct = set()
+        for g in out:
+            g["planner"] = nm.get(g["provider_auth_id"]) or "Planner"
+            g["kyc_status"] = kyc.get(g["provider_auth_id"], "none")
+            g["has_payout_account"] = g["provider_auth_id"] in acct
+            g["other_open_disputes"] = disputed_by.get(g["provider_auth_id"], 0)
+        return sorted(out, key=lambda g: -g["total"])
+
+    @api_router.get("/admin/event-payments/ready", dependencies=[Depends(_admin_key)])
+    def admin_ready():
+        """Planners with held money that has no open issue, so you can settle them in one tap."""
+        return settle_groups()
+
+    class SettleBody(BaseModel):
+        provider_auth_id: Optional[str] = None
+        payment_ids: Optional[list] = None
+
+    @api_router.post("/admin/event-payments/settle", dependencies=[Depends(_admin_key)])
+    def admin_settle(body: SettleBody):
+        """Credits the planner's wallet for every clean held payment (all of one planner's, or the chosen ids). Re-checks each one."""
+        if not body.provider_auth_id and not body.payment_ids:
+            raise HTTPException(status_code=400, detail="Choose a planner or payments to settle")
+        want = {int(i) for i in (body.payment_ids or [])}
+        released, total, failed = 0, 0.0, 0
+        for g in settle_groups(body.provider_auth_id):
+            for pay in g["payments"]:
+                if want and pay["id"] not in want:
+                    continue
+                try:
+                    release_payment(pay["id"], "admin")
+                    released += 1
+                    total += pay["amount"]
+                except Exception as exc:  # noqa: BLE001
+                    failed += 1
+                    logger.warning("settle of payment %s failed: %s", pay["id"], exc)
+        return {"released": released, "total": round(total, 2), "failed": failed}
 
     @api_router.post("/admin/event-payments/{pid}/release", dependencies=[Depends(_admin_key)])
     def admin_release(pid: int):
