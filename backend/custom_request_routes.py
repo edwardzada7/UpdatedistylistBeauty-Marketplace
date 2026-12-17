@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query
@@ -50,6 +50,21 @@ class MessageBody(BaseModel):
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+EXPIRY_DAYS = 14   # a request stops taking offers this long after it is posted
+EXTEND_DAYS = 7    # "Extend" gives it this much more
+
+
+def _expired(r: dict) -> bool:
+    v = r.get("expires_at")
+    if not v:
+        return False
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)) < datetime.now(timezone.utc)
+    except ValueError:
+        return False
 
 
 def _clean_media(items: List[MediaItem]) -> list:
@@ -150,7 +165,8 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "category_id": body.category_id, "service_id": body.service_id,
                "service_name": body.service_name, "title": body.title.strip(), "details": (body.details or "").strip() or None,
                "area": (body.area or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
-               "media": _clean_media(body.media)}
+               "media": _clean_media(body.media),
+               "expires_at": (datetime.now(timezone.utc) + timedelta(days=EXPIRY_DAYS)).isoformat()}
         try:
             res = supabase.table("custom_requests").insert(row).execute()
         except Exception as exc:  # noqa: BLE001
@@ -176,7 +192,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         out = []
         for r in rows:
             mine = [a for a in apps if a["request_id"] == r["id"]]
-            out.append({**r, "applicant_count": len(mine), "accepted_count": sum(1 for a in mine if a["status"] == "accepted"),
+            out.append({**r, "expired": _expired(r), "applicant_count": len(mine), "accepted_count": sum(1 for a in mine if a["status"] == "accepted"),
                         "unread": sum(unread.get(a["id"], 0) for a in mine)})
         return out
 
@@ -191,6 +207,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         try:
             rows = (supabase.table("custom_requests").select("*").in_("service_id", services).eq("status", "open")
                     .neq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or [])
+            rows = [r for r in rows if not _expired(r)]
         except Exception:  # noqa: BLE001
             return {"requests": [], "services": services, "has_payout_account": payout}
         mine = {}
@@ -235,14 +252,14 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         if r["customer_auth_id"] == u["auth_id"]:
             apps = supabase.table("custom_request_applications").select("*").eq("request_id", rid).neq("status", "withdrawn").order("id").execute().data or []
             unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
-            return {"role": "customer", "request": r, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in apps]}
+            return {"role": "customer", "request": {**r, "expired": _expired(r)}, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in apps]}
         mine = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
         offers = r["service_id"] in my_service_ids(u)
         if not mine and not offers:
             raise HTTPException(status_code=403, detail="This request is not for your services")
         unread = unread_by_app([a["id"] for a in mine], u["auth_id"])
-        return {"role": "provider", "request": r, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in mine],
-                "can_apply": r["status"] == "open" and (not mine or mine[0]["status"] in ("applied", "withdrawn", "declined")) and offers,
+        return {"role": "provider", "request": {**r, "expired": _expired(r)}, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in mine],
+                "can_apply": r["status"] == "open" and not _expired(r) and (not mine or mine[0]["status"] in ("applied", "withdrawn", "declined")) and offers,
                 "has_payout_account": has_payout_account(u["auth_id"])}
 
     def owned(rid: int, u: dict) -> dict:
@@ -260,6 +277,16 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         res = supabase.table("custom_requests").update({"status": "closed", "updated_at": _now()}).eq("id", rid).execute()
         return res.data[0]
 
+    @api_router.post("/custom-requests/{rid}/extend")
+    def extend_request(rid: int, authorization: Optional[str] = Header(None)):
+        """Reopens a closed or expired request for another week."""
+        u = me(authorization)
+        r = owned(rid, u)
+        if r["status"] == "cancelled":
+            raise HTTPException(status_code=409, detail="This request was cancelled")
+        res = supabase.table("custom_requests").update({"status": "open", "expires_at": (datetime.now(timezone.utc) + timedelta(days=EXTEND_DAYS)).isoformat(), "updated_at": _now()}).eq("id", rid).execute()
+        return res.data[0]
+
     def decide(rid: int, aid: int, status: str, authorization: Optional[str]) -> dict:
         u = me(authorization)
         r = owned(rid, u)
@@ -268,8 +295,8 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             raise HTTPException(status_code=404, detail="Application not found")
         if a["status"] not in ("applied", "declined", "accepted"):
             raise HTTPException(status_code=409, detail="This application can no longer be changed")
-        if status == "accepted" and r["status"] != "open":
-            raise HTTPException(status_code=409, detail="This request is closed")
+        if status == "accepted" and (r["status"] != "open" or _expired(r)):
+            raise HTTPException(status_code=409, detail="This request is closed. Extend it first to accept more offers.")
         res = supabase.table("custom_request_applications").update({"status": status, "updated_at": _now()}).eq("id", aid).execute()
         if status == "accepted":
             notify(a["provider_auth_id"], "You were chosen", f"{u.get('name') or 'The customer'} accepted your offer for \"{r['title'][:60]}\". Open it to chat and agree the booking.", {"custom_request_id": rid, "application_id": aid})
@@ -292,7 +319,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         r = get_request(rid)
         if r["customer_auth_id"] == u["auth_id"]:
             raise HTTPException(status_code=403, detail="You cannot apply to your own request")
-        if r["status"] != "open":
+        if r["status"] != "open" or _expired(r):
             raise HTTPException(status_code=409, detail="This request is closed")
         if r["service_id"] not in my_service_ids(u):
             raise HTTPException(status_code=403, detail="This request is not for your services")

@@ -255,6 +255,48 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         except Exception as exc:  # noqa: BLE001
             logger.warning("could not create event milestones (run phase89_event_payments.sql): %s", exc)
 
+    @api_router.post("/event-quotes/from-custom/{application_id}")
+    def book_custom_offer(application_id: int, authorization: Optional[str] = Header(None)):
+        """Customer pays for an accepted custom-request offer. It becomes a job with the normal payment steps:
+        deposit (credited to the provider at once) then balance (held until delivery), or one full payment for small jobs."""
+        u = me(authorization)
+        apps = supabase.table("custom_request_applications").select("*").eq("id", application_id).limit(1).execute().data or []
+        if not apps:
+            raise HTTPException(status_code=404, detail="Offer not found")
+        a = apps[0]
+        reqs = supabase.table("custom_requests").select("*").eq("id", a["request_id"]).limit(1).execute().data or []
+        if not reqs or reqs[0]["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        r = reqs[0]
+        if a["status"] != "accepted":
+            raise HTTPException(status_code=409, detail="Accept the offer first")
+        if a.get("quote_id"):
+            return get_row(a["quote_id"])
+        if not has_payout_account(a["provider_auth_id"]):
+            raise HTTPException(status_code=409, detail="This provider has not added payout details yet. Ask them to add them, then try again.")
+        price = float(a["price"])
+        try:
+            pct = int(os.environ.get("CUSTOM_JOB_DEPOSIT_PERCENT", "30"))
+        except ValueError:
+            pct = 30
+        if price < 10000:
+            pct = 0  # small jobs are one full payment
+        row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "provider_auth_id": a["provider_auth_id"], "provider_user_id": a.get("provider_user_id"),
+               "event_type": (r.get("service_name") or r["title"])[:60], "event_date": r.get("needed_by"), "venue": r.get("area"), "budget": r.get("budget"),
+               "notes": (r["title"] + (": " + r["details"] if r.get("details") else ""))[:1500], "status": "accepted", "quote_amount": price, "deposit_percent": pct or None,
+               "quote_note": a.get("message"), "quoted_at": _now(), "responded_at": _now(), "source": "custom_request", "custom_request_id": r["id"], "custom_application_id": a["id"]}
+        try:
+            created = supabase.table("event_quotes").insert(row).execute().data[0]
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase96): {exc}")
+        make_milestones(created)
+        try:
+            supabase.table("custom_request_applications").update({"quote_id": created["id"]}).eq("id", a["id"]).execute()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("could not link offer %s to job %s: %s", a["id"], created["id"], exc)
+        notify(a["provider_auth_id"], "Job confirmed, awaiting payment", f"{u.get('name') or 'The customer'} confirmed \"{r['title'][:60]}\" at ₦{price:,.0f}. You are notified when they pay.", {"quote_id": created["id"]})
+        return created
+
     @api_router.post("/event-quotes/{quote_id}/accept")
     def accept(quote_id: int, authorization: Optional[str] = Header(None)):
         row = close(quote_id, "customer", ("quoted",), "accepted", authorization, "Quote accepted", "{name} accepted your quote for the {event}. The payment steps are now on the request.")
