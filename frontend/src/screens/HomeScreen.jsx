@@ -17,6 +17,7 @@ import ProBadge from "@/components/ProBadge";
 import LevelBadge from "@/components/LevelBadge";
 import { viewerCountryFilter } from "@/utils/countries";
 import { useAuth } from "@/contexts/AuthContext";
+import { CustomRequestBanner } from "@/components/CustomRequestEntry";
 import { APP_NAME, APP_TAGLINE, CURRENCY, SERVICE_CATEGORIES } from "@/utils/constants";
 import BottomNavigation from "@/components/BottomNavigation";
 import UsernamePrompt from "@/components/UsernamePrompt";
@@ -387,6 +388,8 @@ const HomeScreen = () => {
         <div className={`w-full ${hidden.has("events") ? "hidden" : ""}`} style={{ order: orderOf("events") }}>
         <div className="max-w-4xl mx-auto"><EventsStrip /></div>
         </div>
+
+        {!isProvider && <div className="w-full max-w-4xl mx-auto px-4" style={{ order: orderOf("discover") }}><CustomRequestBanner className="mb-4" /></div>}
 
         <div className={`w-full ${hidden.has("discover") ? "hidden" : ""}`} style={{ order: orderOf("discover") }}>
         <DiscoverSections providers={allProviders} recent={recentProviders} areaId={userData?.area_id} />

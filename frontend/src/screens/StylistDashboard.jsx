@@ -9,6 +9,7 @@ import ProviderStarterChecklist from "@/components/ProviderStarterChecklist";
 import CreatorCalendar from "@/components/CreatorCalendar";
 import CreatorDashboardCard from "@/components/CreatorDashboardCard";
 import EventPlannerCard from "@/components/EventPlannerCard";
+import { CustomRequestTile } from "@/components/CustomRequestEntry";
 import SeasonBanner from "@/components/SeasonBanner";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -664,6 +665,8 @@ const StylistDashboard = () => {
             </CardContent>
           </Card>
         </div>
+
+        <CustomRequestTile />
 
         <Card className="cursor-pointer hover:shadow-md transition-all mb-4" onClick={() => navigate("/play")} data-testid="provider-play-card">
           <CardContent className="flex items-center gap-4 p-4">

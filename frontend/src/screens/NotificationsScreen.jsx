@@ -91,6 +91,12 @@ const NotificationsScreen = () => {
       return;
     }
 
+    // Custom requests → the request page (chat opens when it was a message)
+    if (type === "custom_request") {
+      navigate(meta.custom_request_id ? `/custom-requests/${meta.custom_request_id}${meta.chat ? "?chat=1" : ""}` : "/custom-requests");
+      return;
+    }
+
     // Event quotes → the request page, scrolled to and highlighting that quote
     if (type === "event_quote") {
       navigate(meta.quote_id ? `/event-requests?quote=${meta.quote_id}${meta.chat ? "&chat=1" : ""}` : "/event-requests");
