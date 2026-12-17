@@ -8,7 +8,7 @@ var LOGO=new Image();LOGO.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEg
 function emit(o){try{o.type='istylist-game';if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(o));else if(window.parent&&window.parent!==window)window.parent.postMessage(o,'*');}catch(e){}}
 
 /* ---------- settings & saved progress ---------- */
-var DIFFS={easy:{n:'Easy',mv:4,t:1.3,p:1.4,mult:1,h:3},medium:{n:'Medium',mv:0,t:1,p:1,mult:1.5,h:2},hard:{n:'Hard',mv:-3,t:0.8,p:0.7,mult:2,h:1}};
+var DIFFS={easy:{n:'Easy',mv:4,t:1.3,p:1.4,mult:1,h:3,hc:0,ah:99},medium:{n:'Medium',mv:0,t:1,p:1,mult:1.5,h:99,hc:1,ah:2},hard:{n:'Hard',mv:-3,t:0.8,p:0.7,mult:2,h:99,hc:2,ah:0}};
 var diff='medium';try{diff=localStorage.getItem('istylist_memory_diff')||'medium';}catch(e){}
 if(!DIFFS[diff])diff='medium';
 var D=DIFFS[diff],total=0,MAXL=50,unlocked=1,stars={},lastStars=0,startMoves=1;
@@ -49,7 +49,7 @@ function cfgOf(l){
 }
 
 /* ---------- game state ---------- */
-var state='map',paused=false,level=1,cfg=cfgOf(1),cards=[],first=[],pend=null,pk=0,peekLeft=0,timeLeft=0,moves=0,score=0,combo=0,miss=0,pairsDone=0,peeksLeft=1,hintsLeft=2,hintCards=[],hintT=0;
+var state='map',paused=false,level=1,cfg=cfgOf(1),cards=[],first=[],pend=null,pk=0,peekLeft=0,timeLeft=0,moves=0,score=0,combo=0,miss=0,pairsDone=0,peeksLeft=1,hintsLeft=2,hintCards=[],hintT=0,idleT=0,autoUsed=0;
 var pops=[],floaters=[],confetti=[],shake=0,t=0,btns=[],lay={cols:2,rows:2,cs:60,x0:0,y0:0},BOARD_TOP=132,BOTTOM=72,GAP=8;
 function rnd(n){return Math.floor(Math.random()*n);}
 function shuffled(a){for(var i=a.length-1;i>0;i--){var j=rnd(i+1),x=a[i];a[i]=a[j];a[j]=x;}return a;}
@@ -83,7 +83,7 @@ function openLevel(l){
  shuffled(ids);
  var order=shuffled(ITEMS.map(function(_,i){return i;}));
  cards=ids.map(function(id,i){return {id:id,item:id>=0?order[id]:-1,slot:i,face:0,target:0,delay:0,matched:false,dead:false};});
- first=[];pend=null;pk=0;moves=cfg.moves;startMoves=moves;timeLeft=cfg.time;score=0;combo=0;miss=0;pairsDone=0;peeksLeft=cfg.peeks;hintsLeft=D.h;hintCards=[];hintT=0;
+ first=[];pend=null;pk=0;moves=cfg.moves;startMoves=moves;timeLeft=cfg.time;score=0;combo=0;miss=0;pairsDone=0;peeksLeft=cfg.peeks;hintsLeft=D.h;hintCards=[];hintT=0;idleT=0;autoUsed=0;
  pops=[];floaters=[];confetti=[];paused=false;peekLeft=0;
  relayout(true);state='ready';
 }
@@ -103,7 +103,7 @@ function say(s,x,y){floaters.push({x:x||W/2,y:y||BOARD_TOP-8,t:0,s:s});}
 function flip(c){
  if(state!=='play'||paused||pend||pk>0)return false;
  if(c.matched||c.target===1)return false;
- c.target=1;c.delay=0;
+ idleT=0;c.target=1;c.delay=0;
  if(c.id===-1){moves=Math.max(0,moves-2);combo=0;shake=0.4;pend={t:0.9,k:'bomb',a:c};say('Bomb card! -2 moves');return true;}
  if(c.id===-2){pend={t:0.6,k:'wild',a:c};say('Wild card!');return true;}
  first.push(c);
@@ -152,13 +152,16 @@ function usePeek(){
  say('Peek! -50');
 }
 /* light up one pair: the partner of the card you already flipped, otherwise any pair that is still hidden */
-function useHint(){
- if(state!=='play'||paused||pend||pk>0||hintsLeft<=0)return false;
+/* easy: a few hints for 30 points; medium: costs 1 move; hard: costs 2 moves (never your last move) */
+function useHint(auto){
+ if(state!=='play'||paused||pend||pk>0)return false;
+ if(!auto){if(D.hc>0){if(moves<=D.hc)return false;}else if(hintsLeft<=0)return false;}
  var a=null,b=null;
  if(first.length===1){a=first[0];b=cards.filter(function(q){return q!==a&&!q.matched&&q.id===a.id;})[0];}
  if(!b){var groups={};cards.forEach(function(q){if(!q.matched&&q.id>=0&&first.indexOf(q)<0)(groups[q.id]=groups[q.id]||[]).push(q);});
   var ks=Object.keys(groups).filter(function(k){return groups[k].length===2;});if(!ks.length)return false;var g=groups[ks[rnd(ks.length)]];a=g[0];b=g[1];}
- hintsLeft--;score=Math.max(0,score-30);hintCards=[a,b];hintT=2.2;say('Hint! -30');return true;
+ if(!auto){if(D.hc>0){moves-=D.hc;say('Hint! -'+D.hc+' move'+(D.hc>1?'s':''));}else{hintsLeft--;score=Math.max(0,score-30);say('Hint! -30');}}else say('Need a hint?');
+ hintCards=[a,b];hintT=2.2;idleT=0;return true;
 }
 function win(){
  state='won';
@@ -188,6 +191,7 @@ function step(dt){
  if(state==='peek'){peekLeft-=dt;if(peekLeft<=0)hideAll();}
  else if(state==='play'){
   if(cfg.time){timeLeft-=dt;if(timeLeft<=0){timeLeft=0;lose("Time's up!");return;}}
+  if(!pend&&pk<=0&&!hintCards.length){idleT+=dt;if(idleT>15&&autoUsed<D.ah){idleT=0;if(useHint(true))autoUsed++;}}else idleT=0;
   if(pk>0){pk-=dt;if(pk<=0){cards.forEach(function(c){if(!c.matched&&first.indexOf(c)<0){c.target=0;c.delay=0;}});}}
   if(pend){pend.t-=dt;if(pend.t<=0)resolvePend();}
  }
@@ -262,7 +266,7 @@ function footer(){
  ctx.fillStyle=T1;ctx.font='bold 13px system-ui';ctx.textAlign='left';ctx.fillText('Pairs '+pairsDone+'/'+cfg.pairs,24,y+22);
  ctx.fillStyle=T2;ctx.font='11px system-ui';ctx.fillText(TWN[cfg.tier],24,y+40);
  if(state==='peek')button('skip',W-150,y+8,126,36,'#EC4899','Hide now',"#fff",'bold 14px system-ui');
- else if(state==='play'){var can=peeksLeft>0&&!pend&&pk<=0&&!first.length,canH=hintsLeft>0&&!pend&&pk<=0;button('peek',W-96,y+8,84,36,can?'#8B5CF6':CHIP,'👁 Peek '+peeksLeft,can?'#fff':CHIPT,'bold 13px system-ui');button('hint',W-188,y+8,84,36,canH?'#F59E0B':CHIP,'💡 Hint '+hintsLeft,canH?'#fff':CHIPT,'bold 13px system-ui');}
+ else if(state==='play'){var can=peeksLeft>0&&!pend&&pk<=0&&!first.length,canH=(D.hc>0?moves>D.hc:hintsLeft>0)&&!pend&&pk<=0;button('peek',W-96,y+8,84,36,can?'#8B5CF6':CHIP,'👁 Peek '+peeksLeft,can?'#fff':CHIPT,'bold 13px system-ui');button('hint',W-188,y+8,84,36,canH?'#F59E0B':CHIP,(D.hc>0?'💡 Hint -'+D.hc:'💡 Hint '+hintsLeft),canH?'#fff':CHIPT,'bold 13px system-ui');}
 }
 function drawPlay(){
  header();
@@ -386,7 +390,7 @@ function onButton(id){
  if(id==='start'){startLevel();return;}
  if(id==='skip'){peekLeft=0;return;}
  if(id==='peek'){usePeek();return;}
- if(id==='hint'){useHint();return;}
+ if(id==='hint'){useHint(false);return;}
  if(id==='go'){
   if(state==='won'){if(level>=MAXL){goMap();return;}openLevel(level+1);if(tierOf(level)>tierOf(level-1))return;startLevel();return;}
   openLevel(level);startLevel();return;
@@ -406,7 +410,7 @@ window.addEventListener('pointerup',function(){if(mdrag){var m=mdrag;mdrag=null;
 window.addEventListener('pointercancel',function(){mdrag=null;});
 cv.addEventListener('wheel',function(e){if(state==='map'){mapScroll=clampS(mapScroll-e.deltaY);e.preventDefault();}},{passive:false});
 window.__pause=function(){setPaused(true);};
-window.__hint=function(){return useHint();};
+window.__hint=function(){return useHint(false);};
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='istylist-pause')setPaused(true);});
 document.addEventListener('visibilitychange',function(){if(document.hidden)setPaused(true);});
 window.addEventListener('keydown',function(e){if((e.key==='Escape'||e.key==='p')&&(state==='play'||state==='peek'))setPaused(!paused);});
@@ -417,7 +421,7 @@ resize();openLevel(1);goMap();
 var last=performance.now();function loop(n){var dt=Math.min(0.033,(n-last)/1000);last=n;step(dt);draw();requestAnimationFrame(loop);}requestAnimationFrame(loop);
 window.__m={
  get state(){return state},get cards(){return cards},get moves(){return moves},get score(){return score},get level(){return level},get unlocked(){return unlocked},get stars(){return stars},get cfg(){return cfg},get paused(){return paused},get pairsDone(){return pairsDone},get timeLeft(){return timeLeft},get lay(){return lay},get peeksLeft(){return peeksLeft},get combo(){return combo},
- get hintsLeft(){return hintsLeft},get hintCards(){return hintCards},useHint:useHint,openLevel:openLevel,startLevel:startLevel,flip:flip,step:step,setPaused:setPaused,usePeek:usePeek,cfgOf:cfgOf,computeLayout:computeLayout,tierOf:tierOf,TIER_PAIRS:TIER_PAIRS,TW:TW,mapTap:mapTap,nodePos:nodePos,goMap:goMap,
+ get hintsLeft(){return hintsLeft},get autoUsed(){return autoUsed},setDiff:function(k){diff=k;D=DIFFS[k];},setMoves:function(v){moves=v;},get hintCards(){return hintCards},useHint:useHint,openLevel:openLevel,startLevel:startLevel,flip:flip,step:step,setPaused:setPaused,usePeek:usePeek,cfgOf:cfgOf,computeLayout:computeLayout,tierOf:tierOf,TIER_PAIRS:TIER_PAIRS,TW:TW,mapTap:mapTap,nodePos:nodePos,goMap:goMap,
  setSize:function(w,h){W=w;H=h;relayout(true);},get total(){return total}
 };
 })();
