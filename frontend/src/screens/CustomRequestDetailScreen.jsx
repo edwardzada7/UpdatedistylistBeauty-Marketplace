@@ -99,7 +99,7 @@ function RequestCard({ r }) {
   return (
     <div className="rounded-xl border bg-white p-4" data-testid="custom-request-card">
       <div className="flex items-start justify-between gap-2">
-        <div><p className="font-semibold">{r.title}</p><p className="text-sm text-gray-600">{r.service_name || "Service"}{r.area ? ` · ${r.area}` : ""}</p></div>
+        <div><p className="font-semibold">{r.title}</p><p className="text-sm text-gray-600">{r.service_name || "Service"}{r.area ? ` · ${r.area}` : ""}</p>{r.address ? <p className="text-xs text-gray-500 mt-0.5">Address: {r.address}</p> : null}</div>
         <span className="text-xs rounded-full bg-purple-50 text-purple-700 px-2 py-1">{r.status === "open" && !r.expired ? "Open" : r.expired ? "Expired" : "Closed"}</span>
       </div>
       {expiryText(r) && <p className="text-xs text-gray-500 mt-1" data-testid="custom-expiry">{expiryText(r)}</p>}

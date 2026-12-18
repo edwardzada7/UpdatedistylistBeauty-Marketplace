@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import LocationPicker from "@/components/LocationPicker";
 import MoodBoardPicker from "@/components/MoodBoardPicker";
 import { SERVICE_CATALOG } from "@/utils/constants";
 import { customRequestsAPI } from "@/services/api";
@@ -15,7 +16,8 @@ export default function CustomRequestNewScreen() {
   const categories = useMemo(() => Object.values(SERVICE_CATALOG), []);
   const [catId, setCatId] = useState(categories[0]?.id || "");
   const [svc, setSvc] = useState(null);
-  const [f, setF] = useState({ title: "", details: "", area: "", budget: "", needed_by: "" });
+  const [f, setF] = useState({ title: "", details: "", budget: "", needed_by: "" });
+  const [loc, setLoc] = useState({});
   const [media, setMedia] = useState([]);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -24,11 +26,12 @@ export default function CustomRequestNewScreen() {
   const submit = async () => {
     if (!svc) return toast.error("Choose the service you need");
     if (f.title.trim().length < 3) return toast.error("Give your request a short title");
+    if (!loc.area_id) return toast.error("Choose your area from the list");
     setBusy(true);
     try {
       const r = await customRequestsAPI.create({
         service_id: svc.id, service_name: svc.name, category_id: catId, title: f.title.trim(), details: f.details.trim() || null,
-        area: f.area.trim() || null, budget: f.budget ? Number(f.budget) : null, needed_by: f.needed_by || null, media,
+        area_id: loc.area_id, address: (loc.location_address || "").trim() || null, budget: f.budget ? Number(f.budget) : null, needed_by: f.needed_by || null, media,
       });
       const n = r.data?.matched ?? 0;
       toast.success(n > 0 ? `Sent to ${n} provider${n === 1 ? "" : "s"}. Offers will appear on your request.` : "Request posted. Providers who join soon will see it.");
@@ -67,8 +70,11 @@ export default function CustomRequestNewScreen() {
           <p className="text-sm font-medium">2. Describe it</p>
           <Input value={f.title} onChange={set("title")} maxLength={90} placeholder="Short title, e.g. Bridal makeup for 4 people" data-testid="custom-title" />
           <Textarea value={f.details} onChange={set("details")} maxLength={2000} rows={5} placeholder="What do you want done? Style, number of people, anything the provider should know." data-testid="custom-details" />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><label className="text-xs text-gray-600">Area</label><Input value={f.area} onChange={set("area")} maxLength={120} placeholder="e.g. Lekki, Lagos" /></div>
+          <div data-testid="custom-area">
+            <p className="text-sm font-medium mb-1">Where do you need it?</p>
+            <LocationPicker value={loc} onChange={setLoc} addressLabel="Street address (only the provider you accept will see this)" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className="text-xs text-gray-600">Budget (optional)</label><Input type="number" min="0" value={f.budget} onChange={set("budget")} placeholder="₦" /></div>
             <div><label className="text-xs text-gray-600">Needed by (optional)</label><Input type="date" value={f.needed_by} onChange={set("needed_by")} /></div>
           </div>
