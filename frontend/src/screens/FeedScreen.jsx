@@ -1,6 +1,5 @@
 import { useRef, useCallback, useEffect, useState } from "react";
 import FeedReelBackground from "@/components/FeedReelBackground";
-import ReelFrame from "@/components/ReelFrame";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -63,7 +62,7 @@ function PostGallery({ post, images, compact }) {
         }}
       >
         {images.map((src, n) => (
-          <img key={src + n} src={src} alt={`${post.caption || "Post"} ${n + 1} of ${images.length}`} className={`w-full flex-shrink-0 snap-center object-cover ${compact ? "max-h-64" : "max-h-[520px]"}`} loading="lazy" />
+          <img key={src + n} src={src} alt={`${post.caption || "Post"} ${n + 1} of ${images.length}`} className={`w-full flex-shrink-0 snap-center object-contain bg-gray-50 ${compact ? "max-h-64" : "max-h-[560px]"}`} loading="lazy" />
         ))}
       </div>
       <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-bold text-white" data-testid="post-gallery-count">{i + 1}/{images.length}</span>
@@ -288,7 +287,7 @@ export default function FeedScreen() {
         </div>
       </header>
 
-      <div className="container mx-auto px-1.5 sm:px-4 py-4 max-w-2xl">
+      <div className="container mx-auto px-0 sm:px-4 py-4 max-w-2xl">
         {loading ? (
           <LoadingSpinner message="Loading feed..." />
         ) : savedOnly && visiblePosts.length === 0 ? (
@@ -310,7 +309,6 @@ export default function FeedScreen() {
               {ad && (
                 <div data-testid="sponsored-post">
                   <span className="inline-block mb-1 text-[10px] uppercase tracking-wide bg-gray-100 text-gray-500 rounded px-1.5 py-0.5">Sponsored</span>
-                  <ReelFrame>
                   <PostCard
                     post={ad}
                     viewerAuthId={authId}
@@ -320,10 +318,8 @@ export default function FeedScreen() {
                     onDelete={() => handleDelete(ad)}
                     onOpenProvider={() => ad.provider?.id && navigate(`/user/providers/${ad.provider.id}`)}
                   />
-                  </ReelFrame>
                 </div>
               )}
-              <ReelFrame>
               <PostCard
                 post={post}
                 viewerAuthId={authId}
@@ -337,7 +333,6 @@ export default function FeedScreen() {
                   }
                 }}
               />
-              </ReelFrame>
               </div>
               );
             })}
@@ -437,7 +432,7 @@ export function PostCard({
     .join(" • ");
 
   return (
-    <Card className="overflow-hidden bg-white/95" data-testid={`post-card-${post.id}`}>
+    <Card className="overflow-hidden bg-white/95 rounded-none border-x-0 sm:rounded-xl sm:border-x" data-testid={`post-card-${post.id}`}>
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3">
         <button
