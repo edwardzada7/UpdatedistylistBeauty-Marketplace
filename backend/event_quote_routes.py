@@ -282,7 +282,7 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         if price < 10000:
             pct = 0  # small jobs are one full payment
         row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "provider_auth_id": a["provider_auth_id"], "provider_user_id": a.get("provider_user_id"),
-               "event_type": (r.get("service_name") or r["title"])[:60], "event_date": r.get("needed_by"), "venue": r.get("area"), "budget": r.get("budget"),
+               "event_type": (r.get("service_name") or r["title"])[:60], "event_date": r.get("needed_by"), "venue": ", ".join(x for x in (r.get("address"), r.get("area")) if x) or None, "budget": r.get("budget"),
                "notes": (r["title"] + (": " + r["details"] if r.get("details") else ""))[:1500], "status": "accepted", "quote_amount": price, "deposit_percent": pct or None,
                "quote_note": a.get("message"), "quoted_at": _now(), "responded_at": _now(), "source": "custom_request", "custom_request_id": r["id"], "custom_application_id": a["id"]}
         try:

@@ -32,7 +32,8 @@ class RequestBody(BaseModel):
     category_id: Optional[str] = Field(default=None, max_length=100)
     title: str = Field(..., min_length=3, max_length=90)
     details: Optional[str] = Field(default=None, max_length=2000)
-    area: Optional[str] = Field(default=None, max_length=120)
+    area_id: Optional[int] = None      # chosen from the service areas list (same list as profiles)
+    address: Optional[str] = Field(default=None, max_length=200)  # street address: only the accepted provider sees it
     budget: Optional[float] = Field(default=None, ge=0, le=1_000_000_000)
     needed_by: Optional[str] = None  # YYYY-MM-DD
     media: List[MediaItem] = Field(default_factory=list)
@@ -65,6 +66,13 @@ def _expired(r: dict) -> bool:
         return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)) < datetime.now(timezone.utc)
     except ValueError:
         return False
+
+
+def _public(r: dict, show_address: bool = False) -> dict:
+    """Providers only see the area. The street address is shown to the customer and to an accepted provider."""
+    if show_address or "address" not in r:
+        return r
+    return {k: v for k, v in r.items() if k != "address"}
 
 
 def _clean_media(items: List[MediaItem]) -> list:
@@ -156,7 +164,14 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
     @api_router.post("/custom-requests", status_code=201)
     def create_request(body: RequestBody, authorization: Optional[str] = Header(None)):
         u = me(authorization)
-        guard(body.title, body.details, body.area)
+        guard(body.title, body.details)
+        if not body.area_id:
+            raise HTTPException(status_code=422, detail="Choose your area from the list")
+        found = supabase.table("service_areas").select("id, name, city").eq("id", body.area_id).limit(1).execute().data or []
+        if not found:
+            raise HTTPException(status_code=422, detail="Choose your area from the list")
+        a_name, a_city = found[0]["name"], found[0].get("city")
+        area_label = f"{a_name}, {a_city}" if a_city and a_city.lower() not in a_name.lower() else a_name
         if body.needed_by:
             try:
                 datetime.fromisoformat(body.needed_by)
@@ -164,7 +179,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
                 raise HTTPException(status_code=422, detail="Use the date format YYYY-MM-DD")
         row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "category_id": body.category_id, "service_id": body.service_id,
                "service_name": body.service_name, "title": body.title.strip(), "details": (body.details or "").strip() or None,
-               "area": (body.area or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
+               "area": area_label, "area_id": body.area_id, "address": (body.address or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
                "media": _clean_media(body.media),
                "expires_at": (datetime.now(timezone.utc) + timedelta(days=EXPIRY_DAYS)).isoformat()}
         try:
@@ -215,7 +230,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             for a in supabase.table("custom_request_applications").select("*").eq("provider_auth_id", u["auth_id"]).in_("request_id", [r["id"] for r in rows]).execute().data or []:
                 mine[a["request_id"]] = a
         unread = unread_by_app([a["id"] for a in mine.values()], u["auth_id"])
-        return {"requests": [{**r, "my_application": ({"id": mine[r["id"]]["id"], "status": mine[r["id"]]["status"], "price": mine[r["id"]]["price"],
+        return {"requests": [{**_public(r), "my_application": ({"id": mine[r["id"]]["id"], "status": mine[r["id"]]["status"], "price": mine[r["id"]]["price"],
                                                        "unread": unread.get(mine[r["id"]]["id"], 0)} if r["id"] in mine else None)} for r in rows],
                 "services": services, "has_payout_account": payout}
 
@@ -231,7 +246,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             return []
         reqs = {r["id"]: r for r in supabase.table("custom_requests").select("*").in_("id", list({a["request_id"] for a in apps})).execute().data or []}
         unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
-        return [{**a, "request": reqs.get(a["request_id"]), "unread": unread.get(a["id"], 0)} for a in apps if reqs.get(a["request_id"])]
+        return [{**a, "request": _public(reqs[a["request_id"]], a["status"] == "accepted"), "unread": unread.get(a["id"], 0)} for a in apps if reqs.get(a["request_id"])]
 
     @api_router.get("/custom-requests/unread-count")
     def unread_count(authorization: Optional[str] = Header(None)):
@@ -258,7 +273,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         if not mine and not offers:
             raise HTTPException(status_code=403, detail="This request is not for your services")
         unread = unread_by_app([a["id"] for a in mine], u["auth_id"])
-        return {"role": "provider", "request": {**r, "expired": _expired(r)}, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in mine],
+        return {"role": "provider", "request": {**_public(r, bool(mine) and mine[0]["status"] == "accepted"), "expired": _expired(r)}, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in mine],
                 "can_apply": r["status"] == "open" and not _expired(r) and (not mine or mine[0]["status"] in ("applied", "withdrawn", "declined")) and offers,
                 "has_payout_account": has_payout_account(u["auth_id"])}
 
