@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import { walletsAPI, paymentsAPI, withdrawalsAPI, providersAPI, payoutAPI, tipsAPI } from "@/services/api";
 import PayoutAccountDialog from "@/components/PayoutAccountDialog";
+import EarningsStatementCard from "@/components/EarningsStatementCard";
 import { settingsAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY, QUICK_TOPUP_AMOUNTS } from "@/utils/constants";
@@ -595,6 +596,9 @@ export default function WalletScreen() {
             </CardContent>
           </Card>
         )}
+
+        {/* Monthly earnings statement (providers) */}
+        {isProvider && <EarningsStatementCard />}
 
         {/* Quick Top Up (for customers) */}
         {!isProvider && (

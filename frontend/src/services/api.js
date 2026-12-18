@@ -664,6 +664,17 @@ export const settingsAPI = {
   // Admin: update withdrawal fee + min/max
   adminUpdateFinancial: (adminKey, payload) =>
     api.put(`/admin/settings/financial`, payload, { headers: { "X-ADMIN-KEY": adminKey } }),
+
+  // Admin: fees earned and VAT to remit for a month
+  feesSummary: (adminKey, month) =>
+    api.get(`/admin/fees/summary`, { params: month ? { month } : {}, headers: { "X-ADMIN-KEY": adminKey } }),
+};
+
+// Fee breakdown (what a provider keeps after iStylist's fee, and the monthly earnings statement)
+export const feesAPI = {
+  settings: () => api.get(`/fees/settings`),
+  preview: (amount, kind = "job") => api.get(`/fees/preview`, { params: { amount, kind } }),
+  myStatement: (month) => api.get(`/fees/my-statement`, { params: month ? { month } : {} }),
 };
 
 // ==================== PHASE 8 LEAN - TRUST & SAFETY ====================

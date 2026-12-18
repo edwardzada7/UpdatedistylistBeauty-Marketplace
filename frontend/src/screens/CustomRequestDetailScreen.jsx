@@ -9,6 +9,7 @@ import MoodBoardPicker from "@/components/MoodBoardPicker";
 import ReportButton from "@/components/ReportButton";
 import BlockButton from "@/components/BlockButton";
 import { customRequestsAPI } from "@/services/api";
+import YouReceiveHint from "@/components/YouReceiveHint";
 
 const money = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const errText = (e, fallback) => { const d = e?.response?.data?.detail; return typeof d === "string" ? d : fallback; };
@@ -228,6 +229,7 @@ export default function CustomRequestDetailScreen() {
               <div className="rounded-xl border bg-white p-4 space-y-3" data-testid="custom-apply-form">
                 <p className="font-semibold">{mine && mine.status === "applied" ? "Edit your offer" : "Apply with your price"}</p>
                 <div><label className="text-xs text-gray-600">Your price (₦)</label><Input type="number" min="0" value={form.price} onChange={(e) => setForm((x) => ({ ...x, price: e.target.value }))} data-testid="custom-price" /></div>
+                <YouReceiveHint amount={form.price} kind="job" />
                 <div><label className="text-xs text-gray-600">Message to the customer</label><Textarea rows={4} maxLength={1500} value={form.message} onChange={(e) => setForm((x) => ({ ...x, message: e.target.value }))} placeholder="Say how you would do it and when you are free." /></div>
                 <MoodBoardPicker items={media} setItems={setMedia} maxPhotos={4} allowVideo={false} label="Sample photos (optional)" hint="Show past work that matches this request." />
                 <div className="flex gap-2">

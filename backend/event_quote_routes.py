@@ -98,7 +98,7 @@ class PayBody(BaseModel):
     redirect_url: Optional[str] = None
 
 
-def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission_pct_fn: Any = None) -> None:
+def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission_pct_fn: Any = None, fee_settings_fn: Any = None) -> None:
     def commission_pct() -> float:
         """Events can have their own platform fee: set EVENT_COMMISSION_PERCENT. Otherwise the shop commission applies."""
         raw = os.environ.get("EVENT_COMMISSION_PERCENT")
@@ -423,8 +423,13 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         try:
             pct = commission_pct()
             amount = float(p["amount"])
-            fee = round(amount * pct / 100.0, 2) if pct > 0 else 0.0
-            net = round(amount - fee, 2)
+            try:
+                fs = fee_settings_fn() if fee_settings_fn else {}
+            except Exception:  # noqa: BLE001
+                fs = {}
+            from vat_fees import compute_fee
+            split = compute_fee(amount, pct, fs)  # VAT, when switched on, applies to iStylist's fee only
+            fee, vat, net = split["fee"], split["vat"], split["provider_net"]
             prov = q["provider_auth_id"]
             w = supabase.table("wallets").select("*").eq("user_auth_id", prov).limit(1).execute().data or []
             if w:
@@ -432,10 +437,15 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
             else:
                 supabase.table("wallets").insert({"user_auth_id": prov, "balance": net, "escrow_balance": 0}).execute()
             supabase.table("event_quote_payments").update({"commission": fee}).eq("id", pid).execute()
+            if vat:
+                try:  # separate update so a missing column (phase99 not run yet) never breaks the payout
+                    supabase.table("event_quote_payments").update({"vat": vat}).eq("id", pid).execute()
+                except Exception as vat_err:  # noqa: BLE001
+                    logger.warning("event payment %s: could not record VAT: %s", pid, vat_err)
             try:
                 supabase.table("wallet_transactions").insert({
                     "user_auth_id": prov, "auth_id": prov, "type": "credit", "direction": "credit", "amount": net,
-                    "reference": f"evtpay_release_{pid}", "description": f"{p['label']} for {q['event_type']} released",
+                    "reference": f"evtpay_release_{pid}", "description": f"{p['label']} for {q['event_type']} released" + (f" (after ₦{fee:,.2f} fee" + (f" + ₦{vat:,.2f} VAT on the fee" if vat and split["vat_mode"] == "added" else (" incl. VAT" if vat else "")) + ")" if fee > 0 else ""),
                     "status": "completed", "created_at": _now()}).execute()
             except Exception as tx_err:  # noqa: BLE001
                 logger.error("event payment %s: wallet history row failed (balance was credited): %s", pid, tx_err)
@@ -444,7 +454,7 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
             logger.error("event payment %s release failed: %s", pid, exc)
             raise HTTPException(status_code=500, detail="Could not release the payment. Nothing was changed.")
         notify(q["provider_auth_id"], "Payment released", f"₦{net:,.0f} was added to your wallet for the {q['event_type'].lower()} ({p['label'].lower()}).", {"quote_id": q["id"]})
-        return {"status": "released", "net": net, "commission": fee, "by": by}
+        return {"status": "released", "net": net, "commission": fee, "vat": vat, "by": by}
 
     @api_router.post("/event-quotes/payments/{pid}/release")
     def customer_release(pid: int, authorization: Optional[str] = Header(None)):

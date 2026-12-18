@@ -1874,9 +1874,13 @@ async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, cu
         
         # Platform commission (rate set in Admin > Financial Settings; 0 = none). The customer paid `amount`;
         # the provider receives amount minus the commission, which stays with the platform.
-        commission_pct = float(_load_withdrawal_fee_settings().get("booking_commission_percentage") or 0)
-        platform_fee = round(amount * commission_pct / 100.0, 2) if commission_pct > 0 else 0.0
-        provider_amount = round(amount - platform_fee, 2)
+        fee_settings = _load_withdrawal_fee_settings()
+        commission_pct = float(fee_settings.get("booking_commission_percentage") or 0)
+        from vat_fees import compute_fee
+        split = compute_fee(amount, commission_pct, fee_settings)  # VAT, when switched on, applies to iStylist's fee only
+        platform_fee = split["fee"]
+        vat_amount = split["vat"]
+        provider_amount = split["provider_net"]
         if platform_fee > 0:
             try:
                 supabase.table("bookings").update({
@@ -1885,6 +1889,10 @@ async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, cu
                 }).eq("id", booking_id).execute()
             except Exception as fee_err:
                 logging.warning(f"could not record platform fee on booking {booking_id}: {fee_err}")
+            try:  # separate update so a missing VAT column (phase99 not run yet) never loses the fee record above
+                supabase.table("bookings").update({"vat_amount": vat_amount, "vat_percentage": split["vat_percent"], "vat_mode": split["vat_mode"] if vat_amount else None, "gross_amount": amount}).eq("id", booking_id).execute()
+            except Exception as vat_err:
+                logging.warning(f"could not record VAT on booking {booking_id}: {vat_err}")
 
         # Credit to provider's available balance
         provider_wallet = supabase.table("wallets").select("*").eq("user_auth_id", provider_auth_id).execute()
@@ -1941,7 +1949,7 @@ async def _release_escrow_to_provider(booking_id: int, provider_auth_id: str, cu
                     "amount": provider_amount,
                     "reference": f"{release_ref}_p",
                     "booking_id": booking_id,
-                    "description": f"Earnings from booking #{booking_id}" + (f" (after {commission_pct:g}% platform fee)" if platform_fee > 0 else ""),
+                    "description": f"Earnings from booking #{booking_id}" + (f" (after {commission_pct:g}% platform fee" + (f" + ₦{vat_amount:,.2f} VAT on the fee" if vat_amount and split["vat_mode"] == "added" else (" incl. VAT" if vat_amount else "")) + ")" if platform_fee > 0 else ""),
                     "status": "completed",
                     "created_at": datetime.utcnow().isoformat()
                 }).execute()
@@ -3303,6 +3311,9 @@ DEFAULT_WITHDRAWAL_FEE_SETTINGS = {
     "fee_percentage": 0.0,
     "fee_flat": 0.0,                      # fixed fee per withdrawal (e.g. 100 = 100 naira)
     "booking_commission_percentage": 0.0, # platform cut of each completed booking
+    "vat_enabled": False,                 # VAT on iStylist's own fee (commission) only
+    "vat_percentage": 7.5,
+    "vat_mode": "inclusive",              # inclusive: fee already contains VAT | added: VAT charged on top of the fee
     "min_withdrawal": 0.0,
     "max_withdrawal": None,
     "currency": "NGN",
@@ -3334,6 +3345,9 @@ class FinancialSettingsUpdate(BaseModel):
     max_withdrawal: Optional[float] = None  # use 0/null to disable
     enabled: Optional[bool] = None
     shop_commission_percentage: Optional[float] = None
+    vat_enabled: Optional[bool] = None
+    vat_percentage: Optional[float] = None
+    vat_mode: Optional[str] = None
 
 
 class PlatformReferralSettingUpdate(BaseModel):
@@ -3594,6 +3608,16 @@ def admin_update_financial_settings(
         if payload.shop_commission_percentage < 0 or payload.shop_commission_percentage > 100:
             raise HTTPException(status_code=400, detail="shop_commission_percentage must be between 0 and 100")
         updated["shop_commission_percentage"] = float(payload.shop_commission_percentage)
+    if payload.vat_enabled is not None:
+        updated["vat_enabled"] = bool(payload.vat_enabled)
+    if payload.vat_percentage is not None:
+        if payload.vat_percentage < 0 or payload.vat_percentage > 30:
+            raise HTTPException(status_code=400, detail="vat_percentage must be between 0 and 30")
+        updated["vat_percentage"] = float(payload.vat_percentage)
+    if payload.vat_mode is not None:
+        if payload.vat_mode not in ("inclusive", "added"):
+            raise HTTPException(status_code=400, detail="vat_mode must be 'inclusive' or 'added'")
+        updated["vat_mode"] = payload.vat_mode
 
     # Cross-field validation
     if (updated.get("max_withdrawal") is not None
@@ -12402,9 +12426,16 @@ try:
 
     try:
         from event_quote_routes import register_event_quote_routes
-        register_event_quote_routes(api_router, supabase, lambda: float(_load_withdrawal_fee_settings().get("booking_commission_percentage") or 0))
+        register_event_quote_routes(api_router, supabase, lambda: float(_load_withdrawal_fee_settings().get("booking_commission_percentage") or 0), _load_withdrawal_fee_settings)
     except Exception as e:
         logging.warning(f"event quote routes not loaded: {e}")
+
+    try:
+        from vat_fees import register_fee_routes
+        from consultation_routes import _current_auth_id as _fee_auth
+        register_fee_routes(api_router, supabase, _load_withdrawal_fee_settings, _fee_auth)
+    except Exception as e:
+        logging.warning(f"fee routes not loaded: {e}")
 
     try:
         from tip_routes import register_tip_routes
