@@ -6,10 +6,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import MoodBoardPicker from "@/components/MoodBoardPicker";
+import ReportButton from "@/components/ReportButton";
+import BlockButton from "@/components/BlockButton";
 import { customRequestsAPI } from "@/services/api";
 
 const money = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const errText = (e, fallback) => { const d = e?.response?.data?.detail; return typeof d === "string" ? d : fallback; };
+const expiryText = (r) => {
+  if (r.status === "cancelled") return "Cancelled";
+  if (r.expired) return "Expired";
+  if (r.status !== "open") return "Closed";
+  if (!r.expires_at) return "";
+  const days = Math.ceil((new Date(r.expires_at).getTime() - Date.now()) / 86400000);
+  return days <= 0 ? "Expires today" : `Expires in ${days} day${days === 1 ? "" : "s"}`;
+};
 const APP_LABEL = { applied: "Offer sent", accepted: "Accepted", declined: "Not chosen", withdrawn: "Withdrawn" };
 
 function Gallery({ items }) {
@@ -90,8 +100,9 @@ function RequestCard({ r }) {
     <div className="rounded-xl border bg-white p-4" data-testid="custom-request-card">
       <div className="flex items-start justify-between gap-2">
         <div><p className="font-semibold">{r.title}</p><p className="text-sm text-gray-600">{r.service_name || "Service"}{r.area ? ` · ${r.area}` : ""}</p></div>
-        <span className="text-xs rounded-full bg-purple-50 text-purple-700 px-2 py-1">{r.status === "open" ? "Open" : "Closed"}</span>
+        <span className="text-xs rounded-full bg-purple-50 text-purple-700 px-2 py-1">{r.status === "open" && !r.expired ? "Open" : r.expired ? "Expired" : "Closed"}</span>
       </div>
+      {expiryText(r) && <p className="text-xs text-gray-500 mt-1" data-testid="custom-expiry">{expiryText(r)}</p>}
       <p className="text-sm text-gray-600 mt-2">{r.budget ? `Budget ${money(r.budget)}` : ""}{r.budget && r.needed_by ? " · " : ""}{r.needed_by ? `Needed by ${r.needed_by}` : ""}</p>
       {r.details && <p className="text-sm mt-2 whitespace-pre-wrap">{r.details}</p>}
       <Gallery items={r.media} />
@@ -128,6 +139,17 @@ export default function CustomRequestDetailScreen() {
     await act("apply", async () => { await customRequestsAPI.apply(id, { price, message: form.message.trim() || null, media }); setEditing(false); }, "Offer sent");
   };
 
+  const payAndBook = async (a) => {
+    const price = Number(a.price);
+    const text = price < 10000
+      ? `Pay ${money(price)} to ${a.provider_name || "this provider"}? Jobs under ₦10,000 are one full payment, held by iStylist until you confirm the job is done.`
+      : `Book ${a.provider_name || "this provider"} for ${money(price)}? You pay a deposit (30%) first and it goes to the provider straight away. The balance is held by iStylist until the job is delivered and you release it.`;
+    if (!window.confirm(text)) return;
+    setBusy(`p${a.id}`);
+    try { const r = await customRequestsAPI.bookOffer(a.id); navigate(`/event-requests?quote=${r.data.id}`); }
+    catch (e) { toast.error(errText(e, "Could not start the booking")); setBusy(null); }
+  };
+
   if (data === null) return <Loader2 className="h-6 w-6 animate-spin mx-auto mt-16" />;
   if (data.error) return <div className="p-6 text-center"><Button onClick={() => navigate("/custom-requests")}>Back to requests</Button></div>;
   const r = data.request;
@@ -145,7 +167,8 @@ export default function CustomRequestDetailScreen() {
           <>
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">Offers ({data.applications.length})</h2>
-              {r.status === "open" && <Button size="sm" variant="outline" disabled={busy === "close"} onClick={() => { if (window.confirm("Close this request? Providers will stop seeing it.")) act("close", () => customRequestsAPI.close(id), "Request closed"); }}>Close request</Button>}
+              {(r.expired || r.status === "closed") && r.status !== "cancelled" && <Button size="sm" disabled={busy === "extend"} onClick={() => act("extend", () => customRequestsAPI.extend(id), "Request reopened for 7 more days")} data-testid="custom-extend">Extend 7 days</Button>}
+              {r.status === "open" && !r.expired && <Button size="sm" variant="outline" disabled={busy === "close"} onClick={() => { if (window.confirm("Close this request? Providers will stop seeing it.")) act("close", () => customRequestsAPI.close(id), "Request closed"); }}>Close request</Button>}
             </div>
             {data.applications.length === 0 && <p className="text-sm text-gray-500">No offers yet. Providers who offer this service have been told. You will be notified when someone applies.</p>}
             {data.applications.map((a) => (
@@ -158,11 +181,16 @@ export default function CustomRequestDetailScreen() {
                 <Gallery items={a.media} />
                 <div className="flex flex-wrap gap-2 mt-3">
                   {a.provider_user_id && <Button size="sm" variant="ghost" onClick={() => navigate(`/provider/${a.provider_user_id}`)}>View profile</Button>}
-                  {r.status === "open" && a.status !== "accepted" && <Button size="sm" disabled={busy === `a${a.id}`} onClick={() => act(`a${a.id}`, () => customRequestsAPI.accept(id, a.id), "Provider accepted")} data-testid="custom-accept">Accept</Button>}
+                  {r.status === "open" && !r.expired && a.status !== "accepted" && <Button size="sm" disabled={busy === `a${a.id}`} onClick={() => act(`a${a.id}`, () => customRequestsAPI.accept(id, a.id), "Provider accepted")} data-testid="custom-accept">Accept</Button>}
                   {a.status === "applied" && <Button size="sm" variant="outline" disabled={busy === `d${a.id}`} onClick={() => act(`d${a.id}`, () => customRequestsAPI.decline(id, a.id), "Offer declined")}>Decline</Button>}
-                  {a.status === "accepted" && a.provider_user_id && <Button size="sm" onClick={() => navigate(`/provider/${a.provider_user_id}`)} data-testid="custom-book">Book {a.provider_name || "provider"}</Button>}
+                  {a.status === "accepted" && !a.quote_id && <Button size="sm" disabled={busy === `p${a.id}`} onClick={() => payAndBook(a)} data-testid="custom-pay-book">Pay &amp; book</Button>}
+                  {a.status === "accepted" && a.quote_id && <Button size="sm" onClick={() => navigate(`/event-requests?quote=${a.quote_id}`)} data-testid="custom-view-job">View job &amp; payment</Button>}
+                  {a.status === "accepted" && !a.quote_id && a.provider_user_id && <Button size="sm" variant="ghost" onClick={() => navigate(`/provider/${a.provider_user_id}`)} data-testid="custom-book">Book {a.provider_name || "provider"} instead</Button>}
+                  {a.provider_auth_id && <ReportButton targetType="provider" targetId={a.provider_auth_id} label="Report" compact />}
+                  {a.provider_auth_id && <BlockButton targetAuthId={a.provider_auth_id} label="provider" />}
                 </div>
-                {a.status === "accepted" && <p className="text-xs text-green-700 mt-2">Accepted. Chat to agree the details, then book them so your payment is protected.</p>}
+                {a.status === "accepted" && !a.quote_id && <p className="text-xs text-green-700 mt-2">Accepted. Chat to agree the details, then tap Pay &amp; book. Your deposit goes to the provider and the balance is held until the job is done.</p>}
+                {a.status === "accepted" && a.quote_id && <p className="text-xs text-green-700 mt-2">Booked. Pay and track the job under My event requests.</p>}
                 {a.status !== "declined" && <Chat app={a} startOpen={openChat && data.applications.length === 1} />}
               </div>
             ))}
@@ -192,6 +220,7 @@ export default function CustomRequestDetailScreen() {
                     <Button size="sm" variant="outline" disabled={busy === "withdraw"} onClick={() => { if (window.confirm("Withdraw your offer?")) act("withdraw", () => customRequestsAPI.withdraw(id), "Offer withdrawn"); }}>Withdraw</Button>
                   </div>
                 )}
+                {mine.status === "accepted" && mine.quote_id && <Button size="sm" className="mt-3" onClick={() => navigate(`/event-requests?as=provider&quote=${mine.quote_id}`)} data-testid="custom-open-job">Open job</Button>}
                 {["applied", "accepted"].includes(mine.status) && <Chat app={mine} startOpen={openChat} />}
               </div>
             )}
@@ -208,7 +237,13 @@ export default function CustomRequestDetailScreen() {
                 <p className="text-[11px] text-gray-400">Phone numbers, emails and links can’t be shared.</p>
               </div>
             )}
-            {!mine && !showForm && r.status !== "open" && <p className="text-sm text-gray-500">This request is closed.</p>}
+            {!mine && !showForm && (r.status !== "open" || r.expired) && <p className="text-sm text-gray-500">{r.expired ? "This request has expired and is no longer taking offers." : "This request is closed."}</p>}
+            {r.customer_auth_id && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                <ReportButton targetType="customer" targetId={r.customer_auth_id} label="Report this request" compact />
+                <BlockButton targetAuthId={r.customer_auth_id} label="customer" />
+              </div>
+            )}
           </>
         )}
       </div>

@@ -905,6 +905,8 @@ export const customRequestsAPI = {
   accept: (id, aid) => api.post(`/custom-requests/${id}/applications/${aid}/accept`, {}),
   decline: (id, aid) => api.post(`/custom-requests/${id}/applications/${aid}/decline`, {}),
   close: (id) => api.post(`/custom-requests/${id}/close`, {}),
+  extend: (id) => api.post(`/custom-requests/${id}/extend`, {}),
+  bookOffer: (aid) => api.post(`/event-quotes/from-custom/${aid}`, {}),
   messages: (aid) => api.get(`/custom-requests/applications/${aid}/messages`),
   sendMessage: (aid, body) => api.post(`/custom-requests/applications/${aid}/messages`, { body }),
 };
