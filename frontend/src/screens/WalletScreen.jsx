@@ -8,11 +8,11 @@ import { Label } from "@/components/ui/label";
 import { 
   ArrowLeft, Wallet, Plus, ArrowUpRight, ArrowDownLeft, 
   Clock, CheckCircle, Loader2, RefreshCcw,
-  Lock, TrendingUp, CreditCard, Banknote, Building2, AlertCircle
+  Lock, TrendingUp, CreditCard, Banknote, Building2, AlertCircle, Gift
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
-import { walletsAPI, paymentsAPI, withdrawalsAPI, providersAPI, payoutAPI } from "@/services/api";
+import { walletsAPI, paymentsAPI, withdrawalsAPI, providersAPI, payoutAPI, tipsAPI } from "@/services/api";
 import PayoutAccountDialog from "@/components/PayoutAccountDialog";
 import { settingsAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -69,6 +69,11 @@ export default function WalletScreen() {
     total_balance: 0
   });
   const [transactions, setTransactions] = useState([]);
+  const [tipsIn, setTipsIn] = useState(null);
+  useEffect(() => {
+    if (!isProvider) return;
+    tipsAPI.received().then((r) => setTipsIn(r.data)).catch(() => setTipsIn({ total: 0, tips: [] }));
+  }, [isProvider]);
   const [withdrawalRequests, setWithdrawalRequests] = useState([]);
   // Provider earnings summary (only used when isProvider)
   const [earnings, setEarnings] = useState({
@@ -567,6 +572,26 @@ export default function WalletScreen() {
                   </div>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tips received (providers) */}
+        {isProvider && tipsIn && (
+          <Card data-testid="tips-received-card">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium flex items-center gap-2">
+                <Gift className="h-4 w-4 text-pink-500" />
+                Tips received · {CURRENCY}{Number(tipsIn.total || 0).toLocaleString()}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {tipsIn.tips.length === 0 ? <p className="text-sm text-gray-500">No tips yet. Customers can tip after a completed booking or job. Tips are not charged commission.</p> : tipsIn.tips.slice(0, 8).map((t) => (
+                <div key={t.id} className="rounded-lg border p-2 text-sm" data-testid="tip-row">
+                  <div className="flex justify-between"><span className="font-medium">{CURRENCY}{Number(t.amount).toLocaleString()}{t.staff_name ? ` · for ${t.staff_name}` : ""}</span><span className="text-xs text-gray-500">{formatDate(t.created_at)}</span></div>
+                  <p className="text-xs text-gray-600">From {t.customer_name || "a customer"}{t.note ? ` · “${t.note}”` : ""}</p>
+                </div>
+              ))}
             </CardContent>
           </Card>
         )}

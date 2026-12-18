@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   ArrowLeft, Bell, BellOff, Check, CheckCheck, RefreshCcw, 
   Calendar, Wallet, CreditCard, Clock, Loader2,
-  ChevronRight, MessageCircle, Star, AlarmClock, ShoppingBag, CalendarDays } from "lucide-react";
+  ChevronRight, MessageCircle, Star, AlarmClock, ShoppingBag, CalendarDays, Gift } from "lucide-react";
 import { toast } from "sonner";
 import { notificationsAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -97,6 +97,11 @@ const NotificationsScreen = () => {
       return;
     }
 
+    if (type === "tip") {
+      navigate("/wallet");
+      return;
+    }
+
     // Event quotes → the request page, scrolled to and highlighting that quote
     if (type === "event_quote") {
       navigate(meta.quote_id ? `/event-requests?quote=${meta.quote_id}${meta.chat ? "&chat=1" : ""}` : "/event-requests");
@@ -182,6 +187,8 @@ const NotificationsScreen = () => {
         return <ShoppingBag className="h-5 w-5" />;
       case "event_quote":
         return <CalendarDays className="h-5 w-5" />;
+      case "tip":
+        return <Gift className="h-5 w-5" />;
       default:
         return <Bell className="h-5 w-5" />;
     }

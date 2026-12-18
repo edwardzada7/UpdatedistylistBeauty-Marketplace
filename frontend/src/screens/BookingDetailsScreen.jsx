@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import RescheduleCard from "@/components/RescheduleCard";
 import { useAuth } from "@/contexts/AuthContext";
 import CreatorProject from "@/components/CreatorProject";
-import { bookingsAPI, paymentsAPI, reviewsAPI } from "@/services/api";
+import { bookingsAPI, paymentsAPI, reviewsAPI, tipsAPI } from "@/services/api";
 import { CURRENCY } from "@/utils/constants";
 import BottomNavigation, { BottomNavSpacer } from "@/components/BottomNavigation";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -19,6 +19,7 @@ import SafetyPanel, { inSafetyWindow } from "@/components/SafetyPanel";
 import SessionProgress from "@/components/SessionProgress";
 import { sessionState, SESSION_BADGE } from "@/utils/sessionStatus";
 import { PlacedAt } from "@/components/LiveClock";
+import TipDialog from "@/components/TipDialog";
 import {
   ArrowLeft,
   Calendar,
@@ -69,6 +70,12 @@ const BookingDetailsScreen = () => {
   // Review state
   const [existingReview, setExistingReview] = useState(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [tipSent, setTipSent] = useState(false);
+  useEffect(() => {
+    if (isProvider || !booking?.id || booking.status !== "completed") return;
+    tipsAPI.info({ booking_id: booking.id }).then((r) => setTipSent(!!r.data?.already)).catch(() => {});
+  }, [isProvider, booking?.id, booking?.status]);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -856,7 +863,18 @@ const BookingDetailsScreen = () => {
         </Card>
 
         {/* Review Section - Phase 3 */}
-        {booking.status === "completed" && (
+        {booking.status === "completed" && (<>
+          {!isProvider && (
+            <Card data-testid="tip-section" className="mb-4">
+              <CardContent className="py-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-medium text-sm">{tipSent ? "Tip sent. Thank you!" : "Loved the service?"}</p>
+                  {!tipSent && <p className="text-xs text-gray-500">Tips are optional and go 100% to your provider. You can add a note.</p>}
+                </div>
+                {!tipSent && <Button size="sm" onClick={() => setTipOpen(true)} data-testid="tip-button">Say thanks with a tip</Button>}
+              </CardContent>
+            </Card>
+          )}
           <Card data-testid="review-section">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2">
@@ -935,8 +953,10 @@ const BookingDetailsScreen = () => {
               )}
             </CardContent>
           </Card>
-        )}
+        </>)}
       </div>
+
+      {!isProvider && booking.status === "completed" && <TipDialog open={tipOpen} onOpenChange={setTipOpen} bookingId={booking.id} total={Number(booking.total_amount) || 0} onSent={() => setTipSent(true)} />}
 
       {/* Review Modal */}
       {showReviewModal && (

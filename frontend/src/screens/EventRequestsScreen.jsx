@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, PartyPopper } from "lucide-react";
+import TipDialog from "@/components/TipDialog";
+import { tipsAPI } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -98,6 +100,13 @@ function addToCalendar(q) {
 
 function Payments({ q, planner, reload }) {
   const { userData } = useAuth();
+  const [tipOpen, setTipOpen] = useState(false);
+  const [tipSent, setTipSent] = useState(false);
+  const jobDoneForTip = !!q.delivered_at || (rows || []).some((r) => r.status === "released");
+  useEffect(() => {
+    if (planner || !jobDoneForTip) return;
+    tipsAPI.info({ quote_id: q.id }).then((r) => setTipSent(!!r.data?.already)).catch(() => {});
+  }, [planner, jobDoneForTip, q.id]);
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(null);
   const load = useCallback(async () => {
@@ -135,6 +144,7 @@ function Payments({ q, planner, reload }) {
   };
   if (!rows || rows.length === 0) return null;
   const anyPaid = rows.some((r) => r.status === "paid");
+  const jobDone = !!q.delivered_at || rows.some((r) => r.status === "released");
   const pct = Number(rows[0]?.commission_percent ?? 7);
   return (
     <div className="mt-3 rounded-lg border p-3 space-y-2" data-testid="event-payments">
@@ -156,9 +166,12 @@ function Payments({ q, planner, reload }) {
       ) : anyPaid && q.auto_release_at ? (
         <p className="text-xs text-gray-500">If the client does nothing, held payments are released to the planner on {fmtDate(q.auto_release_at)}.</p>
       ) : null}
+      {!planner && jobDone && <TipDialog open={tipOpen} onOpenChange={setTipOpen} quoteId={q.id} total={Number(q.quote_amount) || 0} onSent={() => setTipSent(true)} />}
       <div className="flex flex-wrap gap-2 pt-1">
         {planner && !q.delivered_at && anyPaid && <Button size="sm" disabled={busy === "deliver"} onClick={markDelivered} data-testid="event-mark-delivered">Mark event as delivered</Button>}
         {!planner && anyPaid && !q.disputed_at && <Button size="sm" variant="ghost" className="text-red-600" disabled={busy === "dispute"} onClick={reportProblem} data-testid="event-report-problem">Report a problem</Button>}
+        {!planner && jobDone && !tipSent && <Button size="sm" variant="outline" onClick={() => setTipOpen(true)} data-testid="event-tip">Say thanks with a tip</Button>}
+        {!planner && jobDone && tipSent && <span className="text-xs text-green-700 self-center">Tip sent. Thank you!</span>}
         {q.event_date && <Button size="sm" variant="ghost" onClick={() => addToCalendar(q)} data-testid="event-add-calendar">Add to calendar</Button>}
       </div>
     </div>
