@@ -893,6 +893,13 @@ export const shopBundlesAPI = {
 };
 
 // Custom requests: a customer posts a job with a mood board, relevant providers apply, they chat, the customer accepts.
+export const tipsAPI = {
+  info: (params) => api.get("/tips/info", { params }),
+  send: (body) => api.post("/tips", body),
+  received: () => api.get("/tips/received"),
+  sent: () => api.get("/tips/sent"),
+};
+
 export const customRequestsAPI = {
   create: (body) => api.post("/custom-requests", body),
   mine: () => api.get("/custom-requests/mine"),

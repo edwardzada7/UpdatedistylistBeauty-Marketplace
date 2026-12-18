@@ -12407,6 +12407,12 @@ try:
         logging.warning(f"event quote routes not loaded: {e}")
 
     try:
+        from tip_routes import register_tip_routes
+        register_tip_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"tip routes not loaded: {e}")
+
+    try:
         from custom_request_routes import register_custom_request_routes
         register_custom_request_routes(api_router, supabase)
     except Exception as e:

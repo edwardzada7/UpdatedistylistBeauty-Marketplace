@@ -42,9 +42,11 @@ export const SCREEN_GUIDES = [
   ] },
   { match: /^\/bookings\/[^/]+$/, name: "Booking details", steps: [
     s("calendar", "Your booking", "See the time, price and status. You can message the provider, reschedule or cancel here."),
+    s("wallet", "Say thanks with a tip", "After a completed booking you can send an optional tip from your wallet. 100% goes to the provider. Add a note, and if the business has several staff, say who it is for."),
     s("shield", "SOS and check-in", "Around the appointment time the SOS button appears here. It alerts your emergency contact. You are also told when the provider checks in with I have arrived."),
   ] },
   { match: /^\/(user\/)?wallet$/, name: "Wallet", steps: [
+    s("wallet", "Tips", "Providers see tips from happy customers under Tips received, with the note and who it is for. Tips are not charged commission."),
     s("wallet", "Your wallet", "See your balance and history. Top up to pay faster. Refunds and withdrawals are checked by our team, then sent to your bank."),
   ] },
   { match: /^\/(user\/)?(providers|stylists)$|^\/user\/services$|^\/services$/, name: "Find providers", steps: [
