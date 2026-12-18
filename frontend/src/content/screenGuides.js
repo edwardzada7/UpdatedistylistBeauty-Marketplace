@@ -47,6 +47,7 @@ export const SCREEN_GUIDES = [
   ] },
   { match: /^\/(user\/)?wallet$/, name: "Wallet", steps: [
     s("wallet", "Tips", "Providers see tips from happy customers under Tips received, with the note and who it is for. Tips are not charged commission."),
+    s("wallet", "Earnings statement", "Providers can see each month's sales, iStylist's fee, any VAT on that fee and what they received, and download it as a CSV for their records."),
     s("wallet", "Your wallet", "See your balance and history. Top up to pay faster. Refunds and withdrawals are checked by our team, then sent to your bank."),
   ] },
   { match: /^\/(user\/)?(providers|stylists)$|^\/user\/services$|^\/services$/, name: "Find providers", steps: [

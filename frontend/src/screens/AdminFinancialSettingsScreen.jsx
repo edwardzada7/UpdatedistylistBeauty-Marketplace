@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Loader2, Save, Settings as SettingsIcon, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { settingsAPI } from "@/services/api";
+import { Switch } from "@/components/ui/switch";
 import { ADMIN_KEY_STORAGE } from "@/constants/adminAuth";
 import { currencySymbol } from "@/utils/money";
 
@@ -25,6 +26,11 @@ export default function AdminFinancialSettingsScreen() {
   const [shopCommissionPercentage, setShopCommissionPercentage] = useState("0");
   const [feeFlat, setFeeFlat] = useState("0");
   const [bookingCommission, setBookingCommission] = useState("0");
+  const [vatEnabled, setVatEnabled] = useState(false);
+  const [vatPercentage, setVatPercentage] = useState("7.5");
+  const [vatMode, setVatMode] = useState("inclusive");
+  const [summaryMonth, setSummaryMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [summary, setSummary] = useState(null);
 
   useEffect(() => {
     if (!adminKey) {
@@ -42,6 +48,9 @@ export default function AdminFinancialSettingsScreen() {
       setFeeFlat(String(wf.fee_flat ?? 0));
       setBookingCommission(String(wf.booking_commission_percentage ?? 0));
       setMinWithdrawal(String(wf.min_withdrawal ?? 0));
+      setVatEnabled(!!wf.vat_enabled);
+      setVatPercentage(String(wf.vat_percentage ?? 7.5));
+      setVatMode(wf.vat_mode === "added" ? "added" : "inclusive");
       setMaxWithdrawal(wf.max_withdrawal == null ? "" : String(wf.max_withdrawal));
       setShopCommissionPercentage(String(res.data?.shop?.commission_percentage ?? wf.shop_commission_percentage ?? 0));
     } catch (err) {
@@ -57,6 +66,12 @@ export default function AdminFinancialSettingsScreen() {
   }, [adminKey, navigate]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!adminKey) return;
+    setSummary(null);
+    settingsAPI.feesSummary(adminKey, summaryMonth).then((r) => setSummary(r.data)).catch(() => setSummary({ error: true }));
+  }, [adminKey, summaryMonth]);
 
   const handleSave = async () => {
     const feePct = parseFloat(feePercentage);
@@ -94,6 +109,11 @@ export default function AdminFinancialSettingsScreen() {
       toast.error("Shop commission percentage must be between 0 and 100");
       return;
     }
+    const vatPct = parseFloat(vatPercentage);
+    if (isNaN(vatPct) || vatPct < 0 || vatPct > 30) {
+      toast.error("VAT rate must be between 0 and 30");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -105,6 +125,9 @@ export default function AdminFinancialSettingsScreen() {
         max_withdrawal: maxW,
         enabled: true,
         shop_commission_percentage: shopPct,
+        vat_enabled: vatEnabled,
+        vat_percentage: vatPct,
+        vat_mode: vatMode,
       });
       toast.success("Financial settings saved");
       await load();
@@ -137,6 +160,19 @@ export default function AdminFinancialSettingsScreen() {
   const minW = num(minWithdrawal);
   const maxW = num(maxWithdrawal);
   const money = (n) => `${CURRENCY}${n.toLocaleString()}`;
+
+  // Same maths as the backend (vat_fees.compute_fee): VAT only ever applies to iStylist's fee
+  const vatRate = num(vatPercentage) / 100;
+  const exFee = Math.round(previewGross * (bookingPct / 100) * 100) / 100;
+  const exVat = vatEnabled && exFee > 0 && vatRate > 0
+    ? Math.round((vatMode === "added" ? exFee * vatRate : (exFee * vatRate) / (1 + vatRate)) * 100) / 100
+    : 0;
+  const exProvider = Math.max(0, Math.round((previewGross - exFee - (vatMode === "added" ? exVat : 0)) * 100) / 100);
+  const shiftMonth = (delta) => {
+    const [y, m] = summaryMonth.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setSummaryMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -299,6 +335,65 @@ export default function AdminFinancialSettingsScreen() {
                     </>
                   )}
                 </Button>
+              </CardContent>
+            </Card>
+
+            <Card data-testid="vat-settings-card">
+              <CardHeader>
+                <CardTitle className="text-base">VAT on iStylist fees</CardTitle>
+                <CardDescription>
+                  VAT applies only to iStylist's own commission, never to the provider's price, and customers keep paying the listed price. Off by default. Please confirm your VAT status and treatment with an accountant before switching it on.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="vat-enabled">Charge VAT on the iStylist fee</Label>
+                  <Switch id="vat-enabled" checked={vatEnabled} onCheckedChange={setVatEnabled} data-testid="vat-enabled" />
+                </div>
+                <div>
+                  <Label htmlFor="vat-rate">VAT rate (%)</Label>
+                  <Input id="vat-rate" type="number" min="0" max="30" step="0.1" value={vatPercentage} onChange={(e) => setVatPercentage(e.target.value)} disabled={!vatEnabled} className="max-w-[140px]" data-testid="vat-rate" />
+                </div>
+                <div className="space-y-2" role="radiogroup" aria-label="How VAT is applied">
+                  <label className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input type="radio" name="vat-mode" checked={vatMode === "inclusive"} onChange={() => setVatMode("inclusive")} disabled={!vatEnabled} className="mt-1" />
+                    <span><b>Fee already includes VAT.</b> The provider still receives the price minus the commission. iStylist keeps the commission minus the VAT.</span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input type="radio" name="vat-mode" checked={vatMode === "added"} onChange={() => setVatMode("added")} disabled={!vatEnabled} className="mt-1" />
+                    <span><b>Add VAT on top of the fee.</b> VAT is charged on the commission and taken from the provider as well.</span>
+                  </label>
+                </div>
+                <div className="rounded-lg bg-gray-50 p-3 text-sm space-y-1" data-testid="vat-example">
+                  <p className="font-medium">Example: a {money(previewGross)} booking at {bookingPct}% commission</p>
+                  <p>iStylist fee: {money(exFee)}</p>
+                  <p>VAT on the fee: {vatEnabled ? money(exVat) : "not charged"}{vatEnabled && exVat > 0 ? (vatMode === "added" ? " (extra, taken from the provider)" : " (included in the fee)") : ""}</p>
+                  <p className="font-semibold">Provider receives: {money(exProvider)}</p>
+                </div>
+                <p className="text-xs text-gray-500">Press Save Settings above to apply. Only payouts made after you save use the new setting.</p>
+              </CardContent>
+            </Card>
+
+            <Card data-testid="fees-summary-card">
+              <CardHeader>
+                <CardTitle className="text-base">Fees and VAT summary</CardTitle>
+                <CardDescription>iStylist fees earned and VAT to remit, from completed bookings and released job payments.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => shiftMonth(-1)}>Previous</Button>
+                  <span className="font-medium" data-testid="summary-month">{summaryMonth}</span>
+                  <Button variant="outline" size="sm" onClick={() => shiftMonth(1)}>Next</Button>
+                </div>
+                {summary === null ? <Loader2 className="h-5 w-5 animate-spin" /> : summary.error ? <p className="text-gray-500">Could not load the summary.</p> : (
+                  <div className="space-y-1">
+                    <p>Bookings: {summary.bookings.count} completed · fees {money(summary.bookings.fees)} · VAT {money(summary.bookings.vat)}</p>
+                    <p>Jobs and events: {summary.jobs.count} payments · fees {money(summary.jobs.fees)} · VAT {money(summary.jobs.vat)}</p>
+                    <p className="font-semibold pt-1">Total fees: {money(summary.total_fees)}</p>
+                    <p className="font-semibold">VAT to remit: {money(summary.total_vat)}</p>
+                    {!summary.settings?.vat_enabled && summary.total_vat === 0 ? <p className="text-xs text-gray-500">VAT is switched off, so none was recorded.</p> : null}
+                  </div>
+                )}
               </CardContent>
             </Card>
 

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, PartyPopper } from "lucide-react";
 import TipDialog from "@/components/TipDialog";
+import YouReceiveHint from "@/components/YouReceiveHint";
 import { tipsAPI } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -197,6 +198,7 @@ function QuoteForm({ q, onDone }) {
         <Input type="number" min="0" placeholder="Total price (₦)" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <Input type="number" min="0" max="100" placeholder="Deposit %" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
       </div>
+      <YouReceiveHint amount={amount} kind="job" />
       <Textarea rows={2} maxLength={1500} placeholder="What is included, payment plan, validity" value={note} onChange={(e) => setNote(e.target.value)} />
       <Button size="sm" onClick={send} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : q.status === "quoted" ? "Update quote" : "Send quote"}</Button>
     </div>
