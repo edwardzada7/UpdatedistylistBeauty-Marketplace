@@ -20,6 +20,7 @@ export default function CustomRequestNewScreen() {
   const categories = useMemo(() => Object.values(SERVICE_CATALOG), []);
   const [catId, setCatId] = useState(categories[0]?.id || "");
   const [svc, setSvc] = useState(null);
+  const [sub, setSub] = useState(null);
   const [f, setF] = useState({ title: "", details: "", budget: "", needed_by: "" });
   const [loc, setLoc] = useState({});
   const [media, setMedia] = useState([]);
@@ -29,12 +30,13 @@ export default function CustomRequestNewScreen() {
 
   const submit = async () => {
     if (!svc) return toast.error("Choose the service you need");
+    if (svc.subs.length > 0 && !sub) return toast.error("Choose exactly what you need from the list");
     if (f.title.trim().length < 3) return toast.error("Give your request a short title");
     if (!loc.area_id) return toast.error("Choose your area from the list");
     setBusy(true);
     try {
       const r = await customRequestsAPI.create({
-        service_id: svc.id, service_name: svc.name, category_id: catId, title: f.title.trim(), details: f.details.trim() || null,
+        service_id: svc.id, service_name: sub ? `${svc.name} · ${sub.name}`.slice(0, 120) : svc.name, category_id: catId, title: f.title.trim(), details: f.details.trim() || null,
         area_id: loc.area_id, address: (loc.location_address || "").trim() || null, budget: f.budget ? Number(f.budget) : null, needed_by: f.needed_by || null, media,
       });
       const n = r.data?.matched ?? 0;
@@ -59,15 +61,25 @@ export default function CustomRequestNewScreen() {
           <p className="text-sm font-medium">1. What do you need?</p>
           <div className="flex flex-wrap gap-2">
             {categories.map((c) => (
-              <button key={c.id} type="button" onClick={() => { setCatId(c.id); setSvc(null); }} className={`rounded-full border px-3 py-1 text-sm ${catId === c.id ? "bg-purple-600 text-white border-purple-600" : "bg-white"}`}>{c.icon} {c.name}</button>
+              <button key={c.id} type="button" onClick={() => { setCatId(c.id); setSvc(null); setSub(null); }} className={`rounded-full border px-3 py-1 text-sm ${catId === c.id ? "bg-purple-600 text-white border-purple-600" : "bg-white"}`}>{c.icon} {c.name}</button>
             ))}
           </div>
           <div className="flex flex-wrap gap-2" data-testid="custom-service-chips">
             {services.map((s) => (
-              <button key={s.id} type="button" onClick={() => setSvc({ id: s.id, name: s.name })} className={`rounded-full border px-3 py-1 text-sm ${svc?.id === s.id ? "bg-pink-600 text-white border-pink-600" : "bg-gray-50"}`}>{s.icon} {s.name}</button>
+              <button key={s.id} type="button" onClick={() => { setSvc({ id: s.id, name: s.name, subs: s.subServices || [] }); setSub(null); }} className={`rounded-full border px-3 py-1 text-sm ${svc?.id === s.id ? "bg-pink-600 text-white border-pink-600" : "bg-gray-50"}`}>{s.icon} {s.name}</button>
             ))}
           </div>
-          {svc && <p className="text-xs text-green-700">Selected: {svc.name}</p>}
+          {svc && svc.subs.length > 0 && (
+            <div data-testid="custom-sub-chips">
+              <p className="text-xs text-gray-600 mb-1">What exactly? (same list providers use to add their services)</p>
+              <div className="flex flex-wrap gap-2">
+                {svc.subs.map((x) => (
+                  <button key={x.id} type="button" onClick={() => setSub({ id: x.id, name: x.name })} className={`rounded-full border px-3 py-1 text-sm ${sub?.id === x.id ? "bg-green-600 text-white border-green-600" : "bg-white"}`}>{x.name}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {svc && <p className="text-xs text-green-700">Selected: {svc.name}{sub ? ` · ${sub.name}` : ""}</p>}
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
