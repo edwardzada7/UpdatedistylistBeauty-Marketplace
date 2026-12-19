@@ -512,13 +512,14 @@ def register_event_quote_routes(api_router: APIRouter, supabase: Any, commission
         except Exception:  # noqa: BLE001
             kyc = {}
         try:
-            acct = {a["auth_id"] for a in (supabase.table("payout_accounts").select("auth_id").in_("auth_id", ids).execute().data or [])}
+            acct = {a["auth_id"]: a for a in (supabase.table("payout_accounts").select("auth_id, bank_name, account_number, account_name, name_match").in_("auth_id", ids).execute().data or [])}
         except Exception:  # noqa: BLE001
-            acct = set()
+            acct = {}
         for g in out:
             g["planner"] = nm.get(g["provider_auth_id"]) or "Planner"
             g["kyc_status"] = kyc.get(g["provider_auth_id"], "none")
             g["has_payout_account"] = g["provider_auth_id"] in acct
+            g["payout_account"] = acct.get(g["provider_auth_id"])  # shown to admin so payouts can be made by hand
             g["other_open_disputes"] = disputed_by.get(g["provider_auth_id"], 0)
         return sorted(out, key=lambda g: -g["total"])
 

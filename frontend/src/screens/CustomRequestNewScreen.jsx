@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
@@ -9,10 +9,14 @@ import LocationPicker from "@/components/LocationPicker";
 import MoodBoardPicker from "@/components/MoodBoardPicker";
 import { SERVICE_CATALOG } from "@/utils/constants";
 import { customRequestsAPI } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
 
 /** Customer: describe a job, attach a mood board, and send it to every provider who offers that service. */
 export default function CustomRequestNewScreen() {
   const navigate = useNavigate();
+  const { isProvider } = useAuth();
+  // Providers answer requests; only customers post them.
+  useEffect(() => { if (isProvider) navigate("/custom-requests", { replace: true }); }, [isProvider, navigate]);
   const categories = useMemo(() => Object.values(SERVICE_CATALOG), []);
   const [catId, setCatId] = useState(categories[0]?.id || "");
   const [svc, setSvc] = useState(null);
