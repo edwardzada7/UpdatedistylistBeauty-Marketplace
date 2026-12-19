@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import api, { bookingsAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { scopeGameToUser } from "@/games/accountScope";
 import { STYLIST_RUNNER_HTML } from "@/games/stylistRunnerHtml";
 import { STYLIST_MATCH_HTML } from "@/games/stylistMatchHtml";
 import { STYLIST_MEMORY_HTML } from "@/games/stylistMemoryHtml";
@@ -123,7 +124,7 @@ export default function PlayScreen() {
         </div>
       )}
       {g ? (
-        <iframe ref={frame} key={g.id} title={g.title} srcDoc={g.html} sandbox="allow-scripts allow-same-origin" className="w-full flex-1 border-0" data-testid={`game-${g.id}`} />
+        <iframe ref={frame} key={`${g.id}-${userData?.auth_id || "guest"}`} title={g.title} srcDoc={scopeGameToUser(g.html, userData?.auth_id)} sandbox="allow-scripts allow-same-origin" className="w-full flex-1 border-0" data-testid={`game-${g.id}`} />
       ) : board ? (
         <div className="mx-auto w-full max-w-md overflow-y-auto"><Leaderboard game={board} /></div>
       ) : (
