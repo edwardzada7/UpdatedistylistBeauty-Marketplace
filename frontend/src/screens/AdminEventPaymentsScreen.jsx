@@ -72,6 +72,9 @@ export default function AdminEventPaymentsScreen() {
                   KYC: <b className={g.kyc_status === "verified" ? "text-green-700" : "text-amber-700"}>{g.kyc_status}</b> · Payout account: <b className={g.has_payout_account ? "text-green-700" : "text-red-600"}>{g.has_payout_account ? "added" : "missing"}</b>
                   {g.other_open_disputes > 0 ? <span className="text-red-600"> · {g.other_open_disputes} other open complaint(s)</span> : null}
                 </p>
+                {g.payout_account && (
+                  <p className="text-xs text-gray-800 mt-1" data-testid="admin-payout-account">Pay to: <b>{g.payout_account.bank_name}</b> · {g.payout_account.account_number} · {g.payout_account.account_name}{g.payout_account.name_match === false ? <span className="text-red-600"> (name differs from KYC)</span> : null}</p>
+                )}
               </div>
               <Button size="sm" disabled={busy === g.provider_auth_id} onClick={() => settle(g)} data-testid="settle-planner">Settle</Button>
             </div>

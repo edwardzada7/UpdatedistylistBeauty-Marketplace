@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { customRequestsAPI } from "@/services/api";
+import PayoutAccountDialog from "@/components/PayoutAccountDialog";
 
 const money = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const APP_LABEL = { applied: "Offer sent", accepted: "Accepted", declined: "Not chosen", withdrawn: "Withdrawn" };
@@ -30,6 +31,7 @@ export default function CustomRequestsScreen() {
   const [tab, setTab] = useState(isProvider ? "inbox" : "mine");
   const [rows, setRows] = useState(null);
   const [meta, setMeta] = useState({});
+  const [payoutOpen, setPayoutOpen] = useState(false);
 
   const load = useCallback(async () => {
     setRows(null);
@@ -41,14 +43,14 @@ export default function CustomRequestsScreen() {
   }, [tab]);
   useEffect(() => { load(); }, [load]);
 
-  const tabs = isProvider ? [["inbox", "Requests for you"], ["applied", "My offers"], ["mine", "My requests"]] : [["mine", "My requests"]];
+  const tabs = isProvider ? [["inbox", "Requests for you"], ["applied", "My offers"]] : [["mine", "My requests"]];
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
       <div className="max-w-2xl mx-auto p-4" data-testid="custom-requests">
         <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-gray-600 mb-3"><ArrowLeft className="h-4 w-4" /> Back</button>
         <div className="flex items-center justify-between gap-2 mb-1">
           <h1 className="text-xl font-bold">Custom requests</h1>
-          <Button size="sm" onClick={() => navigate("/custom-request/new")} data-testid="custom-new"><Plus className="h-4 w-4 mr-1" /> New request</Button>
+          {!isProvider && <Button size="sm" onClick={() => navigate("/custom-request/new")} data-testid="custom-new"><Plus className="h-4 w-4 mr-1" /> New request</Button>}
         </div>
         <p className="text-sm text-gray-600 mb-4">{isProvider ? "Customers post what they need. Apply with your price, chat, and get chosen." : "Post what you need and providers send you offers. Chat with them, then accept the ones you like."}</p>
         {tabs.length > 1 && (
@@ -59,9 +61,10 @@ export default function CustomRequestsScreen() {
         {isProvider && tab === "inbox" && meta.has_payout_account === false && (
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="payout-needed">
             Add your payout account details before you apply. Payments are paid out to that account.
-            <div className="mt-2"><Button size="sm" onClick={() => navigate("/wallet")}>Add account details</Button></div>
+            <div className="mt-2"><Button size="sm" onClick={() => setPayoutOpen(true)}>Add account details</Button></div>
           </div>
         )}
+        <PayoutAccountDialog open={payoutOpen} onOpenChange={setPayoutOpen} current={null} onSaved={() => { setPayoutOpen(false); load(); }} />
         {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
           <p className="text-center text-gray-500 mt-10">
             {tab === "inbox" ? (meta.services?.length ? "No open requests for your services right now." : "Switch on services in My Services to see requests for them.")

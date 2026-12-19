@@ -10,6 +10,7 @@ import ReportButton from "@/components/ReportButton";
 import BlockButton from "@/components/BlockButton";
 import { customRequestsAPI } from "@/services/api";
 import YouReceiveHint from "@/components/YouReceiveHint";
+import PayoutAccountDialog from "@/components/PayoutAccountDialog";
 
 const money = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const errText = (e, fallback) => { const d = e?.response?.data?.detail; return typeof d === "string" ? d : fallback; };
@@ -117,6 +118,7 @@ export default function CustomRequestDetailScreen() {
   const [sp] = useSearchParams();
   const openChat = sp.get("chat") === "1";
   const [data, setData] = useState(null);
+  const [payoutOpen, setPayoutOpen] = useState(false);
   const [busy, setBusy] = useState(null);
   const [form, setForm] = useState({ price: "", message: "" });
   const [media, setMedia] = useState([]);
@@ -203,7 +205,8 @@ export default function CustomRequestDetailScreen() {
             {data.has_payout_account === false && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="payout-needed">
                 Add your payout account details before you apply.
-                <div className="mt-2"><Button size="sm" onClick={() => navigate("/wallet")}>Add account details</Button></div>
+                <div className="mt-2"><Button size="sm" onClick={() => setPayoutOpen(true)}>Add account details</Button></div>
+                <PayoutAccountDialog open={payoutOpen} onOpenChange={setPayoutOpen} current={null} onSaved={() => { setPayoutOpen(false); load(); }} />
               </div>
             )}
             {mine && !showForm && (

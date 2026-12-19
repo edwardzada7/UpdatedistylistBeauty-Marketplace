@@ -164,6 +164,8 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
     @api_router.post("/custom-requests", status_code=201)
     def create_request(body: RequestBody, authorization: Optional[str] = Header(None)):
         u = me(authorization)
+        if str(u.get("role") or "").lower() in ("provider", "stylist", "event_planner", "planner", "admin"):
+            raise HTTPException(status_code=403, detail="Custom requests are for customers. Providers respond to them from Requests for you.")
         guard(body.title, body.details)
         if not body.area_id:
             raise HTTPException(status_code=422, detail="Choose your area from the list")
