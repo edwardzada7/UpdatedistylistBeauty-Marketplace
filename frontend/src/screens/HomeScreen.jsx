@@ -204,7 +204,7 @@ const HomeScreen = () => {
           <p className="text-gray-600 mb-3">
             {APP_TAGLINE}
           </p>
-          <div className="mb-4"><LocationChip areaId={userData?.area_id} /></div>
+          <div className="mb-4"><LocationChip areaId={userData?.area_id} address={userData?.location_address} /></div>
           <form
             onSubmit={(e) => { e.preventDefault(); const q = aiQuery.trim(); if (q.length >= 2) navigate(`/providers?ai=${encodeURIComponent(q)}`); }}
             className="mx-auto mb-6 flex max-w-xl gap-2"

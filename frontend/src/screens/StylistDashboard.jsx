@@ -288,7 +288,7 @@ const StylistDashboard = () => {
             <PersonAvatar id={userData?.id} authId={userData?.auth_id} src={avatarOf(providerData) || avatarOf(userData)} name={displayName} size={80} className="ring-2 ring-white/40" self />
             <div className="flex-1">
               <h2 className="text-2xl font-bold">{displayName} <ProBadge pro={isPro} size="md" /> <CertifiedBadge certified={certified} size="md" /></h2>
-              <div className="mt-1"><LocationChip areaId={userData?.area_id} tone="light" /></div>
+              <div className="mt-1"><LocationChip areaId={userData?.area_id} address={userData?.location_address} tone="light" /></div>
               <div className="flex items-center gap-2 mt-1 flex-wrap">
                 {providerData?.is_verified && (
                   <Badge className="bg-green-500/20 text-green-100 border-green-300/30">
@@ -309,7 +309,7 @@ const StylistDashboard = () => {
                   </Badge>
                 )}
               </div>
-              {providerData?.location && (
+              {providerData?.location && !userData?.location_address && !userData?.area_id && (
                 <p className="text-purple-100 text-sm mt-2 flex items-center gap-1">
                   <MapPin className="h-3 w-3" />
                   {providerData.location}
