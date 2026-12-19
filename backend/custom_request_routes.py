@@ -28,7 +28,8 @@ class MediaItem(BaseModel):
 
 class RequestBody(BaseModel):
     service_id: str = Field(..., min_length=2, max_length=100)
-    service_name: Optional[str] = Field(default=None, max_length=120)
+    service_name: Optional[str] = Field(default=None, max_length=600)
+    service_ids: Optional[List[str]] = None  # every service asked for (first = service_id)
     category_id: Optional[str] = Field(default=None, max_length=100)
     title: str = Field(..., min_length=3, max_length=90)
     details: Optional[str] = Field(default=None, max_length=2000)
@@ -123,9 +124,15 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             return []
         return sorted({r["service_id"] for r in rows if r.get("service_id")})
 
-    def matching_providers(service_id: str, exclude: str) -> list:
+    def req_services(r: dict) -> list:
+        return list(dict.fromkeys([r.get("service_id")] + list(r.get("service_ids") or [])))
+
+    def offers_request(r: dict, mine_ids: list) -> bool:
+        return any(x in mine_ids for x in req_services(r) if x)
+
+    def matching_providers(service_ids: list, exclude: str) -> list:
         try:
-            ps = supabase.table("provider_services").select("provider_id").eq("service_id", service_id).eq("is_active", True).execute().data or []
+            ps = supabase.table("provider_services").select("provider_id").in_("service_id", service_ids).eq("is_active", True).execute().data or []
             ids = list({p["provider_id"] for p in ps})
             if not ids:
                 return []
@@ -179,17 +186,19 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
                 datetime.fromisoformat(body.needed_by)
             except ValueError:
                 raise HTTPException(status_code=422, detail="Use the date format YYYY-MM-DD")
+        all_ids = list(dict.fromkeys([body.service_id] + [x.strip() for x in (body.service_ids or []) if x and x.strip()]))[:10]
         row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "category_id": body.category_id, "service_id": body.service_id,
                "service_name": body.service_name, "title": body.title.strip(), "details": (body.details or "").strip() or None,
                "area": area_label, "area_id": body.area_id, "address": (body.address or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
                "media": _clean_media(body.media),
+               **({"service_ids": all_ids} if len(all_ids) > 1 else {}),
                "expires_at": (datetime.now(timezone.utc) + timedelta(days=EXPIRY_DAYS)).isoformat()}
         try:
             res = supabase.table("custom_requests").insert(row).execute()
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase95): {exc}")
         created = res.data[0]
-        targets = matching_providers(body.service_id, u["auth_id"])
+        targets = matching_providers(all_ids, u["auth_id"])
         label = body.service_name or "your service"
         for pid in targets:
             notify(pid, f"New request: {created['title'][:60]}", f"A customer needs {label}" + (f" in {created['area']}" if created.get("area") else "") + ". Open it to apply.", {"custom_request_id": created["id"]})
@@ -222,8 +231,13 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         if not services:
             return {"requests": [], "services": [], "has_payout_account": payout}
         try:
-            rows = (supabase.table("custom_requests").select("*").in_("service_id", services).eq("status", "open")
-                    .neq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or [])
+            csv = ",".join(services)
+            try:  # also requests that list one of my services among several (needs phase100)
+                rows = (supabase.table("custom_requests").select("*").or_(f"service_id.in.({csv}),service_ids.ov.{{{csv}}}").eq("status", "open")
+                        .neq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or [])
+            except Exception:  # noqa: BLE001
+                rows = (supabase.table("custom_requests").select("*").in_("service_id", services).eq("status", "open")
+                        .neq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or [])
             rows = [r for r in rows if not _expired(r)]
         except Exception:  # noqa: BLE001
             return {"requests": [], "services": services, "has_payout_account": payout}
@@ -271,7 +285,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
             return {"role": "customer", "request": {**r, "expired": _expired(r)}, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in apps]}
         mine = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
-        offers = r["service_id"] in my_service_ids(u)
+        offers = offers_request(r, my_service_ids(u))
         if not mine and not offers:
             raise HTTPException(status_code=403, detail="This request is not for your services")
         unread = unread_by_app([a["id"] for a in mine], u["auth_id"])
@@ -338,7 +352,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             raise HTTPException(status_code=403, detail="You cannot apply to your own request")
         if r["status"] != "open" or _expired(r):
             raise HTTPException(status_code=409, detail="This request is closed")
-        if r["service_id"] not in my_service_ids(u):
+        if not offers_request(r, my_service_ids(u)):
             raise HTTPException(status_code=403, detail="This request is not for your services")
         if not has_payout_account(u["auth_id"]):
             raise HTTPException(status_code=409, detail="Add your payout account details first (Wallet > Payout account), then apply.")
