@@ -14,7 +14,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
 import requests
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 _banks_cache: Dict[str, Any] = {"at": 0.0, "rows": []}
@@ -28,6 +28,11 @@ def _limit(key: str, per_hour: int):
         raise HTTPException(429, "Too many attempts. Please try again later.")
     arr.append(now)
     _hits[key] = arr
+
+
+def _lazy_admin_key(admin_key: Optional[str] = Header(None, alias="X-ADMIN-KEY")) -> None:
+    from consultation_routes import _admin_key  # imported late to avoid a circular import
+    _admin_key(admin_key)
 
 
 def _tokens(name: str) -> set:
@@ -116,6 +121,38 @@ def register_payout_routes(api_router, supabase, current_auth_id, create_notific
         name = lookup(body.bank_code, body.account_number)
         kn = kyc_name(auth_id)
         return {"account_name": name, "name_match": names_match(name, kn) if kn else None}
+
+    @api_router.get("/admin/payout-accounts")
+    def admin_payout_accounts(q: Optional[str] = Query(None), mismatch: bool = Query(False), limit: int = Query(500, le=2000),
+                              _=Depends(_lazy_admin_key)):
+        """Every saved payout account with the owner's name, role and KYC status (admin only)."""
+        rows = supabase.table("payout_accounts").select("*").limit(limit).execute().data or []
+        ids = [r["auth_id"] for r in rows if r.get("auth_id")]
+        users, kyc = {}, {}
+        if ids:
+            try:
+                users = {u["auth_id"]: u for u in (supabase.table("users").select("auth_id, name, email, role").in_("auth_id", ids).execute().data or [])}
+            except Exception:  # noqa: BLE001
+                users = {}
+            try:
+                kyc = {k["user_auth_id"]: k["status"] for k in (supabase.table("kyc_submissions").select("user_auth_id, status").in_("user_auth_id", ids).execute().data or [])}
+            except Exception:  # noqa: BLE001
+                kyc = {}
+        out = []
+        for r in rows:
+            u = users.get(r.get("auth_id")) or {}
+            out.append({
+                "auth_id": r.get("auth_id"), "name": u.get("name"), "email": u.get("email"), "role": u.get("role"),
+                "bank_name": r.get("bank_name"), "account_number": r.get("account_number"), "account_name": r.get("account_name"),
+                "name_match": r.get("name_match"), "kyc_status": kyc.get(r.get("auth_id"), "none"), "updated_at": r.get("updated_at"),
+            })
+        if mismatch:
+            out = [o for o in out if o["name_match"] is False]
+        if q:
+            n = q.strip().lower()
+            out = [o for o in out if n in " ".join(str(o.get(k) or "") for k in ("name", "email", "bank_name", "account_number", "account_name")).lower()]
+        out.sort(key=lambda o: (o["name"] or "").lower())
+        return out
 
     @api_router.get("/payout/account")
     def get_account(authorization: Optional[str] = Header(None)):

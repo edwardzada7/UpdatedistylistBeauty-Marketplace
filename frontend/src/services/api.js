@@ -543,6 +543,9 @@ export const adminAPI = {
     read: (k, id) => api.post(`/admin/alerts/${id}/read`, {}, withAdminKey(k)),
     readAll: (k) => api.post("/admin/alerts/read-all", {}, withAdminKey(k)),
   },
+  payoutAccounts: {
+    list: (k, params) => api.get(`/admin/payout-accounts${params?.mismatch ? "?mismatch=true" : ""}`, withAdminKey(k)),
+  },
   eventPayments: {
     list: (k, status) => api.get(`/admin/event-payments${status ? `?status=${status}` : ""}`, withAdminKey(k)),
     release: (k, id) => api.post(`/admin/event-payments/${id}/release`, {}, withAdminKey(k)),

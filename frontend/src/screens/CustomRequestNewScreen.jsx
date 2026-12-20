@@ -36,7 +36,7 @@ export default function CustomRequestNewScreen() {
     setBusy(true);
     try {
       const r = await customRequestsAPI.create({
-        service_id: picks[0].svcId, service_ids: [...new Set(picks.map((p) => p.svcId))], service_name: picks.map((p) => (p.subName ? `${p.svcName} · ${p.subName}` : p.svcName)).join(", ").slice(0, 600), category_id: picks[0].catId, title: f.title.trim(), details: f.details.trim() || null,
+        service_id: picks[0].svcId, service_ids: [...new Set(picks.map((p) => p.svcId))], sub_service_ids: picks.filter((p) => p.key.includes(":")).map((p) => p.key), service_name: picks.map((p) => (p.subName ? `${p.svcName} · ${p.subName}` : p.svcName)).join(", ").slice(0, 600), category_id: picks[0].catId, title: f.title.trim(), details: f.details.trim() || null,
         area_id: loc.area_id, address: (loc.location_address || "").trim() || null, budget: f.budget ? Number(f.budget) : null, needed_by: f.needed_by || null, media,
       });
       const n = r.data?.matched ?? 0;

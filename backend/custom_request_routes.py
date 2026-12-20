@@ -30,6 +30,7 @@ class RequestBody(BaseModel):
     service_id: str = Field(..., min_length=2, max_length=100)
     service_name: Optional[str] = Field(default=None, max_length=600)
     service_ids: Optional[List[str]] = None  # every service asked for (first = service_id)
+    sub_service_ids: Optional[List[str]] = None  # exact picks as 'service_id:sub_service_id'
     category_id: Optional[str] = Field(default=None, max_length=100)
     title: str = Field(..., min_length=3, max_length=90)
     details: Optional[str] = Field(default=None, max_length=2000)
@@ -115,6 +116,15 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             logger.warning("payout account lookup failed: %s", exc)
             return True
 
+    def my_service_keys(u: dict) -> set:
+        """'service_id:sub_service_id' for every service this provider has switched on."""
+        try:
+            rows = supabase.table("provider_services").select("service_id, sub_service_id").eq("provider_id", u["id"]).eq("is_active", True).execute().data or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("provider service keys lookup failed: %s", exc)
+            return set()
+        return {f"{r['service_id']}:{r['sub_service_id']}" for r in rows if r.get("service_id") and r.get("sub_service_id")}
+
     def my_service_ids(u: dict) -> list:
         """Service ids (e.g. 'hair-braiders') this provider has switched on."""
         try:
@@ -127,13 +137,27 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
     def req_services(r: dict) -> list:
         return list(dict.fromkeys([r.get("service_id")] + list(r.get("service_ids") or [])))
 
-    def offers_request(r: dict, mine_ids: list) -> bool:
-        return any(x in mine_ids for x in req_services(r) if x)
+    def offers_request(r: dict, mine_ids: list, mine_keys: Optional[set] = None) -> bool:
+        """Strict matching: a request for an exact service ('barbers:haircut') only reaches providers who offer that exact
+        service. Anything picked without a sub-service (or old requests) still matches on the parent service."""
+        subs = list(r.get("sub_service_ids") or [])
+        if not subs:
+            return any(x in mine_ids for x in req_services(r) if x)
+        if mine_keys is None:
+            return any(x in mine_ids for x in req_services(r) if x)
+        exact_parents = {k.split(":")[0] for k in subs}
+        loose = [x for x in req_services(r) if x and x not in exact_parents]
+        return any(k in mine_keys for k in subs) or any(x in mine_ids for x in loose)
 
-    def matching_providers(service_ids: list, exclude: str) -> list:
+    def matching_providers(service_ids: list, exclude: str, sub_keys: Optional[list] = None) -> list:
         try:
-            ps = supabase.table("provider_services").select("provider_id").in_("service_id", service_ids).eq("is_active", True).execute().data or []
-            ids = list({p["provider_id"] for p in ps})
+            ps = supabase.table("provider_services").select("provider_id, service_id, sub_service_id").in_("service_id", service_ids).eq("is_active", True).execute().data or []
+            by_prov: dict = {}
+            for p in ps:
+                by_prov.setdefault(p["provider_id"], []).append(p)
+            probe = {"service_id": service_ids[0], "service_ids": service_ids, "sub_service_ids": sub_keys or []}
+            ids = [pid for pid, rows in by_prov.items()
+                   if offers_request(probe, sorted({x["service_id"] for x in rows}), {f"{x['service_id']}:{x['sub_service_id']}" for x in rows if x.get("sub_service_id")})]
             if not ids:
                 return []
             st = supabase.table("stylists").select("auth_id, user_id").in_("user_id", ids).execute().data or []
@@ -187,18 +211,20 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             except ValueError:
                 raise HTTPException(status_code=422, detail="Use the date format YYYY-MM-DD")
         all_ids = list(dict.fromkeys([body.service_id] + [x.strip() for x in (body.service_ids or []) if x and x.strip()]))[:10]
+        sub_keys = list(dict.fromkeys([x.strip() for x in (body.sub_service_ids or []) if x and ":" in x and x.split(":")[0].strip() in all_ids]))[:10]
         row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "category_id": body.category_id, "service_id": body.service_id,
                "service_name": body.service_name, "title": body.title.strip(), "details": (body.details or "").strip() or None,
                "area": area_label, "area_id": body.area_id, "address": (body.address or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
                "media": _clean_media(body.media),
                **({"service_ids": all_ids} if len(all_ids) > 1 else {}),
+               **({"sub_service_ids": sub_keys} if sub_keys else {}),
                "expires_at": (datetime.now(timezone.utc) + timedelta(days=EXPIRY_DAYS)).isoformat()}
         try:
             res = supabase.table("custom_requests").insert(row).execute()
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(status_code=503, detail=f"Needs the latest database update (phase95): {exc}")
         created = res.data[0]
-        targets = matching_providers(all_ids, u["auth_id"])
+        targets = matching_providers(all_ids, u["auth_id"], sub_keys)
         label = body.service_name or "your service"
         for pid in targets:
             notify(pid, f"New request: {created['title'][:60]}", f"A customer needs {label}" + (f" in {created['area']}" if created.get("area") else "") + ". Open it to apply.", {"custom_request_id": created["id"]})
@@ -238,7 +264,8 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             except Exception:  # noqa: BLE001
                 rows = (supabase.table("custom_requests").select("*").in_("service_id", services).eq("status", "open")
                         .neq("customer_auth_id", u["auth_id"]).order("id", desc=True).limit(100).execute().data or [])
-            rows = [r for r in rows if not _expired(r)]
+            keys = my_service_keys(u)
+            rows = [r for r in rows if not _expired(r) and offers_request(r, services, keys)]
         except Exception:  # noqa: BLE001
             return {"requests": [], "services": services, "has_payout_account": payout}
         mine = {}
@@ -285,7 +312,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             unread = unread_by_app([a["id"] for a in apps], u["auth_id"])
             return {"role": "customer", "request": {**r, "expired": _expired(r)}, "applications": [{**a, "unread": unread.get(a["id"], 0)} for a in apps]}
         mine = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
-        offers = offers_request(r, my_service_ids(u))
+        offers = offers_request(r, my_service_ids(u), my_service_keys(u))
         if not mine and not offers:
             raise HTTPException(status_code=403, detail="This request is not for your services")
         unread = unread_by_app([a["id"] for a in mine], u["auth_id"])
@@ -352,7 +379,7 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             raise HTTPException(status_code=403, detail="You cannot apply to your own request")
         if r["status"] != "open" or _expired(r):
             raise HTTPException(status_code=409, detail="This request is closed")
-        if not offers_request(r, my_service_ids(u)):
+        if not offers_request(r, my_service_ids(u), my_service_keys(u)):
             raise HTTPException(status_code=403, detail="This request is not for your services")
         if not has_payout_account(u["auth_id"]):
             raise HTTPException(status_code=409, detail="Add your payout account details first (Wallet > Payout account), then apply.")
