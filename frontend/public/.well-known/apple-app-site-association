@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["6AS82P4N3P.com.istylist.app"],
+        "components": [
+          { "/": "/provider/*" },
+          { "/": "/feed/*" },
+          { "/": "/events/*" }
+        ]
+      }
+    ]
+  }
+}
