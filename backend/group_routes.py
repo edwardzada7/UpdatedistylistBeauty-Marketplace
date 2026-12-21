@@ -313,6 +313,23 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             if problem:
                 raise HTTPException(status_code=409, detail=problem)
 
+        # Two people can't be booked with the same provider at the same time: the provider takes one booking per slot
+        taken: list = []
+        for m in body.members:
+            for l in m.lines:
+                st, en = start_of(l), start_of(l) + timedelta(minutes=line_minutes(l))
+                for (pm, pst, pen, pstaff, pname) in taken:
+                    if pm is not l.provider_id and pm != l.provider_id:
+                        continue
+                    same_slot = pst == st
+                    overlap_same_staff = pst < en and st < pen and l.staff_id is not None and l.staff_id == pstaff
+                    if same_slot or overlap_same_staff:
+                        pv = first(supabase.table("users").select("name").eq("id", l.provider_id)) or {}
+                        raise HTTPException(status_code=409, detail=(
+                            f"{pname} and {m.name} are both booked with {pv.get('name') or 'the same provider'} at {st.strftime('%H:%M')}. "
+                            "A provider can take only one booking at a time, so give each person a different time (for example, one right after the other)."))
+                taken.append((l.provider_id, st, en, l.staff_id, m.name))
+
         gtype = body.group_type if body.group_type in GROUP_TYPES else "other"
         row = {"organiser_auth_id": auth_id, "title": body.title.strip(), "event_date": body.event_date, "group_type": gtype}
         try:
@@ -495,6 +512,18 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         sent = send_guest_invite(g, m, describe(g))
         return {"status": "success", "email_sent": sent, "invite_link": f"{public_url()}/group-invite/{m['invite_token']}"}
 
+    def slot_clash(lines: list) -> None:
+        """Stop before charging anyone if two unpaid lines of this party sit at the same provider and time."""
+        seen: dict = {}
+        for ln in lines:
+            bk = first(supabase.table("bookings").select("provider_id, booking_date, booking_time").eq("id", ln["booking_id"])) or {}
+            key = (bk.get("provider_id"), str(bk.get("booking_date"))[:10], str(bk.get("booking_time"))[:5])
+            if key[0] is None:
+                continue
+            if key in seen:
+                raise HTTPException(status_code=409, detail="Two of these bookings are with the same provider at the same time. Use \"Pick another time\" on one of them, then pay again.")
+            seen[key] = 1
+
     @api_router.post("/groups/{group_id}/pay-with-wallet")
     def pay_group(group_id: int, authorization: Optional[str] = Header(None)):
         auth_id = need_user(authorization)
@@ -508,8 +537,14 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
         have = float((w or {}).get("balance") or 0)
         if have < need:
             raise HTTPException(status_code=402, detail={"error": "Insufficient wallet balance", "needed": need, "available": have, "shortfall": need - have})
+        slot_clash(unpaid)
         for ln in unpaid:
-            pay_with_wallet(ln["booking_id"], auth_id)
+            try:
+                pay_with_wallet(ln["booking_id"], auth_id)
+            except HTTPException as he:
+                if "uniq_bookings_provider_date_time" in str(he.detail):
+                    raise HTTPException(status_code=409, detail="Two of these bookings are with the same provider at the same time. Use \"Pick another time\" on one of them, then pay again.")
+                raise
         supabase.table("booking_groups").update({"status": "paid", "updated_at": datetime.utcnow().isoformat()}).eq("id", group_id).execute()
         return {"status": "success", "message": "Group paid", "party": describe(load_group(group_id, auth_id))}
 
@@ -540,6 +575,11 @@ def register_group_routes(api_router: APIRouter, supabase: Any, create_booking: 
             supabase.table("bookings").update({"payer_auth_id": auth_id}).eq("id", ln["booking_id"]).execute()
             try:
                 pay_with_wallet(ln["booking_id"], auth_id)
+            except HTTPException as he:
+                supabase.table("bookings").update({"payer_auth_id": None}).eq("id", ln["booking_id"]).execute()
+                if "uniq_bookings_provider_date_time" in str(he.detail):
+                    raise HTTPException(status_code=409, detail="That time was just taken with this provider. Use \"Pick another time\" and try again.")
+                raise
             except Exception:
                 supabase.table("bookings").update({"payer_auth_id": None}).eq("id", ln["booking_id"]).execute()
                 raise

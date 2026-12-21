@@ -7,6 +7,7 @@ Needs migrations/phase95_custom_requests.sql."""
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional
@@ -116,23 +117,35 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             logger.warning("payout account lookup failed: %s", exc)
             return True
 
+    # Provider services live in the `services` table: stylist_id = the provider's users.id, category = "category|service|sub_service",
+    # and a name containing "(disabled)" means switched off (see parse_service_record in server.py).
+    def _offered(rows: list) -> list:
+        out = []
+        for r in rows:
+            if "(disabled)" in (r.get("name") or ""):
+                continue
+            parts = (r.get("category") or "").split("|")
+            if len(parts) >= 2 and parts[1]:
+                out.append((r.get("stylist_id"), parts[1], parts[2] if len(parts) > 2 else ""))
+        return out
+
     def my_service_keys(u: dict) -> set:
         """'service_id:sub_service_id' for every service this provider has switched on."""
         try:
-            rows = supabase.table("provider_services").select("service_id, sub_service_id").eq("provider_id", u["id"]).eq("is_active", True).execute().data or []
+            rows = supabase.table("services").select("stylist_id, category, name").eq("stylist_id", u["id"]).execute().data or []
         except Exception as exc:  # noqa: BLE001
             logger.warning("provider service keys lookup failed: %s", exc)
             return set()
-        return {f"{r['service_id']}:{r['sub_service_id']}" for r in rows if r.get("service_id") and r.get("sub_service_id")}
+        return {f"{svc}:{sub}" for _, svc, sub in _offered(rows) if sub}
 
     def my_service_ids(u: dict) -> list:
         """Service ids (e.g. 'hair-braiders') this provider has switched on."""
         try:
-            rows = supabase.table("provider_services").select("service_id").eq("provider_id", u["id"]).eq("is_active", True).execute().data or []
+            rows = supabase.table("services").select("stylist_id, category, name").eq("stylist_id", u["id"]).execute().data or []
         except Exception as exc:  # noqa: BLE001
             logger.warning("provider services lookup failed: %s", exc)
             return []
-        return sorted({r["service_id"] for r in rows if r.get("service_id")})
+        return sorted({svc for _, svc, _ in _offered(rows)})
 
     def req_services(r: dict) -> list:
         return list(dict.fromkeys([r.get("service_id")] + list(r.get("service_ids") or [])))
@@ -151,20 +164,23 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
 
     def matching_providers(service_ids: list, exclude: str, sub_keys: Optional[list] = None) -> list:
         try:
-            ps = supabase.table("provider_services").select("provider_id, service_id, sub_service_id").in_("service_id", service_ids).eq("is_active", True).execute().data or []
+            flt = ",".join(f"category.like.*|{x}|*" for x in service_ids if re.fullmatch(r"[A-Za-z0-9_\-]+", x or ""))
+            if not flt:
+                return []
+            rows = supabase.table("services").select("stylist_id, category, name").or_(flt).execute().data or []
             by_prov: dict = {}
-            for p in ps:
-                by_prov.setdefault(p["provider_id"], []).append(p)
+            for sid, svc, sub in _offered(rows):
+                by_prov.setdefault(sid, []).append((svc, sub))
             probe = {"service_id": service_ids[0], "service_ids": service_ids, "sub_service_ids": sub_keys or []}
-            ids = [pid for pid, rows in by_prov.items()
-                   if offers_request(probe, sorted({x["service_id"] for x in rows}), {f"{x['service_id']}:{x['sub_service_id']}" for x in rows if x.get("sub_service_id")})]
+            ids = [pid for pid, items in by_prov.items()
+                   if offers_request(probe, sorted({a for a, _ in items}), {f"{a}:{b}" for a, b in items if b})]
             if not ids:
                 return []
-            st = supabase.table("stylists").select("auth_id, user_id").in_("user_id", ids).execute().data or []
+            us = supabase.table("users").select("auth_id").in_("id", ids).execute().data or []
         except Exception as exc:  # noqa: BLE001
             logger.warning("provider match failed: %s", exc)
             return []
-        return sorted({s["auth_id"] for s in st if s.get("auth_id") and s["auth_id"] != exclude})
+        return sorted({x["auth_id"] for x in us if x.get("auth_id") and x["auth_id"] != exclude})
 
     def get_request(rid: int) -> dict:
         rows = supabase.table("custom_requests").select("*").eq("id", rid).limit(1).execute().data or []
