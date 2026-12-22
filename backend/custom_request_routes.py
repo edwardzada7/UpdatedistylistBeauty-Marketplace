@@ -400,8 +400,8 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         if not has_payout_account(u["auth_id"]):
             raise HTTPException(status_code=409, detail="Add your payout account details first (Wallet > Payout account), then apply.")
         guard(body.message)
-        st = supabase.table("stylists").select("business_name, name").eq("auth_id", u["auth_id"]).limit(1).execute().data or []
-        display = (st[0].get("business_name") or st[0].get("name")) if st else None
+        st = supabase.table("stylists").select("business_name").eq("auth_id", u["auth_id"]).limit(1).execute().data or []
+        display = st[0].get("business_name") if st else None
         row = {"request_id": rid, "provider_auth_id": u["auth_id"], "provider_user_id": u["id"], "provider_name": display or u.get("name"),
                "price": body.price, "message": (body.message or "").strip() or None, "media": _clean_media(body.media), "status": "applied", "updated_at": _now()}
         existing = supabase.table("custom_request_applications").select("*").eq("request_id", rid).eq("provider_auth_id", u["auth_id"]).limit(1).execute().data or []
