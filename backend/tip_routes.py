@@ -50,9 +50,9 @@ def register_tip_routes(api_router: APIRouter, supabase: Any) -> None:
 
     def provider_name(auth_id: str) -> str:
         try:
-            st = supabase.table("stylists").select("business_name, name").eq("auth_id", auth_id).limit(1).execute().data or []
-            if st and (st[0].get("business_name") or st[0].get("name")):
-                return st[0].get("business_name") or st[0].get("name")
+            st = supabase.table("stylists").select("business_name").eq("auth_id", auth_id).limit(1).execute().data or []
+            if st and st[0].get("business_name"):
+                return st[0].get("business_name")
             us = supabase.table("users").select("name").eq("auth_id", auth_id).limit(1).execute().data or []
             return (us[0].get("name") if us else None) or "your provider"
         except Exception:  # noqa: BLE001
