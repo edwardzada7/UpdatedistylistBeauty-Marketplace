@@ -7,6 +7,7 @@
 - Dashboard layout: the provider's own card order and hidden cards, saved so web and mobile match.
 """
 import logging
+import re
 import os
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
@@ -290,6 +291,7 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
     def get_prefs(authorization: Optional[str] = Header(None)):
         uid = current_auth_id(authorization)
         row = first(supabase.table("provider_prefs").select("show_location,dashboard_layout").eq("auth_id", uid)) or {}
+        # top-level order/hidden = the website's layout; "app" = the phone app's own layout (the two have different cards)
         return {"show_location": row.get("show_location"), "dashboard_layout": row.get("dashboard_layout") or {"order": [], "hidden": []}}
 
     @api_router.put("/provider/prefs")
@@ -301,9 +303,15 @@ def register_profile_extras_routes(api_router, supabase, admin_dep, current_auth
             row["show_location"] = data["show_location"]
         if "dashboard_layout" in data:
             lay = data["dashboard_layout"] or {}
-            order = [c for c in (lay.get("order") or []) if c in CARD_IDS]
-            hidden = [c for c in (lay.get("hidden") or []) if c in CARD_IDS]
-            row["dashboard_layout"] = {"order": list(dict.fromkeys(order)), "hidden": list(dict.fromkeys(hidden))}
+            ok = lambda c: isinstance(c, str) and re.fullmatch(r"[a-z0-9_\-]{1,32}", c) is not None  # noqa: E731
+            order = list(dict.fromkeys(c for c in (lay.get("order") or []) if ok(c)))[:40]
+            hidden = list(dict.fromkeys(c for c in (lay.get("hidden") or []) if ok(c)))[:40]
+            existing = (first(supabase.table("provider_prefs").select("dashboard_layout").eq("auth_id", uid)) or {}).get("dashboard_layout") or {}
+            if lay.get("platform") == "app":
+                new_layout = {**existing, "app": {"order": order, "hidden": hidden}}
+            else:
+                new_layout = {**existing, "order": order, "hidden": hidden}
+            row["dashboard_layout"] = new_layout
         try:
             supabase.table("provider_prefs").upsert(row, on_conflict="auth_id").execute()
         except Exception as e:  # noqa: BLE001
