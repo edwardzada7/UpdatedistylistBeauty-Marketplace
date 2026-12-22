@@ -65,6 +65,11 @@ CURRENCY = "₦"
 supabase_url = os.environ['SUPABASE_URL']
 supabase_key = os.environ['SUPABASE_SERVICE_ROLE_KEY']
 supabase: Client = create_client(supabase_url, supabase_key)
+try:
+    from db_retry import install as _install_db_retry
+    _install_db_retry()
+except Exception as _e:  # noqa: BLE001
+    logging.warning("db_retry unavailable: %s", _e)
 
 # Create the main app without a prefix
 # Error reporting: set SENTRY_DSN on Railway to turn it on. Personal data is not sent.
