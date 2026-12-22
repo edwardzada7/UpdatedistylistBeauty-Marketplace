@@ -879,8 +879,8 @@ export const adminBackgroundsAPI = {
 };
 
 export const dashboardPrefsAPI = {
-  get: () => api.get(`/me/dashboard-prefs`),
-  save: (body) => api.put(`/me/dashboard-prefs`, body),
+  get: () => api.get(`/me/dashboard-prefs?platform=web`),
+  save: (body) => api.put(`/me/dashboard-prefs`, { ...body, platform: "web" }),
 };
 
 export const bundlesAPI = {
