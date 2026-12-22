@@ -213,6 +213,7 @@ export default function EventRequestsScreen() {
   const asProvider = params.get("as") === "provider";
   const planner = !!isProvider && (providerData?.provider_type === "event_planner" || asProvider);
   const [rows, setRows] = useState(null);
+  const [kind, setKind] = useState("all");
   const [noAcct, setNoAcct] = useState(false);
   useEffect(() => { if (planner) api.get("/payout/account").then((r) => setNoAcct(!r.data?.account)).catch(() => {}); }, [planner]);
   const [busyId, setBusyId] = useState(null);
@@ -270,13 +271,20 @@ export default function EventRequestsScreen() {
             <p className="mt-2 text-xs text-gray-500">Choose a planner and send your details. Their quote will show up on this page.</p>
           </div>
         )}
+        {rows && rows.some((x) => x.source === "custom_request") && rows.some((x) => x.source !== "custom_request") && (
+          <div className="flex gap-2 mb-3" data-testid="request-kind-filter">
+            {[["all", "All"], ["event", "Event requests"], ["custom", "Custom requests"]].map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setKind(k)} className={`px-3 py-1.5 rounded-full border text-xs font-semibold ${kind === k ? "bg-purple-600 text-white border-purple-600" : "bg-white text-gray-700"}`}>{label}</button>
+            ))}
+          </div>
+        )}
         {rows === null ? <Loader2 className="h-6 w-6 animate-spin mx-auto mt-10" /> : rows.length === 0 ? (
           <p className="text-center text-gray-500 mt-10">{planner ? "No requests yet." : "You have not asked for any quotes yet. Tap Request an event quote above to get started."}</p>
-        ) : rows.map((q) => (
+        ) : rows.filter((x) => kind === "all" || (kind === "custom") === (x.source === "custom_request")).map((q) => (
           <div key={q.id} id={`event-request-${q.id}`} className={`rounded-xl border bg-white p-4 mb-3 ${q.id === focusId ? "ring-2 ring-purple-500" : ""}`} data-testid="event-request">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="font-semibold">{q.source === "custom_request" && <span className="mr-2 text-[10px] rounded-full bg-purple-50 text-purple-700 px-2 py-0.5 align-middle">Custom job</span>}{q.event_type}{q.event_date ? ` · ${q.event_date}` : ""}</p>
+                <p className="font-semibold"><span className={`mr-2 text-[10px] font-bold rounded-full px-2 py-0.5 align-middle ${q.source === "custom_request" ? "bg-purple-50 text-purple-700" : "bg-teal-50 text-teal-700"}`}>{q.source === "custom_request" ? "CUSTOM REQUEST" : "EVENT REQUEST"}</span>{q.event_type}{q.event_date ? ` · ${q.event_date}` : ""}</p>
                 <p className="text-sm text-gray-600">{planner ? (q.customer_name || "Client") : (q.provider_name || "Planner")}{q.venue ? ` · ${q.venue}` : ""}</p>
               </div>
               <span className="text-xs rounded-full bg-amber-50 text-amber-700 px-2 py-1 whitespace-nowrap">{(planner ? PROVIDER_LABEL : LABEL)[q.status] || q.status}</span>
