@@ -586,6 +586,30 @@ const BookingDetailsScreen = () => {
                   </div>
                 ))}
                 
+                {/* Price breakdown: travel fee and tax are shown so customer and provider see the same numbers */}
+                {(() => {
+                  const travel = Number(booking.travel_fee || 0);
+                  const fee = Number(booking.platform_fee_amount || 0);
+                  const vat = Number(booking.vat_amount || 0);
+                  const taken = fee + (booking.vat_mode === "added" ? vat : 0);
+                  const subtotal = (booking.services || []).reduce((n, x) => n + Number(x.price || 0), 0);
+                  const Row = ({ label, value, muted }) => (
+                    <div className={`flex justify-between text-sm px-3 ${muted ? "text-gray-500" : "text-gray-900"}`}><span>{label}</span><span>{value}</span></div>
+                  );
+                  const m = (n) => `${CURRENCY}${Number(n || 0).toLocaleString()}`;
+                  const viewerIsProvider = isProvider;
+                  return (
+                    <div className="mt-3 space-y-1" data-testid="booking-price-breakdown">
+                      {travel > 0 && <Row label="Services" value={m(subtotal)} />}
+                      {travel > 0 && <Row label="Travel fee" value={m(travel)} />}
+                      <Row label="Tax" value={`${m(0)} · none added to the price`} muted />
+                      {viewerIsProvider && fee > 0 && <Row label="iStylist fee" value={`-${m(fee)}`} muted />}
+                      {viewerIsProvider && vat > 0 && <Row label={booking.vat_mode === "added" ? "VAT on fee (taken from you)" : "VAT on fee (inside the fee)"} value={booking.vat_mode === "added" ? `-${m(vat)}` : m(vat)} muted />}
+                      {viewerIsProvider && fee > 0 && <Row label="You receive" value={m(Math.max(0, Number(booking.total_amount || 0) - taken))} />}
+                    </div>
+                  );
+                })()}
+
                 {/* Total */}
                 <div className="flex items-center justify-between p-3 bg-purple-50 rounded-lg border border-purple-200 mt-4">
                   <div>

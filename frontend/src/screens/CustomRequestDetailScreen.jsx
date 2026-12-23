@@ -105,7 +105,7 @@ function RequestCard({ r }) {
         <span className="text-xs rounded-full bg-purple-50 text-purple-700 px-2 py-1">{r.status === "open" && !r.expired ? "Open" : r.expired ? "Expired" : "Closed"}</span>
       </div>
       {expiryText(r) && <p className="text-xs text-gray-500 mt-1" data-testid="custom-expiry">{expiryText(r)}</p>}
-      <p className="text-sm text-gray-600 mt-2">{r.budget ? `Budget ${money(r.budget)}` : ""}{r.budget && r.needed_by ? " · " : ""}{r.needed_by ? `Needed by ${r.needed_by}` : ""}</p>
+      <p className="text-sm text-gray-600 mt-2">{r.budget ? `Budget ${money(r.budget)}` : ""}{r.budget && r.needed_by ? " · " : ""}{r.needed_by ? `${r.needed_by}${r.needed_time ? ` at ${String(r.needed_time).slice(0, 5)}` : ""}` : ""}</p>
       {r.details && <p className="text-sm mt-2 whitespace-pre-wrap">{r.details}</p>}
       <Gallery items={r.media} />
     </div>
@@ -144,12 +144,11 @@ export default function CustomRequestDetailScreen() {
 
   const payAndBook = async (a) => {
     const price = Number(a.price);
-    const text = price < 10000
-      ? `Pay ${money(price)} to ${a.provider_name || "this provider"}? Jobs under ₦10,000 are one full payment, held by iStylist until you confirm the job is done.`
-      : `Book ${a.provider_name || "this provider"} for ${money(price)}? You pay a deposit (30%) first and it goes to the provider straight away. The balance is held by iStylist until the job is delivered and you release it.`;
+    const when = data?.request?.needed_by ? ` on ${data.request.needed_by}${data.request.needed_time ? ` at ${String(data.request.needed_time).slice(0, 5)}` : ""}` : "";
+    const text = `Book ${a.provider_name || "this provider"} for ${money(price)}${when}? This becomes a normal booking: you pay to confirm it, and you can reschedule or cancel it from My bookings under the provider's booking rules.`;
     if (!window.confirm(text)) return;
     setBusy(`p${a.id}`);
-    try { const r = await customRequestsAPI.bookOffer(a.id); navigate(`/event-requests?quote=${r.data.id}`); }
+    try { const r = await customRequestsAPI.bookOffer(a.id); navigate(`/bookings/${r.data.booking_id}`); }
     catch (e) { toast.error(errText(e, "Could not start the booking")); setBusy(null); }
   };
 
@@ -186,7 +185,8 @@ export default function CustomRequestDetailScreen() {
                   {a.provider_user_id && <Button size="sm" variant="ghost" onClick={() => navigate(`/provider/${a.provider_user_id}`)}>View profile</Button>}
                   {r.status === "open" && !r.expired && a.status !== "accepted" && <Button size="sm" disabled={busy === `a${a.id}`} onClick={() => act(`a${a.id}`, () => customRequestsAPI.accept(id, a.id), "Provider accepted")} data-testid="custom-accept">Accept</Button>}
                   {a.status === "applied" && <Button size="sm" variant="outline" disabled={busy === `d${a.id}`} onClick={() => act(`d${a.id}`, () => customRequestsAPI.decline(id, a.id), "Offer declined")}>Decline</Button>}
-                  {a.status === "accepted" && !a.quote_id && <Button size="sm" disabled={busy === `p${a.id}`} onClick={() => payAndBook(a)} data-testid="custom-pay-book">Pay &amp; book</Button>}
+                  {a.status === "accepted" && !a.quote_id && !a.booking_id && <Button size="sm" disabled={busy === `p${a.id}`} onClick={() => payAndBook(a)} data-testid="custom-pay-book">Book</Button>}
+                  {a.status === "accepted" && a.booking_id && <Button size="sm" onClick={() => navigate(`/bookings/${a.booking_id}`)} data-testid="custom-view-booking">View booking</Button>}
                   {a.status === "accepted" && a.quote_id && <Button size="sm" onClick={() => navigate(`/event-requests?quote=${a.quote_id}`)} data-testid="custom-view-job">View job &amp; payment</Button>}
                   {a.status === "accepted" && !a.quote_id && a.provider_user_id && <Button size="sm" variant="ghost" onClick={() => navigate(`/provider/${a.provider_user_id}`)} data-testid="custom-book">Book {a.provider_name || "provider"} instead</Button>}
                   {a.provider_auth_id && <ReportButton targetType="provider" targetId={a.provider_auth_id} label="Report" compact />}
