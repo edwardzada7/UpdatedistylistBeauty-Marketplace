@@ -71,7 +71,51 @@ def register_fee_routes(api_router: APIRouter, supabase: Any, load_settings: Cal
         except Exception:  # noqa: BLE001  (vat columns not migrated yet: fall back)
             bks = (supabase.table("bookings").select("id, booking_date, platform_fee_amount, platform_fee_percentage")
                    .eq("provider_id", auth_id).eq("status", "completed").gte("booking_date", f"{month}-01").lt("booking_date", _next_month(month)).limit(1000).execute().data or [])
+        seen_bookings: set = set()
+        # What the provider was actually paid is in the wallet: use it so a completed booking is never left out
+        # (older bookings may lack the fee/gross columns, and a booking is paid on the day it completed, not the booking date).
+        wallet_credits: dict = {}
+        try:
+            for col in ("user_auth_id", "auth_id"):
+                try:
+                    wrows = (supabase.table("wallet_transactions").select("booking_id, amount, created_at, description").eq(col, auth_id).eq("direction", "credit")
+                             .gte("created_at", f"{month}-01").lt("created_at", _next_month(month)).limit(2000).execute().data or [])
+                except Exception:  # noqa: BLE001
+                    continue
+                for w in wrows:
+                    if w.get("booking_id") and "refund" not in str(w.get("description") or "").lower():
+                        wallet_credits.setdefault(w["booking_id"], {"amount": 0.0, "date": str(w.get("created_at") or "")[:10]})
+                        wallet_credits[w["booking_id"]]["amount"] += float(w.get("amount") or 0)
+                if wallet_credits:
+                    break
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("statement: wallet credits skipped: %s", exc)
+        if wallet_credits:
+            try:
+                fb = {b["id"]: b for b in (supabase.table("bookings").select("id, platform_fee_amount, vat_amount, vat_mode, status").in_("id", list(wallet_credits)).eq("provider_id", auth_id).execute().data or [])}
+            except Exception:  # noqa: BLE001
+                fb = {}
+            for bid, w in wallet_credits.items():
+                b = fb.get(bid)
+                if not b or b.get("status") != "completed" or w["amount"] <= 0:
+                    continue
+                fee, vat = float(b.get("platform_fee_amount") or 0), float(b.get("vat_amount") or 0)
+                net = round(w["amount"], 2)
+                gross = round(net + fee + (vat if b.get("vat_mode") == "added" else 0.0), 2)
+                seen_bookings.add(bid)
+                lines.append({"kind": "booking", "ref": f"Booking #{bid}", "date": w["date"], "gross": gross, "fee": fee, "vat": vat, "vat_mode": b.get("vat_mode"), "net": net})
+        try:
+            tips = (supabase.table("tips").select("id, amount, created_at").eq("provider_auth_id", auth_id).eq("status", "paid")
+                    .gte("created_at", f"{month}-01").lt("created_at", _next_month(month)).limit(1000).execute().data or [])
+            for t in tips:
+                amt = float(t.get("amount") or 0)
+                if amt > 0:
+                    lines.append({"kind": "tip", "ref": "Tip", "date": str(t.get("created_at") or "")[:10], "gross": amt, "fee": 0.0, "vat": 0.0, "vat_mode": None, "net": amt})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("statement: tips skipped: %s", exc)
         for b in bks:
+            if b.get("id") in seen_bookings:
+                continue
             fee, vat = float(b.get("platform_fee_amount") or 0), float(b.get("vat_amount") or 0)
             pct = float(b.get("platform_fee_percentage") or 0)
             gross = float(b.get("gross_amount") or 0) or (round(fee / (pct / 100.0), 2) if fee and pct else 0.0)
