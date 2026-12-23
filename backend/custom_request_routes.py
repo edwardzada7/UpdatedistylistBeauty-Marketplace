@@ -39,6 +39,7 @@ class RequestBody(BaseModel):
     address: Optional[str] = Field(default=None, max_length=200)  # street address: only the accepted provider sees it
     budget: Optional[float] = Field(default=None, ge=0, le=1_000_000_000)
     needed_by: Optional[str] = None  # YYYY-MM-DD
+    needed_time: Optional[str] = None  # HH:MM (24h): the appointment time
     media: List[MediaItem] = Field(default_factory=list)
 
 
@@ -103,6 +104,32 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
             except Exception as exc:  # noqa: BLE001
                 logger.warning("custom request notification failed: %s", exc)
         threading.Thread(target=run, daemon=True).start()
+
+    def _server():
+        import sys
+        srv = sys.modules.get("server") or sys.modules.get("__main__")
+        if srv is None or not hasattr(srv, "create_booking"):
+            raise HTTPException(status_code=503, detail="Booking service is not ready. Please try again shortly.")
+        return srv
+
+    def check_slot(provider_user_id: int, r: dict) -> Optional[str]:
+        """The request's date and time must be a free slot in the provider's own availability. Returns a message when it is not."""
+        if not (r.get("needed_by") and r.get("needed_time")):
+            return None
+        try:
+            import asyncio
+            srv = _server()
+            res = asyncio.run(srv._get_available_slots_internal(provider_id=provider_user_id, requested_date=r["needed_by"], service_duration=60, staff_id=None))
+            slots = res.get("slots") or []
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("custom request slot check skipped: %s", exc)
+            return None
+        if str(r["needed_time"])[:5] not in slots:
+            return (f"This request is for {r['needed_by']} at {str(r['needed_time'])[:5]}, which is not open in your availability. "
+                    "Open that time in your availability first, then send your offer.")
+        return None
 
     def guard(*texts: Optional[str]) -> None:
         from contact_guard import enforce_no_contact_sharing
@@ -226,11 +253,16 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
                 datetime.fromisoformat(body.needed_by)
             except ValueError:
                 raise HTTPException(status_code=422, detail="Use the date format YYYY-MM-DD")
+        if body.needed_time and not re.fullmatch(r"([01]?[0-9]|2[0-3]):[0-5][0-9]", body.needed_time):
+            raise HTTPException(status_code=422, detail="Use the time format HH:MM")
+        if body.needed_time and not body.needed_by:
+            raise HTTPException(status_code=422, detail="Pick a date as well as a time")
         all_ids = list(dict.fromkeys([body.service_id] + [x.strip() for x in (body.service_ids or []) if x and x.strip()]))[:10]
         sub_keys = list(dict.fromkeys([x.strip() for x in (body.sub_service_ids or []) if x and ":" in x and x.split(":")[0].strip() in all_ids]))[:10]
         row = {"customer_auth_id": u["auth_id"], "customer_name": u.get("name"), "category_id": body.category_id, "service_id": body.service_id,
                "service_name": body.service_name, "title": body.title.strip(), "details": (body.details or "").strip() or None,
                "area": area_label, "area_id": body.area_id, "address": (body.address or "").strip() or None, "budget": body.budget, "needed_by": body.needed_by or None,
+               **({"needed_time": body.needed_time} if body.needed_time else {}),
                "media": _clean_media(body.media),
                **({"service_ids": all_ids} if len(all_ids) > 1 else {}),
                **({"sub_service_ids": sub_keys} if sub_keys else {}),
@@ -382,6 +414,66 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
     def accept_application(rid: int, aid: int, authorization: Optional[str] = Header(None)):
         return decide(rid, aid, "accepted", authorization)
 
+    @api_router.post("/custom-requests/applications/{aid}/book")
+    def book_offer(aid: int, authorization: Optional[str] = Header(None)):
+        """The customer confirms an accepted offer: it becomes a normal booking (same availability check, payment, reschedule,
+        cancel and completion rules as every other booking) for the date and time on the request."""
+        u = me(authorization)
+        apps = supabase.table("custom_request_applications").select("*").eq("id", aid).limit(1).execute().data or []
+        if not apps:
+            raise HTTPException(status_code=404, detail="Offer not found")
+        a = apps[0]
+        r = get_request(a["request_id"])
+        if r["customer_auth_id"] != u["auth_id"]:
+            raise HTTPException(status_code=403, detail="Not your request")
+        if a["status"] != "accepted":
+            raise HTTPException(status_code=409, detail="Accept the offer first")
+        if a.get("booking_id"):
+            return {"booking_id": a["booking_id"]}
+        if not (r.get("needed_by") and r.get("needed_time")):
+            raise HTTPException(status_code=422, detail="This request has no date and time. Post a new request with the date and time you need.")
+        provider_user_id = a.get("provider_user_id")
+        if not provider_user_id:
+            raise HTTPException(status_code=409, detail="Provider not found")
+        problem = check_slot(provider_user_id, r)
+        if problem:
+            raise HTTPException(status_code=409, detail="That time is no longer open with this provider. Ask them to open it again, or post a new request with another time.")
+        srv = _server()
+        svc_id = None
+        try:
+            svc = supabase.table("services").insert({
+                "stylist_id": provider_user_id, "category": "custom|custom|custom",
+                "name": f"{(r.get('service_name') or r['title'])[:60]} (custom request) (disabled)", "price": float(a["price"]), "duration": 60,
+            }).execute().data[0]
+            svc_id = svc["id"]
+            import asyncio
+            booking = asyncio.run(srv.create_booking(srv.BookingCreate(
+                provider_id=provider_user_id, customer_auth_id=u["auth_id"], service_ids=[svc_id],
+                booking_date=r["needed_by"], booking_time=str(r["needed_time"])[:5], status="pending_payment",
+                notes=(r["title"] + (": " + r["details"] if r.get("details") else ""))[:500],
+            )))
+        except HTTPException:
+            if svc_id:
+                try:
+                    supabase.table("services").delete().eq("id", svc_id).execute()
+                except Exception:  # noqa: BLE001
+                    pass
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if svc_id:
+                try:
+                    supabase.table("services").delete().eq("id", svc_id).execute()
+                except Exception:  # noqa: BLE001
+                    pass
+            raise HTTPException(status_code=503, detail=f"Could not create the booking: {exc}")
+        bid = booking["id"] if isinstance(booking, dict) else None
+        try:
+            supabase.table("custom_request_applications").update({"booking_id": bid}).eq("id", aid).execute()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("could not link offer %s to booking %s (run phase102): %s", aid, bid, exc)
+        notify(a["provider_auth_id"], "Booking created", f"{u.get('name') or 'The customer'} booked \"{r['title'][:60]}\" for {r['needed_by']} at {str(r['needed_time'])[:5]}. It is in your bookings once paid.", {"custom_request_id": r["id"], "booking_id": bid})
+        return {"booking_id": bid}
+
     @api_router.post("/custom-requests/{rid}/applications/{aid}/decline")
     def decline_application(rid: int, aid: int, authorization: Optional[str] = Header(None)):
         return decide(rid, aid, "declined", authorization)
@@ -400,6 +492,9 @@ def register_custom_request_routes(api_router: APIRouter, supabase: Any) -> None
         if not has_payout_account(u["auth_id"]):
             raise HTTPException(status_code=409, detail="Add your payout account details first (Wallet > Payout account), then apply.")
         guard(body.message)
+        slot_problem = check_slot(u["id"], r)
+        if slot_problem:
+            raise HTTPException(status_code=409, detail=slot_problem)
         st = supabase.table("stylists").select("business_name").eq("auth_id", u["auth_id"]).limit(1).execute().data or []
         display = st[0].get("business_name") if st else None
         row = {"request_id": rid, "provider_auth_id": u["auth_id"], "provider_user_id": u["id"], "provider_name": display or u.get("name"),

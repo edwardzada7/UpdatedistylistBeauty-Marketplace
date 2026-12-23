@@ -5131,7 +5131,7 @@ def get_provider_services(provider_id: int, active_only: bool = False):
     try:
         response = supabase.table("services").select("*").eq("stylist_id", provider_id).execute()
         
-        services = [parse_service_record(item) for item in response.data]
+        services = [parse_service_record(item) for item in response.data if not str(item.get("category") or "").startswith("custom|custom|")]
         
         if active_only:
             services = [s for s in services if s["is_active"]]

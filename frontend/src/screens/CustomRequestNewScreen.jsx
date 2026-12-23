@@ -22,7 +22,7 @@ export default function CustomRequestNewScreen() {
   const [svc, setSvc] = useState(null);
   const [picks, setPicks] = useState([]); // everything the customer needs: { key, catId, svcId, svcName, subName }
   const togglePick = (p) => setPicks((l) => (l.some((x) => x.key === p.key) ? l.filter((x) => x.key !== p.key) : l.length >= 10 ? (toast.error("You can pick up to 10 services"), l) : [...l, p]));
-  const [f, setF] = useState({ title: "", details: "", budget: "", needed_by: "" });
+  const [f, setF] = useState({ title: "", details: "", budget: "", needed_by: "", needed_time: "" });
   const [loc, setLoc] = useState({});
   const [media, setMedia] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -33,11 +33,13 @@ export default function CustomRequestNewScreen() {
     if (picks.length === 0) return toast.error("Choose at least one service you need");
     if (f.title.trim().length < 3) return toast.error("Give your request a short title");
     if (!loc.area_id) return toast.error("Choose your area from the list");
+    if (!f.needed_by) return toast.error("Pick the date you need the service");
+    if (!f.needed_time) return toast.error("Pick the time you want the appointment");
     setBusy(true);
     try {
       const r = await customRequestsAPI.create({
         service_id: picks[0].svcId, service_ids: [...new Set(picks.map((p) => p.svcId))], sub_service_ids: picks.filter((p) => p.key.includes(":")).map((p) => p.key), service_name: picks.map((p) => (p.subName ? `${p.svcName} · ${p.subName}` : p.svcName)).join(", ").slice(0, 600), category_id: picks[0].catId, title: f.title.trim(), details: f.details.trim() || null,
-        area_id: loc.area_id, address: (loc.location_address || "").trim() || null, budget: f.budget ? Number(f.budget) : null, needed_by: f.needed_by || null, media,
+        area_id: loc.area_id, address: (loc.location_address || "").trim() || null, budget: f.budget ? Number(f.budget) : null, needed_by: f.needed_by || null, needed_time: f.needed_time || null, media,
       });
       const n = r.data?.matched ?? 0;
       toast.success(n > 0 ? `Sent to ${n} provider${n === 1 ? "" : "s"}. Offers will appear on your request.` : "Request posted. Providers who join soon will see it.");
@@ -53,7 +55,7 @@ export default function CustomRequestNewScreen() {
       <div className="max-w-2xl mx-auto p-4 space-y-4" data-testid="custom-request-new">
         <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-gray-600"><ArrowLeft className="h-4 w-4" /> Back</button>
         <div>
-          <h1 className="text-xl font-bold flex items-center gap-2"><Sparkles className="h-5 w-5 text-purple-600" /> Request (Custom)</h1>
+          <div className="flex items-center justify-between"><h1 className="text-xl font-bold flex items-center gap-2"><Sparkles className="h-5 w-5 text-purple-600" /> Request (Custom)</h1><Button variant="outline" size="sm" onClick={() => navigate("/custom-requests")} data-testid="my-requests-btn">My requests</Button></div>
           <p className="text-sm text-gray-600 mt-1">Tell us what you need. We send it to providers who offer that service. They reply with a price, you chat with them and accept the ones you like.</p>
         </div>
 
@@ -98,7 +100,9 @@ export default function CustomRequestNewScreen() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className="text-xs text-gray-600">Budget (optional)</label><Input type="number" min="0" value={f.budget} onChange={set("budget")} placeholder="₦" /></div>
-            <div><label className="text-xs text-gray-600">Needed by (optional)</label><Input type="date" value={f.needed_by} onChange={set("needed_by")} /></div>
+            <div><label className="text-xs text-gray-600">Date</label><Input type="date" min={new Date().toISOString().slice(0, 10)} value={f.needed_by} onChange={set("needed_by")} data-testid="custom-date" /></div>
+            <div><label className="text-xs text-gray-600">Time</label><Input type="time" step="1800" value={f.needed_time} onChange={set("needed_time")} data-testid="custom-time" /></div>
+            <p className="sm:col-span-2 text-xs text-gray-500">Only providers who are free at this date and time can send you an offer. Once you accept one it becomes a normal booking: you pay, and you can reschedule or cancel like any other booking.</p>
           </div>
         </div>
 
