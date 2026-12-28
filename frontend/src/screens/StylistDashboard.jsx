@@ -811,6 +811,16 @@ const StylistDashboard = () => {
         {providerData?.provider_type === "creator" && <CreatorCalendar />}
         <ProviderStarterChecklist authId={userData?.auth_id} profile={growth?.profile} />
 
+        <Card className="cursor-pointer hover:shadow-md transition-all border-pink-200 bg-pink-50/50 mb-4" onClick={() => navigate("/provider/share-kit")} data-testid="provider-share-kit-card">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-gray-900">Share &amp; Grow</h3>
+              <p className="text-sm text-gray-500">Your profile link, QR code and ready-made captions</p>
+            </div>
+            <ChevronRight className="h-5 w-5 text-gray-400 shrink-0" />
+          </CardContent>
+        </Card>
+
         <Block id="growth">
         {/* Growth / level */}
         <Card

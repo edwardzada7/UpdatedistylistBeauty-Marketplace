@@ -12449,6 +12449,12 @@ try:
         logging.warning(f"tip routes not loaded: {e}")
 
     try:
+        from onboarding_routes import register_onboarding_routes
+        register_onboarding_routes(api_router, supabase)
+    except Exception as e:
+        logging.warning(f"onboarding routes not loaded: {e}")
+
+    try:
         from custom_request_routes import register_custom_request_routes
         register_custom_request_routes(api_router, supabase)
     except Exception as e:
