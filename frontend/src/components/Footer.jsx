@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import StoreButtons from "@/components/StoreButtons";
 
 /**
  * Phase 8 - global compliance footer.
@@ -14,6 +15,10 @@ export default function Footer() {
       data-testid="global-footer"
     >
       <div className="container mx-auto px-4 py-8">
+        <div className="mb-6 text-center" data-testid="footer-download">
+          <p className="mb-3 text-base font-semibold text-gray-900">Download iStylist from your stores</p>
+          <StoreButtons />
+        </div>
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm">
           <Link to="/privacy" className="hover:text-purple-600" data-testid="footer-privacy">
             Privacy
