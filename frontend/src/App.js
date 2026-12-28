@@ -26,6 +26,7 @@ import ForgotPasswordScreen from "@/screens/ForgotPasswordScreen";
 import HomeScreen from "@/screens/HomeScreen";
 import ProfileScreen from "@/screens/ProfileScreen";
 import ProvidersListScreen from "@/screens/ProvidersListScreen";
+import AppDownloadBanner from "@/components/AppDownloadBanner";
 import ProviderProfileScreen from "@/screens/ProviderProfileScreen";
 import WalletScreen from "@/screens/WalletScreen";
 import ServicesScreen from "@/screens/ServicesScreen";
@@ -189,6 +190,8 @@ function AppRoutes() {
   const { userData, isProvider, displayName } = useAuth();
 
   return (
+    <>
+    <AppDownloadBanner />
     <Routes>
       {/* Public Routes - Only accessible when NOT logged in */}
       <Route path="/verify-email" element={<PublicRoute><VerifyEmailScreen /></PublicRoute>} />
@@ -513,6 +516,7 @@ function AppRoutes() {
       <Route path="/admin/certifications" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminCertificateVerificationScreen /></Suspense>} />
       <Route path="/admin/consultations" element={<Suspense fallback={<LoadingSpinner fullScreen />}><AdminProfessionalConsultationScreen /></Suspense>} />
     </Routes>
+    </>
   );
 }
 
