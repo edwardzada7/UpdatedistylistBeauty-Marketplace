@@ -92,6 +92,33 @@ export const HELP_TOPICS = [
     "Check ticket sales and attendees from the Events page.",
     "Keep your profile and photos fresh so people attending events can find and book you.",
   ] },
+  { id: "planner-start", audience: "event_planner", title: "How do I set up as an event planner?", steps: [
+    "Open your profile and add your business name, photos of past events and your location, so clients trust you.",
+    "Add your packages (for example wedding planning, decor or full-day coordination) with a starting price. Clients see them on your profile.",
+    "Share your profile link and QR code from Share & Grow to bring in your own clients.",
+  ] },
+  { id: "planner-requests", audience: "event_planner", title: "How do I answer event requests and send quotes?", steps: [
+    "Open Event requests from your dashboard. Each request shows the event type, date, venue, number of guests and budget.",
+    "Chat with the client inside the request if you need more details.",
+    "Send your quote: your price, the deposit percentage you want and a short note.",
+    "The client accepts or declines. When they accept, the event is confirmed and appears on your dashboard.",
+  ] },
+  { id: "planner-custom", audience: "event_planner", title: "What is the difference between event requests and custom requests?", steps: [
+    "Event requests are quote requests sent to you for an event. They are labelled EVENT REQUEST.",
+    "Custom requests are one-off jobs a client posts for any provider who offers that service. They are labelled CUSTOM REQUEST. You can filter the list by either kind.",
+    "To apply to a custom request, send your price. Your time slot is checked against your availability.",
+    "When the client accepts you, it becomes a normal booking on the date and time they chose, with the same reschedule and cancellation rules.",
+  ] },
+  { id: "planner-paid", audience: "event_planner", title: "How do I get paid for an event?", steps: [
+    "The client pays the deposit and then the balance into iStylist. We hold the money safely until the client releases it.",
+    "After the event, when it is released, the money is added to your wallet.",
+    "Withdraw from your wallet to your payout account. Keep your payout account and KYC up to date so withdrawals are not delayed.",
+  ] },
+  { id: "planner-onsite", audience: "event_planner", title: "What do I do on the day of the event?", steps: [
+    "For on-site events, open the booking and tap I have arrived.",
+    "Tap I am safe when you have settled in. If something is wrong, SOS alerts your emergency contact and the iStylist team.",
+    "After the event, ask the client to mark it complete so your payment is released.",
+  ] },
   { id: "tour", audience: "both", title: "What does the app tour show me?", steps: [
     "The welcome tour covers finding or setting up your profile, booking, getting paid, group bookings, shop and events.",
     "It shows once when you first sign in. Everything it mentions is also explained in these Help topics.",
