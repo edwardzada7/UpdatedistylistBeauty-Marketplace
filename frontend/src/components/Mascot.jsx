@@ -1,7 +1,7 @@
-const SET = { hello: "hair", waiting: "hair", late: "hair", sorry: "hair", shopping: "suit", beauty: "suit", celebrate: "suit", booked: "suit" };
+const SET = { wave: "hair", waiting: "hair", rushing: "hair", sad: "hair", shopping: "suit", beauty: "suit", celebrate: "suit", booked: "suit" };
 
-/** iStylist mascot emoji. expression: hello | shopping | beauty | celebrate | booked | waiting | late | sorry */
-export default function Mascot({ expression = "hello", gender = "female", size = 96, className = "" }) {
+/** iStylist mascot emoji. expression: wave | shopping | beauty | celebrate | booked | waiting | rushing | sad (named after the artwork) */
+export default function Mascot({ expression = "wave", gender = "female", size = 96, className = "" }) {
   return (
     <img
       src={`/mascot/${gender}_${SET[expression] || "hair"}_${expression}.webp`}
