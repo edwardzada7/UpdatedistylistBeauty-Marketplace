@@ -19,7 +19,7 @@ export default function HelpCenterScreen() {
     linked && linked.audience !== "both" ? linked.audience : isProvider ? providerTourRole(providerData) : "customer"
   );
   // A creator also sees the general provider topics (payouts, shop, profile), except the staff one.
-  const topics = HELP_TOPICS.filter((t) => t.audience === "both" || t.audience === tab || (tab === "creator" && t.audience === "provider" && t.id !== "staff"));
+  const topics = HELP_TOPICS.filter((t) => t.audience === "both" || t.audience === tab || ((tab === "creator" || tab === "event_planner") && t.audience === "provider" && t.id !== "staff" && !(tab === "event_planner" && (t.id === "shop" || t.id === "shop-refund"))));
 
   return (
     <div className="min-h-screen bg-background p-4 max-w-2xl mx-auto">
@@ -30,10 +30,11 @@ export default function HelpCenterScreen() {
         <h1 className="text-xl font-semibold flex-1">Help Center</h1>
         <Button variant="outline" size="sm" onClick={() => navigate("/feedback")}>Send feedback</Button>
       </div>
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         <Button variant={tab === "customer" ? "default" : "outline"} onClick={() => setTab("customer")}>I book services</Button>
         <Button variant={tab === "provider" ? "default" : "outline"} onClick={() => setTab("provider")}>I offer services</Button>
         <Button variant={tab === "creator" ? "default" : "outline"} onClick={() => setTab("creator")}>I'm a content creator</Button>
+        <Button variant={tab === "event_planner" ? "default" : "outline"} onClick={() => setTab("event_planner")}>I'm an event planner</Button>
       </div>
       <div className="flex items-center justify-between gap-2 bg-purple-50 border border-purple-100 rounded-xl p-3 mb-3">
         <p className="text-sm text-purple-900">New here? Take the guided tour with pictures and optional voice.</p>
