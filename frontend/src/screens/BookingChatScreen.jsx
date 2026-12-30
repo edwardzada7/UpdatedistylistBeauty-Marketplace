@@ -1,4 +1,6 @@
 import PresenceDot from "@/components/PresenceDot";
+import Mascot from "@/components/Mascot";
+import { presenceAPI } from "@/services/api";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,8 @@ const BookingChatScreen = () => {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [newMessage, setNewMessage] = useState("");
+  const [peerTyping, setPeerTyping] = useState(false);
+  const lastTypingSent = useRef(0);
   const [error, setError] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -88,6 +92,23 @@ const BookingChatScreen = () => {
   }, [messages, scrollToBottom]);
 
   // Send message
+  const peerAuthId = participants?.provider_auth_id === authId ? participants?.customer_auth_id : participants?.provider_auth_id;
+  const onChangeMessage = (e) => {
+    const value = e.target.value;
+    setNewMessage(value);
+    if (value.trim() && peerAuthId && Date.now() - lastTypingSent.current > 3000) {
+      lastTypingSent.current = Date.now();
+      presenceAPI.sendTyping(peerAuthId).catch(() => {});
+    }
+  };
+  useEffect(() => {
+    if (!peerAuthId) return undefined;
+    let alive = true;
+    const tick = () => presenceAPI.isTyping(peerAuthId).then((r) => { if (alive) setPeerTyping(!!r?.data?.typing); }).catch(() => {});
+    const iv = setInterval(tick, 3000);
+    return () => { alive = false; clearInterval(iv); setPeerTyping(false); };
+  }, [peerAuthId]);
+
   const handleSend = async () => {
     if (!newMessage.trim() || sending) return;
     
@@ -264,7 +285,7 @@ const BookingChatScreen = () => {
       <div className="flex-1 overflow-y-auto p-4 pb-24" style={{ minHeight: "calc(100vh - 180px)" }}>
         {messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full py-12">
-            <MessageCircle className="h-16 w-16 text-gray-300 mb-4" />
+            <Mascot expression="wave" size={120} className="mb-3" />
             <h3 className="text-lg font-medium text-gray-600 mb-1">No messages yet</h3>
             <p className="text-sm text-gray-500 text-center">
               Say hello to start the conversation!
@@ -320,6 +341,15 @@ const BookingChatScreen = () => {
         <div ref={messagesEndRef} />
       </div>
 
+      {peerTyping && (
+        <div className="fixed bottom-32 md:bottom-16 left-0 right-0 z-20 pointer-events-none">
+          <div className="max-w-4xl mx-auto px-4 flex items-center gap-2 text-sm text-gray-500">
+            <Mascot expression="waiting" size={28} />
+            <span>typing…</span>
+          </div>
+        </div>
+      )}
+
       {/* Input Container - Fixed at bottom above BottomNav */}
       <div className="fixed bottom-16 md:bottom-0 left-0 right-0 bg-white border-t p-3 z-20">
         <div className="flex items-center gap-2 max-w-4xl mx-auto">
@@ -328,7 +358,7 @@ const BookingChatScreen = () => {
             type="text"
             placeholder="Type a message..."
             value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
+            onChange={onChangeMessage}
             onKeyDown={handleKeyPress}
             disabled={sending}
             className="flex-1"

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import Mascot from "@/components/Mascot";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -357,7 +358,7 @@ const NotificationsScreen = () => {
         {notifications.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
-              <BellOff className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+              <Mascot expression="waiting" size={112} className="mx-auto mb-3" />
               <h3 className="text-lg font-medium text-gray-700 mb-1">No notifications yet</h3>
               <p className="text-sm text-gray-500">
                 You'll receive notifications about bookings, payments, and more.

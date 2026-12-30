@@ -846,6 +846,8 @@ export const payoutAPI = {
 
 export const presenceAPI = {
   heartbeat: (state) => api.post("/presence/heartbeat", { state }),
+  sendTyping: (to) => api.post("/presence/typing", { to }),
+  isTyping: (fromId) => api.get(`/presence/typing?from_id=${encodeURIComponent(fromId)}`),
   getSettings: () => api.get("/presence/settings"),
   setSettings: (show_status) => api.put("/presence/settings", { show_status }),
   lookup: (ids) => api.get(`/presence?ids=${ids.map(encodeURIComponent).join(",")}`),
