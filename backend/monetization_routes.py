@@ -293,10 +293,16 @@ def register_monetization_routes(api_router: APIRouter, supabase: Any) -> None:
                         "image": st.get("profile_image_url") or st.get("photo_url") or owner.get("profile_image_url") or owner.get("avatar_url") or owner.get("photo_url"),
                     })
                 elif r["target_type"] == "service":
-                    sv = first(supabase.table("services").select("id, name, price").eq("id", r["target_id"])) or {}
+                    sv = first(supabase.table("services").select("id, name, price, category").eq("id", r["target_id"])) or {}
                     if not sv or _is_disabled(sv.get("name")):
                         continue
-                    item.update({"title": _clean_service_name(sv.get("name")), "price": sv.get("price")})
+                    parts = str(sv.get("category") or "").split("|")
+                    item.update({
+                        "title": _clean_service_name(sv.get("name")),
+                        "price": sv.get("price"),
+                        # which service this is (e.g. "barbers"): clients show the matching mascot picture when there is no photo
+                        "service_slug": parts[1] if len(parts) > 1 and parts[1] else None,
+                    })
                 elif r["target_type"] == "product":
                     pr = first(supabase.table("products").select("*").eq("id", r["target_id"])) or {}
                     if not pr or pr.get("approved") is False:

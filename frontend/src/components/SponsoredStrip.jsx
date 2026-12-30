@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ImageOff } from "lucide-react";
+import ServiceArt from "@/components/ServiceArt";
 import { promoAPI } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { CURRENCY } from "@/utils/constants";
@@ -44,7 +44,9 @@ export default function SponsoredStrip({ types = "profile,service", title = "Spo
             {i.image ? (
               <img src={i.image} alt={i.title || ""} className="h-24 w-full object-cover" loading="lazy" />
             ) : (
-              <div className="h-24 w-full bg-gray-100 flex items-center justify-center"><ImageOff className="h-5 w-5 text-gray-400" /></div>
+              <div className="h-24 w-full bg-purple-50 flex items-center justify-center">
+                <ServiceArt slug={i.type === "service" ? i.service_slug : null} expression={i.type === "product" ? "shopping" : i.type === "service" ? undefined : "wave"} size={84} />
+              </div>
             )}
             <div className="p-2">
               <p className="text-sm font-medium truncate">{i.title || i.provider_name} <ProBadge pro={i.is_pro} /></p>
