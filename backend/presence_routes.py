@@ -141,4 +141,29 @@ def register_presence_routes(api_router, supabase, raw_auth_id):
                 out[i] = "offline"
         return {"statuses": out}
 
+    # "is typing": kept in memory only (nothing is stored), and not recorded for people who switched their status off
+    typing_at: Dict[str, float] = {}
+    TYPING_SECONDS = 6
+
+    class TypingIn(BaseModel):
+        to: str = Field(..., min_length=3, max_length=80)
+
+    @api_router.post("/presence/typing")
+    def typing_signal(body: TypingIn, authorization: Optional[str] = Header(None)):
+        uid = current_auth_id(authorization)
+        if hidden_cache.get(uid):
+            return {"ok": True}
+        if len(typing_at) > 5000:
+            now = time.time()
+            for k in [k for k, v in typing_at.items() if now - v > TYPING_SECONDS]:
+                typing_at.pop(k, None)
+        typing_at[f"{uid}>{body.to}"] = time.time()
+        return {"ok": True}
+
+    @api_router.get("/presence/typing")
+    def typing_lookup(from_id: str = Query(..., max_length=80), authorization: Optional[str] = Header(None)):
+        uid = current_auth_id(authorization)
+        at = typing_at.get(f"{from_id}>{uid}", 0)
+        return {"typing": (time.time() - at) <= TYPING_SECONDS}
+
     return None
