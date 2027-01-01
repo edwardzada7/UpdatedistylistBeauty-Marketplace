@@ -111,7 +111,32 @@ SERVICE_CATALOG = {
                     {"id": "brow-lamination", "name": "Brow Lamination", "default_duration": 45, "default_price": 6000},
                     {"id": "microblading", "name": "Microblading", "default_duration": 120, "default_price": 50000},
                     {"id": "microshading", "name": "Microshading", "default_duration": 120, "default_price": 45000},
+                    {"id": "lip-blush", "name": "Lip Blush", "default_duration": 120, "default_price": 45000},
                     {"id": "brow-tinting", "name": "Brow Tinting", "default_duration": 30, "default_price": 3000},
+                ]
+            },
+            "waxing": {
+                "id": "waxing",
+                "name": "Waxing Specialists",
+                "icon": "🌼",
+                "sub_services": [
+                    {"id": "body-wax", "name": "Body Wax", "default_duration": 45, "default_price": 6000},
+                    {"id": "brazilian-wax", "name": "Brazilian Wax", "default_duration": 45, "default_price": 8000},
+                    {"id": "leg-wax", "name": "Leg Wax", "default_duration": 30, "default_price": 4000},
+                    {"id": "underarm-wax", "name": "Underarm Wax", "default_duration": 15, "default_price": 2000},
+                    {"id": "facial-wax", "name": "Facial Wax (Brows / Lip / Chin)", "default_duration": 20, "default_price": 2500},
+                ]
+            },
+            "henna-artists": {
+                "id": "henna-artists",
+                "name": "Henna Artists",
+                "icon": "🌿",
+                "sub_services": [
+                    {"id": "bridal-henna", "name": "Bridal Henna", "default_duration": 180, "default_price": 30000},
+                    {"id": "event-henna", "name": "Party / Event Henna", "default_duration": 60, "default_price": 10000},
+                    {"id": "hands-feet-henna", "name": "Hands & Feet Henna", "default_duration": 60, "default_price": 8000},
+                    {"id": "simple-henna", "name": "Simple / Minimal Henna", "default_duration": 30, "default_price": 4000},
+                    {"id": "group-henna", "name": "Group Henna (Events)", "default_duration": 180, "default_price": 40000},
                 ]
             },
             "facials": {
@@ -154,6 +179,18 @@ SERVICE_CATALOG = {
                     {"id": "botox", "name": "Botox / Wrinkle Treatments", "default_duration": 45, "default_price": 100000},
                     {"id": "skin-tightening", "name": "Skin Tightening", "default_duration": 60, "default_price": 50000},
                     {"id": "fat-reduction", "name": "Fat Reduction (Non-surgical)", "default_duration": 90, "default_price": 150000},
+                ]
+            },
+            "laser-skin-devices": {
+                "id": "laser-skin-devices",
+                "name": "Laser & Skin Devices (Verified Only)",
+                "icon": "🔆",
+                "requires_verification": True,
+                "sub_services": [
+                    {"id": "laser-hair-removal", "name": "Laser Hair Removal", "default_duration": 45, "default_price": 25000},
+                    {"id": "laser-skin-treatment", "name": "Laser Skin Treatment", "default_duration": 60, "default_price": 35000},
+                    {"id": "high-frequency-laser", "name": "High Frequency / Laser Treatment", "default_duration": 45, "default_price": 20000},
+                    {"id": "laser-tattoo-removal", "name": "Laser Tattoo Removal", "default_duration": 45, "default_price": 30000},
                 ]
             },
             "tattoo-artists": {

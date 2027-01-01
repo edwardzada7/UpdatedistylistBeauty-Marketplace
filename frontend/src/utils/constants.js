@@ -154,7 +154,32 @@ export const SERVICE_CATALOG = {
           { id: "brow-lamination", name: "Brow Lamination", defaultDuration: 45, defaultPrice: 6000 },
           { id: "microblading", name: "Microblading", defaultDuration: 120, defaultPrice: 50000 },
           { id: "microshading", name: "Microshading", defaultDuration: 120, defaultPrice: 45000 },
+          { id: "lip-blush", name: "Lip Blush", defaultDuration: 120, defaultPrice: 45000 },
           { id: "brow-tinting", name: "Brow Tinting", defaultDuration: 30, defaultPrice: 3000 },
+        ]
+      },
+      "waxing": {
+        id: "waxing",
+        name: "Waxing Specialists",
+        icon: "🌼",
+        subServices: [
+          { id: "body-wax", name: "Body Wax", defaultDuration: 45, defaultPrice: 6000 },
+          { id: "brazilian-wax", name: "Brazilian Wax", defaultDuration: 45, defaultPrice: 8000 },
+          { id: "leg-wax", name: "Leg Wax", defaultDuration: 30, defaultPrice: 4000 },
+          { id: "underarm-wax", name: "Underarm Wax", defaultDuration: 15, defaultPrice: 2000 },
+          { id: "facial-wax", name: "Facial Wax (Brows / Lip / Chin)", defaultDuration: 20, defaultPrice: 2500 },
+        ]
+      },
+      "henna-artists": {
+        id: "henna-artists",
+        name: "Henna Artists",
+        icon: "🌿",
+        subServices: [
+          { id: "bridal-henna", name: "Bridal Henna", defaultDuration: 180, defaultPrice: 30000 },
+          { id: "event-henna", name: "Party / Event Henna", defaultDuration: 60, defaultPrice: 10000 },
+          { id: "hands-feet-henna", name: "Hands & Feet Henna", defaultDuration: 60, defaultPrice: 8000 },
+          { id: "simple-henna", name: "Simple / Minimal Henna", defaultDuration: 30, defaultPrice: 4000 },
+          { id: "group-henna", name: "Group Henna (Events)", defaultDuration: 180, defaultPrice: 40000 },
         ]
       },
       "facials": {
@@ -197,6 +222,18 @@ export const SERVICE_CATALOG = {
           { id: "botox", name: "Botox / Wrinkle Treatments", defaultDuration: 45, defaultPrice: 100000 },
           { id: "skin-tightening", name: "Skin Tightening", defaultDuration: 60, defaultPrice: 50000 },
           { id: "fat-reduction", name: "Fat Reduction (Non-surgical)", defaultDuration: 90, defaultPrice: 150000 },
+        ]
+      },
+      "laser-skin-devices": {
+        id: "laser-skin-devices",
+        name: "Laser & Skin Devices (Verified Only)",
+        icon: "🔆",
+        requiresVerification: true,
+        subServices: [
+          { id: "laser-hair-removal", name: "Laser Hair Removal", defaultDuration: 45, defaultPrice: 25000 },
+          { id: "laser-skin-treatment", name: "Laser Skin Treatment", defaultDuration: 60, defaultPrice: 35000 },
+          { id: "high-frequency-laser", name: "High Frequency / Laser Treatment", defaultDuration: 45, defaultPrice: 20000 },
+          { id: "laser-tattoo-removal", name: "Laser Tattoo Removal", defaultDuration: 45, defaultPrice: 30000 },
         ]
       },
       "tattoo-artists": {
